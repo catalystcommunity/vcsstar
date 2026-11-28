@@ -64,7 +64,9 @@ vcsstar whoami
 
 For another instance, use its URL in the login command. The CLI opens the approval page in your browser. Confirm the code shown
 in the terminal. Use `--no-browser` to open the printed URL yourself. The CLI saves the instance and token
-in a profile for subsequent commands.
+in a profile for subsequent commands. By default, the CLI token uses all
+permissions of the signed-in account. To limit the token, add
+`--scopes repo:read,pr:read` to the login command.
 
 ## Run a server with Docker Compose
 

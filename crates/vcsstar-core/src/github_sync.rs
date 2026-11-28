@@ -322,30 +322,25 @@ fn ensure_pull_objects(
     head: &RevId,
 ) -> Result<(), Error> {
     let backend = app.store.backend();
-    if backend.object_exists(dir, head, &Env::new()) {
-        return Ok(());
-    }
-    let token = mirror_token(app, conn, org, repo);
-    let url = mirror::github_url(app, &state.github_repo);
-    let local = format!("refs/vcsstar/import/pull/{number}");
-    mirror::fetch_ref(
-        dir,
-        &url,
-        token.as_deref(),
-        &format!("refs/pull/{number}/head"),
-        &local,
-    )?;
     if !backend.object_exists(dir, head, &Env::new()) {
-        return Err(Error::new(
-            Code::Unavailable,
-            format!("GitHub refs/pull/{number}/head does not hold {head} yet"),
-        ));
+        let token = mirror_token(app, conn, org, repo);
+        let url = mirror::github_url(app, &state.github_repo);
+        let local = format!("refs/vcsstar/import/pull/{number}");
+        mirror::fetch_ref(
+            dir,
+            &url,
+            token.as_deref(),
+            &format!("refs/pull/{number}/head"),
+            &local,
+        )?;
+        if !backend.object_exists(dir, head, &Env::new()) {
+            return Err(Error::new(
+                Code::Unavailable,
+                format!("GitHub refs/pull/{number}/head does not hold {head} yet"),
+            ));
+        }
     }
-    let have: Vec<RevId> = refs::load(conn, repo.id)?
-        .into_iter()
-        .map(|(_, t)| t)
-        .collect();
-    vcs::capture(app, conn, repo.id, dir, &have, std::slice::from_ref(head))?;
+    vcs::capture_missing_tips(app, conn, repo.id, dir, std::slice::from_ref(head))?;
     Ok(())
 }
 
@@ -1604,13 +1599,7 @@ fn backfill_inner(
         let fetch_token = mirror_token(app, conn, org, repo);
         let url = mirror::github_url(app, full);
         let heads = mirror::fetch_pull_heads(&dir, &url, fetch_token.as_deref())?;
-        if !heads.is_empty() {
-            let have: Vec<RevId> = refs::load(conn, repo.id)?
-                .into_iter()
-                .map(|(_, t)| t)
-                .collect();
-            vcs::capture(app, conn, repo.id, &dir, &have, &heads)?;
-        }
+        vcs::capture_missing_tips(app, conn, repo.id, &dir, &heads)?;
         tracing::info!(repo = %full, heads = heads.len(), "history import: pull request heads fetched");
         diesel::update(mirror::mirror_state_table().find(repo.id))
             .set(ms::backfill_heads_at.eq(Some(OffsetDateTime::now_utc())))
