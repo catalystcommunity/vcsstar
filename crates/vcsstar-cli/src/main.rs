@@ -206,7 +206,7 @@ fn build_command(schema: &Schema) -> Command {
                 )
                 .arg(Arg::new("device").long("device").action(ArgAction::SetTrue).help("Device flow: approve a short code in your browser (default when no token option is given)"))
                 .arg(Arg::new("no-browser").long("no-browser").action(ArgAction::SetTrue).help("Print the device login URL without opening a browser"))
-                .arg(Arg::new("scopes").long("scopes").default_value("repo:write,pr:write,pr:review,statuses:write,org:read,tokens:manage").help("Comma-separated scopes for the device-flow token"))
+                .arg(Arg::new("scopes").long("scopes").default_value("*").help("Use all account permissions (default) or restrict the token to comma-separated scopes"))
                 .arg(Arg::new("label").long("label").help("Client label for the device-flow token (default: vcsstar-cli@<hostname>)"))
                 .arg(
                     Arg::new("no-default")

@@ -1608,6 +1608,40 @@ fn drift_ref_name(reference: &str) -> String {
     )
 }
 
+/// Publish the preservation ref only after its target can survive a cache restart.
+fn record_drift(
+    app: &App,
+    conn: &mut DbConn,
+    repo_id: Uuid,
+    dir: &std::path::Path,
+    drift_ref: &str,
+    sha: &str,
+) -> Result<(), Error> {
+    let tip = RevId(sha.to_owned());
+    if !app.store.backend().object_exists(dir, &tip, &Env::new()) {
+        return Err(Error::new(
+            Code::Unavailable,
+            format!("remote ref changed before {tip} was fetched"),
+        ));
+    }
+    conn.transaction(|conn| {
+        vcs::capture_missing_tips(app, conn, repo_id, dir, std::slice::from_ref(&tip))?;
+        if refs::get(conn, repo_id, drift_ref)?.as_ref() != Some(&tip) {
+            refs::apply(
+                conn,
+                repo_id,
+                &[RefUpdate {
+                    name: drift_ref.to_owned(),
+                    old: None,
+                    new: Some(tip),
+                }],
+                None,
+            )?;
+        }
+        Ok(())
+    })
+}
+
 /// GitHub's ref moved behind our back. Preserve what is there, then act
 /// by mode.
 #[allow(clippy::too_many_arguments)]
@@ -1667,18 +1701,7 @@ fn handle_drift(
     // Keep the drifted commits: fetch into an internal ref and record it.
     let drift_ref = drift_ref_name(r#ref);
     match fetch_ref_for(dir, url, Some(token), r#ref, &drift_ref, state.is_github()) {
-        Ok(()) => {
-            let _ = refs::apply(
-                conn,
-                repo.id,
-                &[RefUpdate {
-                    name: drift_ref.clone(),
-                    old: None,
-                    new: Some(RevId(remote_sha.clone())),
-                }],
-                None,
-            );
-        }
+        Ok(()) => record_drift(app, conn, repo.id, dir, &drift_ref, &remote_sha)?,
         Err(Failure::Transient(m)) => return Ok(Exec::Transient(m)),
         Err(Failure::Terminal(m)) => return Ok(Exec::Blocked(m)),
     }
@@ -1824,16 +1847,7 @@ pub fn note_drift(
         let drift_ref = drift_ref_name(r#ref);
         match fetch_ref_for(dir, &url, token, r#ref, &drift_ref, state.is_github()) {
             Ok(()) => {
-                let _ = refs::apply(
-                    conn,
-                    repo.id,
-                    &[RefUpdate {
-                        name: drift_ref.clone(),
-                        old: None,
-                        new: Some(RevId(sha.to_string())),
-                    }],
-                    None,
-                );
+                record_drift(app, conn, repo.id, dir, &drift_ref, sha)?;
                 kept = Some(drift_ref);
             }
             Err(f) => return Err(f.into()),

@@ -1806,6 +1806,95 @@ fn queued_import_finishes_once_and_schedule_is_per_repository() {
 }
 
 #[test]
+fn mirror_drift_survives_a_cold_cache() {
+    use std::sync::Arc;
+    use vcsstar_store::{segments, LocalStore};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let Some(mut app) = app(tmp.path()) else {
+        return;
+    };
+    let store = Arc::new(segments::MemoryStore::default());
+    let backend = Arc::new(vcsstar_vcs::GitBackend::new(None));
+    app.store = Arc::new(
+        LocalStore::new(tmp.path().join("warm"), backend.clone()).with_segments(store.clone()),
+    );
+    let ctx = ReqCtx {
+        request_id: "drift".into(),
+        principal: Some(principal(&app)),
+        peer: Peer::default(),
+    };
+    let org = format!("drift{}", uuid::Uuid::now_v7().simple());
+    let full = format!("{org}/thing");
+    let (work, _, _) = fake_github(tmp.path(), &org, "thing");
+    orgs::create(
+        &app,
+        &ctx,
+        vcsstar_types::CreateOrgRequest {
+            ctx: wire_ctx(),
+            name: org.clone(),
+            github_owner: Some(org.clone()),
+            display_name: None,
+        },
+    )
+    .unwrap();
+    import_now(
+        &app,
+        mirror::import_repo(
+            &app,
+            &ctx,
+            vcsstar_types::ImportRequest {
+                ctx: wire_ctx(),
+                org: org.clone(),
+                name: "thing".into(),
+                github_repo: full.clone(),
+                mode: Some("import_drift".into()),
+                visibility: Some("public".into()),
+                provider: None,
+                host: None,
+            },
+        ),
+    )
+    .unwrap();
+
+    git(&work, &["checkout", "feat"]);
+    std::fs::write(work.join("new-file"), "after initial import").unwrap();
+    git(&work, &["add", "new-file"]);
+    git(&work, &["commit", "-qm", "advance feature branch"]);
+    git(&work, &["tag", "-a", "v2", "-m", "annotated release"]);
+    let remote = tmp.path().join("github").join(format!("{full}.git"));
+    git(
+        &work,
+        &["push", remote.to_str().unwrap(), "feat", "refs/tags/v2"],
+    );
+    let mut conn = app.conn().unwrap();
+    let (_, repo, _) =
+        vcsstar_core::authz::load_repo_visible(&app, &mut conn, &ctx, &org, "thing").unwrap();
+    vcsstar_core::mirror::reconcile(&app, &mut conn, repo.id).unwrap();
+    let manifest = segments::manifest(&mut conn, repo.id).unwrap();
+    let recorded = refs::load(&mut conn, repo.id).unwrap();
+    let cold = LocalStore::new(tmp.path().join("cold"), backend).with_segments(store);
+    let dir = cold
+        .materialize(repo.id, &recorded, "main", &manifest)
+        .unwrap();
+    for name in ["refs/heads/feat", "refs/tags/v2"] {
+        assert_eq!(
+            git(&dir, &["rev-parse", "--verify", name]),
+            git(&work, &["rev-parse", name])
+        );
+    }
+    assert_eq!(git(&dir, &["cat-file", "-t", "v2"]), "tag");
+    assert_eq!(
+        git(&dir, &["show", "feat:new-file"]),
+        "after initial import"
+    );
+    git(&dir, &["fsck", "--full"]);
+    for (name, target) in recorded {
+        assert_eq!(git(&dir, &["rev-parse", "--verify", &name]), target.0);
+    }
+}
+
+#[test]
 fn a_fork_in_another_org_is_listed_and_opens_a_pull_request_back() {
     use vcsstar_core::services::{repos as repo_svc, vcs_ops};
     let tmp = tempfile::tempdir().unwrap();

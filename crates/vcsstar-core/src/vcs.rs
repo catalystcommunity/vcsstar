@@ -160,17 +160,29 @@ pub fn capture_missing(
     repo: &Repo,
     dir: &std::path::Path,
 ) -> Result<Option<(String, i64, usize)>, Error> {
-    if !app.store.has_segment_store() {
-        return Ok(None);
-    }
-    let manifest = vcsstar_store::segments::manifest(conn, repo.id)?;
-    let want: Vec<RevId> = vcsstar_store::refs::load(conn, repo.id)?
+    let want: Vec<RevId> = refs::load(conn, repo.id)?
         .into_iter()
         .map(|(_, target)| target)
         .collect();
-    match app.store.capture_missing(repo.id, dir, &want, &manifest)? {
+    capture_missing_tips(app, conn, repo.id, dir, &want)
+}
+
+/// Persist the closure of fetched tips before publishing a ref. A ref in
+/// Postgres or an object in the node cache is not proof of segment coverage.
+pub fn capture_missing_tips(
+    app: &App,
+    conn: &mut PgConnection,
+    repo_id: uuid::Uuid,
+    dir: &std::path::Path,
+    want: &[RevId],
+) -> Result<Option<(String, i64, usize)>, Error> {
+    if !app.store.has_segment_store() || want.is_empty() {
+        return Ok(None);
+    }
+    let manifest = vcsstar_store::segments::manifest(conn, repo_id)?;
+    match app.store.capture_missing(repo_id, dir, want, &manifest)? {
         Some((key, size, hash, objects)) => {
-            vcsstar_store::segments::append(conn, repo.id, &key, size, &hash, "pack")?;
+            vcsstar_store::segments::append(conn, repo_id, &key, size, &hash, "pack")?;
             Ok(Some((key, size, objects)))
         }
         None => Ok(None),

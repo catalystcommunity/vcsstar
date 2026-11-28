@@ -284,6 +284,63 @@ fn browser_login_round_trip() {
     assert_eq!(p.identity.email.as_deref(), Some("alice@example.com"));
     assert!(p.identity.email_verified);
     assert!(p.has_scope("repo:admin"));
+
+    let approver = ReqCtx {
+        principal: Some(p),
+        ..ctx()
+    };
+    for scope in ["*", "repo:read"] {
+        let device = login::begin_device(
+            &app,
+            &ctx(),
+            vcsstar_types::BeginDeviceRequest {
+                ctx: wire_ctx(),
+                client_label: "test CLI".into(),
+                scopes: vec![scope.into()],
+            },
+        )
+        .unwrap();
+        login::approve_device(
+            &app,
+            &approver,
+            vcsstar_types::DeviceApproveRequest {
+                ctx: wire_ctx(),
+                user_code: device.user_code,
+                approve: true,
+            },
+        )
+        .unwrap();
+        let token = login::poll_device(
+            &app,
+            &ctx(),
+            vcsstar_types::DevicePollRequest {
+                ctx: wire_ctx(),
+                device_code: device.device_code,
+            },
+        )
+        .unwrap()
+        .token
+        .unwrap();
+        let cli = vcsstar_core::principal::resolve(
+            &app,
+            &Peer {
+                credential: token.secret,
+                ..Peer::default()
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(cli.scopes, [scope]);
+        assert_eq!(cli.has_scope("hooks:manage"), scope == "*");
+        assert_eq!(
+            cli.identity.id,
+            approver.principal.as_ref().unwrap().identity.id
+        );
+        assert_eq!(
+            cli.instance_role,
+            approver.principal.as_ref().unwrap().instance_role
+        );
+    }
 }
 
 #[test]

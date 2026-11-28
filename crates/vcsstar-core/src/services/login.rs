@@ -497,7 +497,11 @@ pub fn begin_device(app: &App, ctx: &ReqCtx, req: BeginDeviceRequest) -> Result<
         app.config.rate_limits.login_per_minute,
         "device login",
     )?;
-    check_scopes(&req.scopes)?;
+    // A browser session has full identity permissions. Its device token may
+    // request the same scope or an explicit subset of the named scopes.
+    if req.scopes != ["*"] {
+        check_scopes(&req.scopes)?;
+    }
     if req.client_label.trim().is_empty() || req.client_label.len() > 100 {
         return Err(Error::invalid("client_label must be 1-100 characters"));
     }
