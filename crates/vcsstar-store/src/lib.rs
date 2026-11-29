@@ -346,14 +346,15 @@ impl LocalStore {
     pub fn install_hooks(&self, hook_command: &str) -> Result<()> {
         let dir = self.hooks_dir();
         std::fs::create_dir_all(&dir)?;
-        let name = "pre-receive";
-        let path = dir.join(name);
-        let script = format!("#!/bin/sh\nexec {hook_command} {name} \"$@\"\n");
-        std::fs::write(&path, script)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+        for name in ["pre-receive", "post-receive"] {
+            let path = dir.join(name);
+            let script = format!("#!/bin/sh\nexec {hook_command} {name} \"$@\"\n");
+            std::fs::write(&path, script)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+            }
         }
         Ok(())
     }

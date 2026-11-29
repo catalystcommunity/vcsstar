@@ -34,7 +34,7 @@ enum Command {
     /// Git hook entry point (exec'd by git inside a push). Forwards the ref
     /// updates to the serving process over the hook socket.
     Hook {
-        /// Hook name: pre-receive.
+        /// Git hook name (pre-receive or post-receive).
         name: String,
     },
     /// Create an identity row and an API token for bootstrap. Prints the

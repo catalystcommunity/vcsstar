@@ -80,9 +80,10 @@ background after a restart. Any number of pods can therefore run every role.
 
 ## A push
 
-A push is one transaction. The hook is the transaction point, Postgres holds
-the refs with compare-and-swap, and the pack becomes an immutable history
-segment before the push is acknowledged.
+The pre-receive hook records the branch changes and pending pull request
+updates in one transaction. After Git moves the objects out of quarantine,
+the post-receive hook updates each affected pull request and records its
+event. If the hook fails, the sweeper retries the pending update.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#f4f6fb", "primaryBorderColor": "#5b6b8c", "primaryTextColor": "#1f2a44", "lineColor": "#5b6b8c", "actorBkg": "#e8f1ff", "actorBorder": "#2f66b3", "signalColor": "#1f2a44", "noteBkgColor": "#fff4e5", "noteBorderColor": "#c77d12"}}}%%
@@ -90,7 +91,7 @@ sequenceDiagram
     autonumber
     participant G as git client
     participant S as api / git-ssh pod
-    participant H as pre-receive hook
+    participant H as receive hooks
     participant P as Postgres
     participant O as Object store
     participant Q as corndogs
@@ -101,8 +102,11 @@ sequenceDiagram
     S->>H: ref updates over the hook socket
     H->>P: begin: protections, signatures, CAS on each ref
     H->>O: upload the quarantined pack as a segment
-    H->>P: manifest row, outbox events, pull request updates, commit
+    H->>P: manifest row, push events, pending pull request updates, commit
     H-->>S: accept (or remote: rejection lines)
+    S->>S: promote objects and update Git refs
+    S->>H: post-receive for successful refs
+    H->>P: update snapshots, record events, clear pending updates
     S-->>G: push result
     Note over P,Q: dispatcher reads the outbox
     P->>Q: one keyed task per hook delivery and per mirror object key

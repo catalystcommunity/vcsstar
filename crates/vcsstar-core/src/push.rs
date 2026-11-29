@@ -128,7 +128,7 @@ fn reject(msg: impl Into<String>) -> HookResponse {
 }
 
 pub fn handle(app: &App, req: HookRequest) -> HookResponse {
-    if req.hook != "pre-receive" {
+    if !matches!(req.hook.as_str(), "pre-receive" | "post-receive") {
         return HookResponse {
             ok: true,
             messages: vec![],
@@ -140,6 +140,21 @@ pub fn handle(app: &App, req: HookRequest) -> HookResponse {
     else {
         return reject("push context unknown; retry the push");
     };
+    if req.hook == "post-receive" {
+        return match crate::pr_snapshots::after_receive(app, &ctx, &req.updates) {
+            Ok(()) => HookResponse {
+                ok: true,
+                messages: vec![],
+            },
+            Err(e) => {
+                tracing::error!(repo = %ctx.repo.id, error = %e, "PR snapshot update deferred");
+                HookResponse {
+                    ok: true,
+                    messages: vec!["vcsstar: PR snapshot update queued for retry".into()],
+                }
+            }
+        };
+    }
     match pre_receive(app, &ctx, &req) {
         Ok(messages) => HookResponse { ok: true, messages },
         Err(e) => {
@@ -184,7 +199,6 @@ fn pre_receive(app: &App, ctx: &PushCtx, req: &HookRequest) -> Result<Vec<String
     let default_ref = format!("refs/heads/{}", ctx.repo.default_branch);
 
     let mut planned = Vec::with_capacity(req.updates.len());
-    let mut messages = Vec::new();
     let mut needs_signature_check = false;
     for HookRefUpdate { old, new, name } in &req.updates {
         vcsstar_vcs::check_ref_name(name)?;
@@ -397,6 +411,7 @@ fn pre_receive(app: &App, ctx: &PushCtx, req: &HookRequest) -> Result<Vec<String
             }
         })?;
         for (p, commits) in planned.iter().zip(summaries) {
+            crate::pr_snapshots::enqueue(conn, ctx.repo.id, &p.update, ctx.principal.identity.id)?;
             let before = p
                 .update
                 .old
@@ -441,22 +456,7 @@ fn pre_receive(app: &App, ctx: &PushCtx, req: &HookRequest) -> Result<Vec<String
         }
         Ok(())
     })?;
-    // PR snapshots follow the push; a failure here must not undo the push.
-    if let Err(e) = crate::services::prs::on_push(
-        app,
-        &mut conn,
-        &ctx.org,
-        &ctx.repo,
-        Some(&ctx.principal),
-        &updates,
-    ) {
-        tracing::warn!(error = %e.message, "pull request snapshot update failed after push");
-        messages.push(format!(
-            "vcsstar: note: pull request snapshots were not updated ({})",
-            e.message
-        ));
-    }
-    Ok(messages)
+    Ok(Vec::new())
 }
 
 /// Apply a ref change that did not come through git (API `update-ref`,

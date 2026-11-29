@@ -33,9 +33,9 @@ fn app(cache: &std::path::Path) -> Option<App> {
         "VCSSTAR__INSTANCE_ADMINS",
         "0193a000-0000-7000-8000-00000000a0a0@test.local",
     );
-    let config = Config::from_env().ok()?;
-    let db = vcsstar_db::pool(&url, 2).ok()?;
-    vcsstar_db::run_migrations(&mut *db.get().ok()?).ok()?;
+    let config = Config::from_env().expect("test configuration");
+    let db = vcsstar_db::pool(&url, 2).expect("test database");
+    vcsstar_db::run_migrations(&mut db.get().expect("test connection")).expect("test migrations");
     Some(App::new(config, db))
 }
 
@@ -122,7 +122,7 @@ fn hook_transaction_moves_refs_and_writes_events() {
         principal: Some(p.clone()),
         peer: Peer::default(),
     };
-    let suffix = &uuid::Uuid::now_v7().simple().to_string()[..10];
+    let suffix = &uuid::Uuid::now_v7().simple().to_string()[22..];
     let org_name = format!("pushorg{suffix}");
     orgs::create(
         &app,
@@ -303,6 +303,116 @@ fn hook_transaction_moves_refs_and_writes_events() {
         .load(&mut conn)
         .unwrap();
     assert!(kinds.contains(&"tag_create".to_string()));
+
+    // A PR already exists when receive-pack introduces two new objects.
+    let repo_ref = vcsstar_types::RepoRef {
+        instance: None,
+        org: org_name,
+        name: "r".into(),
+    };
+    let pr = vcsstar_core::services::prs::open(
+        &app,
+        &ctx,
+        vcsstar_types::OpenPrRequest {
+            ctx: wire_ctx(),
+            repo: repo_ref.clone(),
+            base_ref: "main".into(),
+            title: "Update dev".into(),
+            body: None,
+            head: vcsstar_types::PrHead {
+                repo: repo_ref,
+                r#ref: "dev".into(),
+            },
+        },
+    )
+    .unwrap();
+    let snapshot = vcsstar_core::services::prs::head_ref_name(pr.number as i32);
+    let mut previous = c1.clone();
+    let mut last_post = None;
+    for attempt in 1..=2 {
+        git(
+            &work,
+            &[
+                "commit",
+                "--allow-empty",
+                "-qm",
+                &format!("update {attempt}"),
+            ],
+        );
+        let new = RevId(git(&work, &["rev-parse", "HEAD"]));
+        let mut pre = req(&previous.0, &new.0, "refs/heads/dev");
+        pre.env = vec![
+            (
+                "GIT_OBJECT_DIRECTORY".into(),
+                work.join(".git/objects").display().to_string(),
+            ),
+            (
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES".into(),
+                dir.join("objects").display().to_string(),
+            ),
+        ];
+        assert!(!backend.object_exists(&dir, &new, &Env::new()));
+        let result = push::handle(&app, pre.clone());
+        assert!(
+            result.ok && result.messages.is_empty(),
+            "{:?}",
+            result.messages
+        );
+        assert_eq!(
+            refs::get(&mut conn, repo.id, &snapshot).unwrap(),
+            Some(previous.clone())
+        );
+        let mut pack = Vec::new();
+        backend
+            .export_pack(
+                &work,
+                std::slice::from_ref(&previous),
+                std::slice::from_ref(&new),
+                &mut pack,
+            )
+            .unwrap();
+        backend.import_pack(&dir, &mut pack.as_slice()).unwrap();
+        let post = HookRequest {
+            hook: "post-receive".into(),
+            env: vec![],
+            ..pre
+        };
+        if let Some(stale) = last_post {
+            assert!(push::handle(&app, stale).messages.is_empty());
+            assert_eq!(
+                refs::get(&mut conn, repo.id, &snapshot).unwrap(),
+                Some(previous.clone())
+            );
+            diesel::sql_query("UPDATE pr_snapshot_updates SET retry_at=now() WHERE repo_id=$1")
+                .bind::<diesel::sql_types::Uuid, _>(repo.id)
+                .execute(&mut conn)
+                .unwrap();
+            vcsstar_core::pr_snapshots::retry_due(&app).unwrap();
+        } else {
+            assert!(push::handle(&app, post.clone()).messages.is_empty());
+        }
+        assert!(push::handle(&app, post.clone()).messages.is_empty());
+        assert_eq!(
+            refs::get(&mut conn, repo.id, &snapshot).unwrap(),
+            Some(new.clone())
+        );
+        use vcsstar_db::schema::pull_requests;
+        let actual = pull_requests::table
+            .filter(pull_requests::repo_id.eq(repo.id))
+            .select(pull_requests::head_sha)
+            .first::<String>(&mut conn)
+            .unwrap();
+        assert_eq!(actual, new.0);
+        let count = events::table
+            .filter(events::repo_id.eq(repo.id))
+            .filter(events::kind.eq("pr_head_moved"))
+            .count()
+            .get_result::<i64>(&mut conn)
+            .unwrap();
+        assert_eq!(count, attempt);
+        previous = new;
+        last_post = Some(post);
+    }
 
     // Internal refs are never writable from a push.
     let resp = push::handle(&app, req(ZERO_ID, &c1.0, "refs/vcsstar/pr/1/head"));
