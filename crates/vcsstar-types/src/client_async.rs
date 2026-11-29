@@ -1161,6 +1161,25 @@ impl<T: AsyncTransport> ReposAsyncClient<T> {
         )?;
         decode_repo_page(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
+
+    /// Read the effective repository role for user_id@domain.
+    pub async fn get_role(&self, req: GetRoleRequest) -> Result<RepoRoleResponse, ClientError> {
+        let csil_req = match encode_get_role_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Repos", "get-role", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Repos",
+            "get-role",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_repo_role_response(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
 }
 
 /// Typed client for the PullRequests service.

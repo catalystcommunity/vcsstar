@@ -828,6 +828,17 @@ export interface ListProtectionsResponse {
   protections: BranchProtection[];
 }
 
+export interface GetRoleRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  identity: string;
+}
+
+export interface RepoRoleResponse {
+  identity: string;
+  role?: string;
+}
+
 export interface PrHead {
   repo: RepoRef;
   ref: string;

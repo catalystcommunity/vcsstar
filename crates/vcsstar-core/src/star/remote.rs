@@ -314,6 +314,9 @@ fn make(
         .or_else(|| raw.get("creator"))
         .filter(|u| u.is_object() && u.get("id").is_some_and(|id| !id.is_null()));
     let actor = match user {
+        Some(user) if kind == "status" && c.provider == "github" => {
+            Some(crate::github_sync::shadow_identity(conn, user)?.id)
+        }
         Some(user) => Some(local::identity(conn, c, user)?.id),
         None if matches!(kind, "pr" | "comment" | "review") => Some(
             local::identity(

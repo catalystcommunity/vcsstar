@@ -2356,6 +2356,46 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         .unwrap();
     assert!(archive.deleted);
     assert_eq!(archive.payload["data"]["body"], "historic comment");
+    // A connection poll receives an older GitHub result after a local CI write.
+    drop(conn);
+    vcsstar_core::services::statuses::set(
+        &app,
+        &ctx,
+        t::SetStatusRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            sha: feat.clone(),
+            context: "ci".into(),
+            state: "success".into(),
+            description: Some("tested locally".into()),
+            target_url: None,
+            base_sha: Some(main.clone()),
+        },
+    )
+    .unwrap();
+    routes
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|(p, _)| p == &format!("{prefix}/commits/{feat}/statuses"))
+        .unwrap()
+        .1[0]["state"] = json!("pending");
+    engine::run(&app, &task).unwrap();
+    let mut conn = app.conn().unwrap();
+    let status = vcsstar_core::services::statuses::for_sha(&mut conn, native.id, &feat)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.context == "ci")
+        .unwrap();
+    assert_eq!(status.state, "success");
+    assert_eq!(status.reporter, Some(principal.identity.id));
+    assert_eq!(status.base_sha.as_deref(), Some(main.as_str()));
+    let replica = store::replicas(&mut conn, id)
+        .unwrap()
+        .into_iter()
+        .find(|p| p.object_key == format!("status:{feat}:ci"))
+        .unwrap();
+    assert_eq!(replica.outcome, "skipped");
     // A protected branch blocks only that branch. Other refs still import.
     diesel::sql_query("INSERT INTO branch_protections(id,repo_id,ref_pattern,required_approvals) VALUES($2,$1,'refs/heads/main',1)")
         .bind::<diesel::sql_types::Uuid,_>(native.id).bind::<diesel::sql_types::Uuid,_>(uuid::Uuid::now_v7()).execute(&mut conn).unwrap();
@@ -2701,4 +2741,194 @@ fn star_gitlab_reads_closed_history_and_updates_summaries_without_duplicates() {
     assert_eq!(copy.id.as_deref(), Some("summary:10"));
     let restored = remote::expand_projection(&history.item, copy.remote.as_ref().unwrap()).unwrap();
     assert_eq!(restored.data["records"], history.item.data["records"]);
+}
+
+#[test]
+fn delayed_github_status_keeps_the_service_account_and_tested_base_for_merge() {
+    use vcsstar_core::services::{repos, service_accounts, statuses as status_api};
+    use vcsstar_db::schema::branch_protections as rules;
+    use vcsstar_types as t;
+    let tmp = tempfile::tempdir().unwrap();
+    let Some(app) = app(tmp.path()) else { return };
+    let admin = ReqCtx {
+        request_id: "admin".into(),
+        principal: Some(principal(&app)),
+        peer: Peer::default(),
+    };
+    let org_name = format!("status{}", uuid::Uuid::now_v7().simple());
+    orgs::create(
+        &app,
+        &admin,
+        t::CreateOrgRequest {
+            ctx: wire_ctx(),
+            name: org_name.clone(),
+            display_name: None,
+            github_owner: Some(org_name.clone()),
+        },
+    )
+    .unwrap();
+    let (_, main, head) = fake_github(tmp.path(), &org_name, "project");
+    let r = t::RepoRef {
+        org: org_name.clone(),
+        name: "project".into(),
+        instance: None,
+    };
+    import_now(
+        &app,
+        mirror::import_repo(
+            &app,
+            &admin,
+            t::ImportRequest {
+                ctx: wire_ctx(),
+                org: org_name.clone(),
+                name: r.name.clone(),
+                github_repo: format!("{org_name}/project"),
+                mode: Some("import_drift".into()),
+                visibility: Some("private".into()),
+                provider: None,
+                host: None,
+            },
+        ),
+    )
+    .unwrap();
+    let account = service_accounts::create(
+        &app,
+        &admin,
+        t::CreateServiceAccountRequest {
+            ctx: wire_ctx(),
+            org: org_name.clone(),
+            name: "ci".into(),
+            description: None,
+        },
+    )
+    .unwrap();
+    let key = format!("{}@{}", account.identity.user_id, account.identity.domain);
+    let token = service_accounts::create_token(
+        &app,
+        &admin,
+        t::CreateServiceAccountTokenRequest {
+            ctx: wire_ctx(),
+            org: org_name.clone(),
+            name: "ci".into(),
+            token_name: "checks".into(),
+            scopes: vec!["statuses:write".into()],
+            client_label: None,
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    let peer = Peer {
+        credential: token.secret,
+        ..Peer::default()
+    };
+    let ci = ReqCtx {
+        request_id: "status".into(),
+        principal: vcsstar_core::principal::resolve(&app, &peer).unwrap(),
+        peer,
+    };
+    repos::set_grant(
+        &app,
+        &admin,
+        t::SetGrantRequest {
+            ctx: wire_ctx(),
+            repo: r.clone(),
+            grant: t::Grant {
+                grantee_kind: "identity".into(),
+                grantee: key.clone(),
+                role: "write".into(),
+            },
+        },
+    )
+    .unwrap();
+    let mut conn = app.conn().unwrap();
+    let (org, repo, _) =
+        vcsstar_core::authz::load_repo_visible(&app, &mut conn, &admin, &org_name, &r.name)
+            .unwrap();
+    let mirror = vcsstar_core::mirror::state_for(&mut conn, repo.id)
+        .unwrap()
+        .unwrap();
+    let context = "Reactorcide Checks";
+    diesel::update(rules::table.filter(rules::repo_id.eq(repo.id)))
+        .set((
+            rules::merge_authority.eq("local"),
+            rules::required_approvals.eq(0),
+            rules::required_checks.eq(vec![Some(context.to_owned())]),
+            rules::require_base_approval.eq(true),
+            rules::required_check_reporters.eq(vec![Some(key)]),
+        ))
+        .execute(&mut conn)
+        .unwrap();
+    let pr = prs::open(
+        &app,
+        &admin,
+        t::OpenPrRequest {
+            ctx: wire_ctx(),
+            repo: r.clone(),
+            title: "check".into(),
+            body: None,
+            base_ref: "main".into(),
+            head: t::PrHead {
+                repo: r.clone(),
+                r#ref: "feat".into(),
+            },
+        },
+    )
+    .unwrap();
+    let merge = || t::MergeRequest {
+        ctx: wire_ctx(),
+        repo: r.clone(),
+        number: pr.number,
+        expected_head_sha: head.clone(),
+        merge_kind: "merge".into(),
+        message: None,
+    };
+    assert!(prs::merge(&app, &admin, merge()).is_err());
+    for state in ["pending", "success"] {
+        status_api::set(
+            &app,
+            &ci,
+            t::SetStatusRequest {
+                ctx: wire_ctx(),
+                repo: r.clone(),
+                sha: head.clone(),
+                base_sha: Some(main.clone()),
+                context: context.into(),
+                state: state.into(),
+                description: Some("native".into()),
+                target_url: None,
+            },
+        )
+        .unwrap();
+    }
+    let lane = format!("{org_name}/project");
+    let before = last_seq(&mut conn, &lane);
+    let mut echo = json!({"sha":head,"context":context,"state":"pending","description":"old echo","sender":{"id":6001,"login":"mirror"}});
+    let note = github_sync::ingest(&app, &mut conn, &org, &repo, &mirror, "status", &echo).unwrap();
+    assert!(note.contains("set by a local reporter"), "{note}");
+    assert!(event_kinds(&mut conn, &lane, before).is_empty());
+    let row = status_api::for_sha(&mut conn, repo.id, &head)
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(row.state, "success");
+    assert_eq!(row.base_sha.as_deref(), Some(main.as_str()));
+    assert_eq!(row.description.as_deref(), Some("native"));
+    assert_eq!(row.reporter, ci.actor_id());
+    echo["context"] = json!("github-only");
+    for state in ["pending", "failure"] {
+        echo["state"] = json!(state);
+        github_sync::ingest(&app, &mut conn, &org, &repo, &mirror, "status", &echo).unwrap();
+        let rows = status_api::for_sha(&mut conn, repo.id, &head).unwrap();
+        let row = rows.iter().find(|r| r.context == "github-only").unwrap();
+        assert_eq!(row.state, state);
+        assert!(github_sync::is_shadow_actor(&mut conn, row.reporter).unwrap());
+    }
+    drop(conn);
+    assert_eq!(
+        prs::merge(&app, &admin, merge())
+            .unwrap()
+            .pull_request
+            .state,
+        "merged"
+    );
 }

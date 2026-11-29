@@ -460,6 +460,38 @@ pub fn remove_grant(app: &App, ctx: &ReqCtx, req: RemoveGrantRequest) -> Result<
     Ok(WireOk { ok: true })
 }
 
+pub fn get_role(
+    app: &App,
+    ctx: &ReqCtx,
+    req: vcsstar_types::GetRoleRequest,
+) -> Result<vcsstar_types::RepoRoleResponse, Error> {
+    ctx.require()?.require_scope("repo:read")?;
+    let mut conn = app.conn()?;
+    let (org, repo, _) =
+        authz::load_repo_visible(app, &mut conn, ctx, &req.repo.org, &req.repo.name)?;
+    let (id, domain) = parse_identity_key(&req.identity)?;
+    let identity = identities::table
+        .filter(identities::lk_user_id.eq(id))
+        .filter(identities::lk_domain.eq(&domain))
+        .select(Identity::as_select())
+        .first(&mut conn)
+        .optional()?;
+    let subject = match identity {
+        Some(identity) => crate::principal::Principal::for_role_lookup(&mut conn, identity)?,
+        None => None,
+    };
+    let role = match subject {
+        Some(p) => {
+            authz::repo_role(app, &mut conn, &org, &repo, Some(&p))?.map(|r| r.as_str().to_owned())
+        }
+        None => None,
+    };
+    Ok(vcsstar_types::RepoRoleResponse {
+        identity: format!("{id}@{domain}"),
+        role,
+    })
+}
+
 pub fn list_grants(
     app: &App,
     ctx: &ReqCtx,

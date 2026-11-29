@@ -5869,6 +5869,94 @@ pub fn decode_list_protections_response(
     csil_dec_list_protections_response(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a GetRoleRequest.
+fn csil_enc_get_role_request(csil_v: &GetRoleRequest) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("identity"), cbor_text(&csil_v.identity)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a GetRoleRequest from a decoded CBOR value tree.
+fn csil_dec_get_role_request(csil_root: &CsilCborValue) -> Result<GetRoleRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let identity = {
+        let csil_field = cbor_require(csil_root, "identity")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    Ok(GetRoleRequest {
+        ctx,
+        repo,
+        identity,
+    })
+}
+
+/// Encode a GetRoleRequest to canonical CSIL CBOR bytes.
+pub fn encode_get_role_request(csil_v: &GetRoleRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_get_role_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a GetRoleRequest.
+pub fn decode_get_role_request(csil_data: &[u8]) -> Result<GetRoleRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_get_role_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a RepoRoleResponse.
+fn csil_enc_repo_role_response(csil_v: &RepoRoleResponse) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    if let Some(csil_inner) = &csil_v.role {
+        csil_entries.push((cbor_text("role"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("identity"), cbor_text(&csil_v.identity)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a RepoRoleResponse from a decoded CBOR value tree.
+fn csil_dec_repo_role_response(
+    csil_root: &CsilCborValue,
+) -> Result<RepoRoleResponse, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let identity = {
+        let csil_field = cbor_require(csil_root, "identity")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let role = match cbor_map_get(csil_root, "role") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(RepoRoleResponse { identity, role })
+}
+
+/// Encode a RepoRoleResponse to canonical CSIL CBOR bytes.
+pub fn encode_repo_role_response(csil_v: &RepoRoleResponse) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_repo_role_response(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a RepoRoleResponse.
+pub fn decode_repo_role_response(csil_data: &[u8]) -> Result<RepoRoleResponse, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_repo_role_response(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a PrHead.
 fn csil_enc_pr_head(csil_v: &PrHead) -> Result<CsilCborValue, CsilCborError> {
     let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
@@ -13784,6 +13872,15 @@ pub fn encode_repos_list_forks_reply(
 ) -> Result<(&'static str, Vec<u8>), CsilCborError> {
     Ok(match reply {
         Ok(value) => ("RepoPage", encode_repo_page(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_repos_get_role_reply(
+    reply: Result<RepoRoleResponse, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("RepoRoleResponse", encode_repo_role_response(&value)?),
         Err(value) => ("ServiceError", encode_service_error(&value)?),
     })
 }

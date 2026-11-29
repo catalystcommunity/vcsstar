@@ -3351,6 +3351,60 @@ def _list_protections_response_from_cbor(data: bytes) -> "ListProtectionsRespons
 ListProtectionsResponse.to_cbor = _list_protections_response_to_cbor
 ListProtectionsResponse.from_cbor = staticmethod(_list_protections_response_from_cbor)
 
+def _encode_get_role_request_value(v: "GetRoleRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["identity"] = v.identity
+    return csil_m
+
+def _decode_get_role_request_value(tree: Any) -> "GetRoleRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return GetRoleRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        identity=_csil_expect_text(tree["identity"]),
+    )
+
+
+def _get_role_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_get_role_request_value(self))
+
+
+def _get_role_request_from_cbor(data: bytes) -> "GetRoleRequest":
+    return _decode_get_role_request_value(cbor_decode(data))
+
+
+GetRoleRequest.to_cbor = _get_role_request_to_cbor
+GetRoleRequest.from_cbor = staticmethod(_get_role_request_from_cbor)
+
+def _encode_repo_role_response_value(v: "RepoRoleResponse") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_x = v.role
+    if csil_x is not None:
+        csil_m["role"] = csil_x
+    csil_m["identity"] = v.identity
+    return csil_m
+
+def _decode_repo_role_response_value(tree: Any) -> "RepoRoleResponse":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return RepoRoleResponse(
+        identity=_csil_expect_text(tree["identity"]),
+        role=(None if tree.get("role") is None else _csil_expect_text(tree["role"])),
+    )
+
+
+def _repo_role_response_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_repo_role_response_value(self))
+
+
+def _repo_role_response_from_cbor(data: bytes) -> "RepoRoleResponse":
+    return _decode_repo_role_response_value(cbor_decode(data))
+
+
+RepoRoleResponse.to_cbor = _repo_role_response_to_cbor
+RepoRoleResponse.from_cbor = staticmethod(_repo_role_response_from_cbor)
+
 def _encode_pr_head_value(v: "PrHead") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
     csil_m["ref"] = v.ref
@@ -7431,6 +7485,14 @@ def encode_repos_list_forks_reply(handler, *args, **kwargs):
     return "RepoPage", cbor_encode(_encode_repo_page_value(value))
 
 
+def encode_repos_get_role_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "RepoRoleResponse", cbor_encode(_encode_repo_role_response_value(value))
+
+
 def encode_pull_requests_open_reply(handler, *args, **kwargs):
     try:
         value = handler(*args, **kwargs)
@@ -8379,6 +8441,13 @@ def resolve_rpc_reply(service, op, variant, payload):
         raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
     if (service, op) == ("Repos", "list-forks"):
         if variant == "RepoPage":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Repos", "get-role"):
+        if variant == "RepoRoleResponse":
             return payload
         if variant == "ServiceError":
             tree = cbor_decode(payload)

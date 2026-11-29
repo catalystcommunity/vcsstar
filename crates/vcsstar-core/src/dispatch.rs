@@ -133,6 +133,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ("Repos", "delete"),
     ("Repos", "set-grant"),
     ("Repos", "remove-grant"),
+    ("Repos", "get-role"),
     ("Repos", "list-grants"),
     ("Repos", "set-protection"),
     ("Repos", "remove-protection"),
@@ -533,6 +534,15 @@ impl Dispatcher for AppDispatcher {
                 encode_ok,
                 "Ok",
                 repos::remove_grant
+            ),
+            ("Repos", "get-role") => op!(
+                app,
+                peer,
+                payload,
+                decode_get_role_request,
+                encode_repo_role_response,
+                "RepoRoleResponse",
+                repos::get_role
             ),
             ("Repos", "list-grants") => op!(
                 app,

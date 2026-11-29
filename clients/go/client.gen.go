@@ -1243,6 +1243,27 @@ func (c *ReposClient) ListForks(ctx context.Context, req GetRepoRequest) (RepoPa
 	return value, nil
 }
 
+func (c *ReposClient) GetRole(ctx context.Context, req GetRoleRequest) (RepoRoleResponse, error) {
+	var csilZero RepoRoleResponse
+	csilReq, csilErr := EncodeGetRoleRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Repos", "get-role", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Repos", "get-role", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeRepoRoleResponse(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
 // PullRequestsClient is a typed client for the PullRequests service. The client owns
 // (de)serialization via the generated codec; the transport only moves bytes.
 type PullRequestsClient struct {

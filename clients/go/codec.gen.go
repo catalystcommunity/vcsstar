@@ -7491,6 +7491,125 @@ func DecodeListProtectionsResponse(csilData []byte) (ListProtectionsResponse, er
 	return csilDecListProtectionsResponse(csilRoot)
 }
 
+// csilEncGetRoleRequest builds the canonical CBOR value tree for a GetRoleRequest.
+func csilEncGetRoleRequest(csilV GetRoleRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 3)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("identity"), cborText(csilV.Identity)})
+	return csilE.result(csilEntries)
+}
+
+// csilDecGetRoleRequest reconstructs a GetRoleRequest from a decoded CBOR value tree.
+func csilDecGetRoleRequest(csilRoot cborValue) (GetRoleRequest, error) {
+	var csilOut GetRoleRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "identity")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Identity = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeGetRoleRequest encodes a GetRoleRequest to canonical CSIL CBOR bytes.
+func EncodeGetRoleRequest(csilV GetRoleRequest) ([]byte, error) {
+	return cborEncodeE(csilEncGetRoleRequest(csilV, 0))
+}
+
+// DecodeGetRoleRequest decodes canonical CSIL CBOR bytes into a GetRoleRequest.
+func DecodeGetRoleRequest(csilData []byte) (GetRoleRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero GetRoleRequest
+		return csilZero, csilErr
+	}
+	return csilDecGetRoleRequest(csilRoot)
+}
+
+// csilEncRepoRoleResponse builds the canonical CBOR value tree for a RepoRoleResponse.
+func csilEncRepoRoleResponse(csilV RepoRoleResponse, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	csilEntries := make(cborMap, 0, 2)
+	if csilV.Role != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("role"), cborText((*csilV.Role))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("identity"), cborText(csilV.Identity)})
+	return csilEntries, nil
+}
+
+// csilDecRepoRoleResponse reconstructs a RepoRoleResponse from a decoded CBOR value tree.
+func csilDecRepoRoleResponse(csilRoot cborValue) (RepoRoleResponse, error) {
+	var csilOut RepoRoleResponse
+	{
+		csilField, csilErr := cborRequire(csilRoot, "identity")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Identity = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "role"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Role = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeRepoRoleResponse encodes a RepoRoleResponse to canonical CSIL CBOR bytes.
+func EncodeRepoRoleResponse(csilV RepoRoleResponse) ([]byte, error) {
+	return cborEncodeE(csilEncRepoRoleResponse(csilV, 0))
+}
+
+// DecodeRepoRoleResponse decodes canonical CSIL CBOR bytes into a RepoRoleResponse.
+func DecodeRepoRoleResponse(csilData []byte) (RepoRoleResponse, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero RepoRoleResponse
+		return csilZero, csilErr
+	}
+	return csilDecRepoRoleResponse(csilRoot)
+}
+
 // csilEncPrHead builds the canonical CBOR value tree for a PrHead.
 func csilEncPrHead(csilV PrHead, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
@@ -18005,6 +18124,25 @@ func EncodeReposListForksReply(value RepoPage, err error) (string, []byte, error
 	return "", nil, err
 }
 
+func EncodeReposGetRoleReply(value RepoRoleResponse, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeRepoRoleResponse(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "RepoRoleResponse", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
 func EncodePullRequestsOpenReply(value PullRequest, err error) (string, []byte, error) {
 	if err == nil {
 		payload, encErr := EncodePullRequest(value)
@@ -20225,6 +20363,22 @@ func ResolveRPCReply(service, op string, variant *string, payload []byte) ([]byt
 		}
 		switch *variant {
 		case "RepoPage":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Repos" && op == "get-role":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "RepoRoleResponse":
 			return payload, nil
 		case "ServiceError":
 			value, err := DecodeServiceError(payload)

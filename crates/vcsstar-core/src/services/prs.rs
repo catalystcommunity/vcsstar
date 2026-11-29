@@ -976,17 +976,8 @@ fn check_gates(
                     .find(r.reviewer)
                     .select(Identity::as_select())
                     .first(conn)?;
-                if i.disabled_at.is_some() {
+                let Some(reviewer) = crate::principal::Principal::for_role_lookup(conn, i)? else {
                     continue;
-                }
-                let reviewer = crate::principal::Principal {
-                    identity: i,
-                    scopes: vec![],
-                    kind: crate::principal::CredentialKind::Session,
-                    acting_via: None,
-                    credential_id: None,
-                    expires_at: None,
-                    instance_role: crate::principal::load_instance_role(conn, r.reviewer)?,
                 };
                 if !pr_rule.allowed_approvers.is_empty() {
                     if !pr_rule

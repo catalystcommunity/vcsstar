@@ -11,7 +11,7 @@ use vcsstar_db::models::{Identity, NewIdentity};
 use vcsstar_db::schema::identities;
 use vcsstar_transport::Peer;
 
-fn app() -> Option<App> {
+fn app(cache: &std::path::Path) -> Option<App> {
     let url = std::env::var("DATABASE_URL").ok()?;
     std::env::set_var("VCSSTAR__DATABASE_URL", &url);
     std::env::set_var("VCSSTAR__PUBLIC_URL", "https://vcsstar.test.local:8443");
@@ -19,7 +19,8 @@ fn app() -> Option<App> {
         "VCSSTAR__INSTANCE_ADMINS",
         "0193a000-0000-7000-8000-00000000d0d1@test.local",
     );
-    let config = Config::from_env().ok()?;
+    let mut config = Config::from_env().ok()?;
+    config.repo_cache_dir = cache.to_owned();
     let db = vcsstar_db::pool(&url, 2).ok()?;
     vcsstar_db::run_migrations(&mut *db.get().ok()?).ok()?;
     Some(App::new(config, db))
@@ -88,7 +89,8 @@ fn resolve(app: &App, secret: &str) -> Result<Option<Principal>, vcsstar_core::E
 
 #[test]
 fn service_account_tokens_act_as_the_account_until_disabled_or_revoked() {
-    let Some(app) = app() else {
+    let cache = tempfile::tempdir().unwrap();
+    let Some(app) = app(cache.path()) else {
         eprintln!("DATABASE_URL unset; skipping");
         return;
     };
@@ -165,6 +167,7 @@ fn service_account_tokens_act_as_the_account_until_disabled_or_revoked() {
     });
     assert_eq!(resolved.kind, CredentialKind::ApiToken);
     assert!(resolved.has_scope("repo:read"));
+    check_role_lookup(&app, &ctx, &resolved, &org_name);
     assert!(resolved.has_scope("pr:read"), "pr:write implies pr:read");
     assert!(!resolved.has_scope("mirror:manage"));
     let me = auth::whoami(
@@ -270,4 +273,114 @@ fn service_account_tokens_act_as_the_account_until_disabled_or_revoked() {
     )
     .expect_err("scope");
     assert_eq!(denied.code, Code::Forbidden);
+}
+
+fn check_role_lookup(app: &App, admin: &ReqCtx, reader: &Principal, org: &str) {
+    use vcsstar_core::services::repos;
+    use vcsstar_types as t;
+    let repo = t::RepoRef {
+        org: org.into(),
+        name: "role-check".into(),
+        instance: None,
+    };
+    repos::create(
+        app,
+        admin,
+        t::CreateRepoRequest {
+            ctx: wire_ctx(),
+            org: org.into(),
+            name: repo.name.clone(),
+            visibility: Some("private".into()),
+            vcs_type: None,
+            description: None,
+            default_branch: None,
+        },
+    )
+    .unwrap();
+    let lookup = |identity: &str| {
+        repos::get_role(
+            app,
+            &ctx_for(reader),
+            t::GetRoleRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                identity: identity.into(),
+            },
+        )
+    };
+    assert_eq!(lookup(&reader.key()).unwrap_err().code, Code::NotFound);
+    let grant = |kind: &str, grantee: &str, role: &str| {
+        repos::set_grant(
+            app,
+            admin,
+            t::SetGrantRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                grant: t::Grant {
+                    grantee_kind: kind.into(),
+                    grantee: grantee.into(),
+                    role: role.into(),
+                },
+            },
+        )
+        .unwrap()
+    };
+    grant("identity", &reader.key(), "read");
+    assert_eq!(lookup(&reader.key()).unwrap().role.as_deref(), Some("read"));
+    let identity = diesel::insert_into(identities::table)
+        .values(NewIdentity {
+            id: uuid::Uuid::now_v7(),
+            lk_user_id: uuid::Uuid::now_v7(),
+            lk_domain: "test.local",
+            handle: "reviewer",
+            display_name: None,
+            email: None,
+            email_verified: false,
+        })
+        .returning(Identity::as_returning())
+        .get_result::<Identity>(&mut app.conn().unwrap())
+        .unwrap();
+    let key = format!("{}@{}", identity.lk_user_id, identity.lk_domain);
+    assert_eq!(lookup(&key).unwrap().role, None);
+    orgs::create_team(
+        app,
+        admin,
+        t::CreateTeamRequest {
+            ctx: wire_ctx(),
+            org: org.into(),
+            name: "reviewers".into(),
+        },
+    )
+    .unwrap();
+    orgs::set_team_member(
+        app,
+        admin,
+        t::SetTeamMemberRequest {
+            ctx: wire_ctx(),
+            org: org.into(),
+            team: "reviewers".into(),
+            identity: key.clone(),
+            member: true,
+        },
+    )
+    .unwrap();
+    grant("team", "reviewers", "write");
+    assert_eq!(lookup(&key).unwrap().role.as_deref(), Some("write"));
+    orgs::set_member(
+        app,
+        admin,
+        t::SetOrgMemberRequest {
+            ctx: wire_ctx(),
+            org: org.into(),
+            identity: key.clone(),
+            role: "owner".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(lookup(&key).unwrap().role.as_deref(), Some("admin"));
+    diesel::update(identities::table.find(identity.id))
+        .set(identities::disabled_at.eq(time::OffsetDateTime::now_utc()))
+        .execute(&mut app.conn().unwrap())
+        .unwrap();
+    assert_eq!(lookup(&key).unwrap().role, None);
 }

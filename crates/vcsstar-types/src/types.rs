@@ -714,6 +714,19 @@ pub struct ListProtectionsResponse {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct GetRoleRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub identity: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RepoRoleResponse {
+    pub identity: String,
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct PrHead {
     pub repo: RepoRef,
     pub r#ref: String,

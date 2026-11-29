@@ -413,6 +413,13 @@ pub trait Repos {
         ctx: &Self::Context,
         input: GetRepoRequest,
     ) -> Result<RepoPage, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// Read the effective repository role for user_id@domain.
+    fn get_role(
+        &self,
+        ctx: &Self::Context,
+        input: GetRoleRequest,
+    ) -> Result<RepoRoleResponse, ServiceError>;
 }
 
 /// Wire-id ordinals for the Repos service (transport compact profiles).
@@ -439,6 +446,7 @@ pub mod repos_wire_ids {
     pub const OP_LIST_PROTECTIONS: u64 = 18;
     pub const OP_CAPTURE_HISTORY: u64 = 19;
     pub const OP_LIST_FORKS: u64 = 20;
+    pub const OP_GET_ROLE: u64 = 21;
 }
 
 /// PullRequests service trait
