@@ -3094,6 +3094,65 @@ class ListProtectionsResponse:
 
 
 @dataclass
+class GetRoleRequest:
+    ctx: Ctx
+    repo: RepoRef
+    identity: str
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'identity') and self.identity is not None:
+            result['identity'] = self.identity
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'GetRoleRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), identity=data.get('identity'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'GetRoleRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class RepoRoleResponse:
+    identity: str
+    role: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'identity') and self.identity is not None:
+            result['identity'] = self.identity
+        if hasattr(self, 'role') and self.role is not None:
+            result['role'] = self.role
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'RepoRoleResponse':
+        """Create instance from dictionary."""
+        return cls(identity=data.get('identity'), role=data.get('role'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'RepoRoleResponse':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
 class PrHead:
     repo: RepoRef
     ref: str

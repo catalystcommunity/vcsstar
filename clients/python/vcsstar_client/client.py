@@ -391,6 +391,11 @@ class ReposClient:
         variant, payload = self._transport.call_reply("Repos", "list-forks", req.to_cbor())
         return RepoPage.from_cbor(resolve_rpc_reply("Repos", "list-forks", variant, payload))
 
+    def get_role(self, req: GetRoleRequest) -> RepoRoleResponse:
+        """Read the effective repository role for user_id@domain."""
+        variant, payload = self._transport.call_reply("Repos", "get-role", req.to_cbor())
+        return RepoRoleResponse.from_cbor(resolve_rpc_reply("Repos", "get-role", variant, payload))
+
 REPOS_WIRE_IDS: dict[str, object] = {
     "service": 3,
     "ops": {
@@ -415,6 +420,7 @@ REPOS_WIRE_IDS: dict[str, object] = {
         "list-protections": 18,
         "capture-history": 19,
         "list-forks": 20,
+        "get-role": 21,
     },
 }
 

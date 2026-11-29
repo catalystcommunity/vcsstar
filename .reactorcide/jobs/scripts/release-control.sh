@@ -24,10 +24,11 @@ if plan["New_release_published"] == "true":
 PY
 )
     if [[ -z $tag ]]; then echo "No release due."; exit 0; fi
-    release_version "$tag" >/dev/null
+    version=$(release_version "$tag")
     # A Git tag push sends the webhook that starts the release workflow.
     git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-        push "https://github.com/$GH_REPO.git" "$REACTORCIDE_SHA:refs/tags/$tag"
+        push --atomic "https://github.com/$GH_REPO.git" "$REACTORCIDE_SHA:refs/tags/$tag" \
+            "$REACTORCIDE_SHA:refs/tags/clients/go/v$version"
     exit 0
 fi
 

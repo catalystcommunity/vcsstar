@@ -715,6 +715,19 @@ type ListProtectionsResponse struct {
 	Protections []BranchProtection `json:"protections" yaml:"protections"`
 }
 
+// GetRoleRequest represents a structured data type
+type GetRoleRequest struct {
+	Ctx      Ctx     `json:"ctx" yaml:"ctx"`
+	Repo     RepoRef `json:"repo" yaml:"repo"`
+	Identity string  `json:"identity" yaml:"identity"`
+}
+
+// RepoRoleResponse represents a structured data type
+type RepoRoleResponse struct {
+	Identity string  `json:"identity" yaml:"identity"`
+	Role     *string `json:"role,omitempty" yaml:"role,omitempty"`
+}
+
 // PrHead represents a structured data type
 type PrHead struct {
 	Repo RepoRef `json:"repo" yaml:"repo"`

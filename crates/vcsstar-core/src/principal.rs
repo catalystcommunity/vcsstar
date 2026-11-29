@@ -80,6 +80,26 @@ pub struct Principal {
 }
 
 impl Principal {
+    /// A subject of a role lookup or merge check. It has no credential scopes.
+    pub fn for_role_lookup(
+        conn: &mut PgConnection,
+        identity: Identity,
+    ) -> Result<Option<Self>, Error> {
+        if identity.disabled_at.is_some() {
+            return Ok(None);
+        }
+        let instance_role = load_instance_role(conn, identity.id)?;
+        Ok(Some(Self {
+            identity,
+            scopes: Vec::new(),
+            kind: CredentialKind::Session,
+            acting_via: None,
+            credential_id: None,
+            expires_at: None,
+            instance_role,
+        }))
+    }
+
     pub fn has_scope(&self, scope: &str) -> bool {
         self.scopes
             .iter()

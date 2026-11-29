@@ -472,6 +472,34 @@ fn run_locked(
             lb.as_ref(),
             rb.as_ref(),
         );
+        // A GitHub echo can differ from both baselines. Acknowledge only the
+        // remote side so a pending local status can still be exported.
+        let github_status = c.provider == "github" && key.starts_with("status:");
+        let skip_native_status =
+            |conn: &mut PgConnection, observed: Option<&Item>| -> Result<bool, Error> {
+                if !github_status
+                    || !crate::github_sync::native_reporter(conn, observed.and_then(|i| i.actor))?
+                {
+                    return Ok(false);
+                }
+                store::save_replica(
+                    conn,
+                    c.id,
+                    &key,
+                    r.as_ref().map(|r| r.id.as_str()),
+                    lb.as_ref(),
+                    r.as_ref().map(|r| &r.item),
+                    "skipped",
+                    Some("ignored status set by a local reporter"),
+                )?;
+                Ok(true)
+            };
+        if c.inbound_enabled
+            && matches!(decision, Decision::Import | Decision::Conflict)
+            && skip_native_status(conn, local.as_ref())?
+        {
+            continue;
+        }
         let existing = store::conflicts(conn, c.repo_id)?;
         let preferred = store::policy(conn, c.repo_id)?.and_then(|p| p.preferred_source);
         if existing
@@ -580,10 +608,14 @@ fn run_locked(
                     if let Some(r) = &r {
                         fetch_item(app, conn, c, &client, &dir, &key, r)?;
                     }
-                    conn.transaction::<(),Error,_>(|conn|{
+                    let applied = conn.transaction::<bool,Error,_>(|conn|{
+                        if github_status { crate::protection::lock(conn,repo.id)?; }
                         lock_native(conn,repo.id,&key)?;
                         let (_,latest_repo)=local::load_repo(conn,repo.id)?;
                         let latest=local::snapshot(conn,&latest_repo)?.remove(&key);
+                        if skip_native_status(conn, latest.as_ref())? {
+                            return Ok(false);
+                        }
                         if latest.as_ref().map(|i|&i.data)!=local.as_ref().map(|i|&i.data){return Err(Error::new(Code::Conflict,"local item changed during sync"));}
                         if local.as_ref().is_some_and(|i|i.kind=="history") && r.as_ref().is_some_and(|r|r.item.kind=="summary") {
                             return Err(Error::new(Code::Conflict,"status history is an audit record; change the status at its source and keep the local history record"));
@@ -595,8 +627,11 @@ fn run_locked(
                         let incoming=expanded.as_ref();
                         local::apply(app,conn,&org,&latest_repo,&key,incoming,&c.id.to_string())?;
                         store::save_replica(conn,c.id,&key,r.as_ref().map(|r|r.id.as_str()),incoming,r.as_ref().map(|r| &r.item),"synced",None)?;
-                        Ok(())
+                        Ok(true)
                     })?;
+                    if !applied {
+                        return Ok(());
+                    }
                 }
                 Decision::Export => {
                     let parent = local

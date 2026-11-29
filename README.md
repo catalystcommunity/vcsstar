@@ -166,9 +166,10 @@ tools/csilgen.sh check      # drift check, also run in CI
 
 ## Releases
 
-After the checks on `main` pass, Reactorcide uses conventional commits to
-select the next `vcsstar/vX.Y.Z` tag. The tag starts six CLI builds and one
-server image build. The publish job checks the archives and attaches a
+After the checks on `main` pass, `semver-tags` uses the conventional
+commits to select the Vcsstar version. Reactorcide pushes `vcsstar/vX.Y.Z`
+and `clients/go/vX.Y.Z` to the same commit in one Git operation.
+The Vcsstar tag starts six CLI builds and one server image build. The publish job checks the archives and attaches a
 Compose file that uses the release version. The public server image is
 `containers.catalystsquad.com/public/catalystcommunity/vcsstar:X.Y.Z`.
 
@@ -222,4 +223,4 @@ vcsstar api Instance set-audit-settings --set 'schedule=*/5 * * * *' --set paral
 
 ## Go and Python clients
 
-Import the Go module `github.com/catalystcommunity/vcsstar/clients/go`. For Python, run `pip install ./clients/python` and import `vcsstar_client.client` or `vcsstar_client.client_async`. Supply a transport that sends CSIL-RPC requests and returns the response variant and payload. Run `tools/csilgen.sh generate` to update all four languages after a contract change.
+Install the Go module with `go get github.com/catalystcommunity/vcsstar/clients/go@vX.Y.Z`. Replace `vX.Y.Z` with the Vcsstar release version. For Python, run `pip install ./clients/python` and import `vcsstar_client.client` or `vcsstar_client.client_async`. Supply a transport that sends CSIL-RPC requests and returns the response variant and payload. Run `tools/csilgen.sh generate` to update all four languages after a contract change.

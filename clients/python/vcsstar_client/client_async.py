@@ -338,6 +338,11 @@ class ReposAsyncClient:
         variant, payload = await self._transport.call_reply("Repos", "list-forks", req.to_cbor())
         return RepoPage.from_cbor(resolve_rpc_reply("Repos", "list-forks", variant, payload))
 
+    async def get_role(self, req: GetRoleRequest) -> RepoRoleResponse:
+        """Read the effective repository role for user_id@domain."""
+        variant, payload = await self._transport.call_reply("Repos", "get-role", req.to_cbor())
+        return RepoRoleResponse.from_cbor(resolve_rpc_reply("Repos", "get-role", variant, payload))
+
 class PullRequestsAsyncClient:
     """Typed client for the PullRequests service."""
     def __init__(self, transport: AsyncTransport):

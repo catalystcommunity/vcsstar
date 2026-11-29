@@ -1161,9 +1161,33 @@ fn ingest_review_comment(
     )
 }
 
-/// Upsert one commit status reported by GitHub. Returns whether the row
-/// changed; an unchanged row emits nothing (that is the echo of our own
-/// status coming back).
+pub(crate) fn native_reporter(
+    conn: &mut PgConnection,
+    reporter: Option<Uuid>,
+) -> Result<bool, Error> {
+    Ok(reporter.is_some() && !is_shadow_actor(conn, reporter)?)
+}
+
+#[derive(PartialEq, Eq)]
+enum StatusIngest {
+    Changed,
+    Unchanged,
+    LocalReporter,
+}
+
+impl StatusIngest {
+    fn note(&self, kind: &str, context: &str, sha: &str, state: &str) -> String {
+        match self {
+            Self::LocalReporter => format!(
+                "ignored {kind} {context} on {} set by a local reporter",
+                short(sha)
+            ),
+            Self::Unchanged => format!("{kind} {context} on {} unchanged", short(sha)),
+            Self::Changed => format!("{kind} {context} on {} {state}", short(sha)),
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn upsert_status(
     conn: &mut DbConn,
@@ -1175,24 +1199,30 @@ fn upsert_status(
     state: &str,
     target_url: Option<&str>,
     description: Option<&str>,
-) -> Result<bool, Error> {
-    let existing: Option<StatusRow> = statuses::table
-        .filter(statuses::repo_id.eq(repo.id))
-        .filter(statuses::sha.eq(sha))
-        .filter(statuses::context.eq(context))
-        .select(StatusRow::as_select())
-        .first(conn)
-        .optional()?;
-    if let Some(e) = &existing {
-        if e.state == state
-            && e.target_url.as_deref() == target_url
-            && e.description.as_deref() == description
-        {
-            return Ok(false);
+) -> Result<StatusIngest, Error> {
+    conn.transaction(|conn| {
+        // Statuses/set and connection imports take this same lock before writing.
+        crate::protection::lock(conn, repo.id)?;
+        let existing: Option<StatusRow> = statuses::table
+            .filter(statuses::repo_id.eq(repo.id))
+            .filter(statuses::sha.eq(sha))
+            .filter(statuses::context.eq(context))
+            .select(StatusRow::as_select())
+            .first(conn)
+            .optional()?;
+        if let Some(e) = &existing {
+            if native_reporter(conn, e.reporter)? {
+                return Ok(StatusIngest::LocalReporter);
+            }
+            if e.state == state
+                && e.target_url.as_deref() == target_url
+                && e.description.as_deref() == description
+            {
+                return Ok(StatusIngest::Unchanged);
+            }
         }
-    }
-    let actor = shadow_principal(reporter.clone());
-    conn.transaction::<(), Error, _>(|conn| {
+        let actor = shadow_principal(reporter.clone());
+
         diesel::insert_into(statuses::table)
             .values((
                 statuses::id.eq(vcsstar_db::new_id()),
@@ -1234,9 +1264,8 @@ fn upsert_status(
                 }),
             },
         )?;
-        Ok(())
-    })?;
-    Ok(true)
+        Ok(StatusIngest::Changed)
+    })
 }
 
 fn ingest_status(conn: &mut DbConn, org: &Org, repo: &Repo, body: &Json) -> Result<String, Error> {
@@ -1247,7 +1276,7 @@ fn ingest_status(conn: &mut DbConn, org: &Org, repo: &Repo, body: &Json) -> Resu
         Some(v @ ("pending" | "success" | "failure" | "error")) => v,
         other => return Ok(format!("ignored status state {other:?}")),
     };
-    let reporter = sender(conn, body)?;
+    let reporter = shadow_identity(conn, &body["sender"])?;
     let changed = upsert_status(
         conn,
         org,
@@ -1259,11 +1288,7 @@ fn ingest_status(conn: &mut DbConn, org: &Org, repo: &Repo, body: &Json) -> Resu
         s("target_url"),
         s("description"),
     )?;
-    Ok(format!(
-        "status {context} on {} {}",
-        short(sha),
-        if changed { state } else { "unchanged" }
-    ))
+    Ok(changed.note("status", context, sha, state))
 }
 
 /// Map a check run (GitHub Actions and other Checks apps) to a commit status.
@@ -1292,7 +1317,7 @@ fn ingest_check_run(
     let name = s("/name").ok_or_else(|| Error::invalid("check_run without name"))?;
     let state = check_run_state(s("/status").unwrap_or(""), s("/conclusion"));
     let description = s("/output/title").or_else(|| s("/output/summary"));
-    let reporter = sender(conn, body)?;
+    let reporter = shadow_identity(conn, &body["sender"])?;
     let changed = upsert_status(
         conn,
         org,
@@ -1304,11 +1329,7 @@ fn ingest_check_run(
         s("/html_url"),
         description,
     )?;
-    Ok(format!(
-        "check_run {name} on {} {}",
-        short(sha),
-        if changed { state } else { "unchanged" }
-    ))
+    Ok(changed.note("check_run", name, sha, state))
 }
 
 // ---------------------------------------------------------------------
@@ -1870,8 +1891,8 @@ fn sync_one_pull(
                 continue;
             }
             let reporter = match st.get("creator").filter(|v| v.is_object()) {
-                Some(u) => github_link::identity_for_user(conn, u)?,
-                None => author.clone(),
+                Some(u) => shadow_identity(conn, u)?,
+                None => shadow_identity(conn, &j["user"])?,
             };
             if upsert_status(
                 conn,
@@ -1883,7 +1904,8 @@ fn sync_one_pull(
                 st_state,
                 s("target_url"),
                 s("description"),
-            )? {
+            )? == StatusIngest::Changed
+            {
                 changed += 1;
             }
         }
@@ -1893,8 +1915,8 @@ fn sync_one_pull(
             let Some(name) = s("/name") else { continue };
             let st_state = check_run_state(s("/status").unwrap_or(""), s("/conclusion"));
             let reporter = match run.pointer("/app/owner").filter(|v| v.is_object()) {
-                Some(u) => github_link::identity_for_user(conn, u)?,
-                None => author.clone(),
+                Some(u) => shadow_identity(conn, u)?,
+                None => shadow_identity(conn, &j["user"])?,
             };
             if upsert_status(
                 conn,
@@ -1906,7 +1928,8 @@ fn sync_one_pull(
                 st_state,
                 s("/html_url"),
                 s("/output/title").or_else(|| s("/output/summary")),
-            )? {
+            )? == StatusIngest::Changed
+            {
                 changed += 1;
             }
         }

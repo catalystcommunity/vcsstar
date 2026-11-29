@@ -533,6 +533,9 @@ SetProtectionRequest = { ctx: Ctx, repo: RepoRef, protection: BranchProtection }
 RemoveProtectionRequest = { ctx: Ctx, repo: RepoRef, ref_pattern: text }
 ListProtectionsResponse = { protections: [* BranchProtection] }
 
+GetRoleRequest = { ctx: Ctx, repo: RepoRef, identity: text }
+RepoRoleResponse = { identity: text, ? role: text }
+
 @wire-id(3)
 service Repos {
     @wire-id(0)
@@ -581,7 +584,10 @@ service Repos {
     ;;; Direct forks of the repository that the caller can see, on this
     ;;; instance. A pull request into the repository may come from one.
     @wire-id(20)
-    list-forks: GetRepoRequest -> RepoPage / ServiceError
+    list-forks: GetRepoRequest -> RepoPage / ServiceError,
+    ;;; Read the effective repository role for user_id@domain.
+    @wire-id(21)
+    get-role: GetRoleRequest -> RepoRoleResponse / ServiceError
 }
 
 ;; ---------------------------------------------------------------------
