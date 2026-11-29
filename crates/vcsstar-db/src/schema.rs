@@ -1,6 +1,16 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    pr_snapshot_updates (repo_id, ref_name) {
+        repo_id -> Uuid,
+        ref_name -> Text,
+        target -> Nullable<Bytea>,
+        actor -> Nullable<Uuid>,
+        retry_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
     storage_audit_settings (singleton) {
         singleton -> Bool,
         schedule -> Text,
@@ -628,6 +638,8 @@ diesel::joinable!(mirror_state -> identities (import_requested_by));
 diesel::joinable!(mirror_state -> repos (repo_id));
 diesel::joinable!(org_members -> identities (identity_id));
 diesel::joinable!(org_members -> orgs (org_id));
+diesel::joinable!(pr_snapshot_updates -> repos (repo_id));
+diesel::joinable!(pr_snapshot_updates -> identities (actor));
 diesel::joinable!(pr_comments -> identities (author));
 diesel::joinable!(pr_comments -> pull_requests (pr_id));
 diesel::joinable!(pr_counters -> repos (repo_id));
@@ -678,6 +690,7 @@ diesel::allow_tables_to_appear_in_same_query!(
     orgs,
     pending_logins,
     pr_comments,
+    pr_snapshot_updates,
     pr_counters,
     pr_reviews,
     pull_requests,

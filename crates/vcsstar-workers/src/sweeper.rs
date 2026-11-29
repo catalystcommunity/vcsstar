@@ -13,6 +13,14 @@ use crate::queue::Queue;
 pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
     std::thread::scope(|scope| {
         scope.spawn(|| crate::audit::run(&app, &stop));
+        scope.spawn(|| {
+            while !stop.load(Ordering::SeqCst) {
+                if let Err(error) = vcsstar_core::pr_snapshots::retry_due(&app) {
+                    tracing::error!(%error, "could not retry PR snapshot updates");
+                }
+                crate::pause(&stop, Duration::from_secs(15));
+            }
+        });
         sweep(&app, &stop)
     })
 }

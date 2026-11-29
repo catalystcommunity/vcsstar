@@ -20,6 +20,7 @@ pub mod metrics;
 pub mod mirror;
 pub mod mirror_import;
 pub mod outbox;
+pub mod pr_snapshots;
 pub mod principal;
 pub mod protection;
 pub mod push;

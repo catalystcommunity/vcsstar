@@ -1255,6 +1255,19 @@ pub fn merge(app: &App, ctx: &ReqCtx, req: MergeRequest) -> Result<MergeResult, 
                 "pull request changed during merge; retry",
             ));
         }
+        if current.head_remote.is_none()
+            && refs::get(
+                conn,
+                current.head_repo_id.unwrap_or(repo.id),
+                &current.head_ref,
+            )?
+            .is_some_and(|tip| tip.0 != current.head_sha)
+        {
+            return Err(Error::new(
+                Code::Conflict,
+                "pull request head changed; retry after the snapshot updates",
+            ));
+        }
         check_gates(app, conn, &repo, &dir, &current, kind, p)?;
         vcs::capture(
             app,
@@ -1331,6 +1344,9 @@ pub fn on_push(
             .select((PrRow::as_select(), RepoRow::as_select()))
             .load(conn)?;
         for (pr, base_repo) in heads {
+            if u.new.as_ref().is_some_and(|new| new.0 == pr.head_sha) {
+                continue;
+            }
             let base_org: OrgRow = vcsstar_db::schema::orgs::table
                 .find(base_repo.org_id)
                 .select(OrgRow::as_select())
