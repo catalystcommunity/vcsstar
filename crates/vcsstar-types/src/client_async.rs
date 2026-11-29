@@ -2367,6 +2367,47 @@ impl<T: AsyncTransport> InstanceAsyncClient<T> {
         )?;
         decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
+
+    /// get-audit-settings (request/response).
+    pub async fn get_audit_settings(&self, req: Empty) -> Result<AuditSettings, ClientError> {
+        let csil_req = match encode_empty(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Instance", "get-audit-settings", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Instance",
+            "get-audit-settings",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_audit_settings(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-audit-settings (request/response).
+    pub async fn set_audit_settings(
+        &self,
+        req: SetAuditSettingsRequest,
+    ) -> Result<AuditSettings, ClientError> {
+        let csil_req = match encode_set_audit_settings_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Instance", "set-audit-settings", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Instance",
+            "set-audit-settings",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_audit_settings(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
 }
 
 /// Typed client for the ServiceAccounts service.

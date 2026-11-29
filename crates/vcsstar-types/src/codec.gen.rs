@@ -11721,6 +11721,110 @@ pub fn decode_remove_instance_role_request(
     csil_dec_remove_instance_role_request(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a AuditSettings.
+fn csil_enc_audit_settings(csil_v: &AuditSettings) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    csil_entries.push((cbor_text("schedule"), cbor_text(&csil_v.schedule)));
+    csil_entries.push((
+        cbor_text("parallelism_multiplier"),
+        cbor_uint(csil_v.parallelism_multiplier),
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a AuditSettings from a decoded CBOR value tree.
+fn csil_dec_audit_settings(csil_root: &CsilCborValue) -> Result<AuditSettings, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let schedule = {
+        let csil_field = cbor_require(csil_root, "schedule")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let parallelism_multiplier = {
+        let csil_field = cbor_require(csil_root, "parallelism_multiplier")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    Ok(AuditSettings {
+        schedule,
+        parallelism_multiplier,
+    })
+}
+
+/// Encode a AuditSettings to canonical CSIL CBOR bytes.
+pub fn encode_audit_settings(csil_v: &AuditSettings) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_audit_settings(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a AuditSettings.
+pub fn decode_audit_settings(csil_data: &[u8]) -> Result<AuditSettings, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_audit_settings(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a SetAuditSettingsRequest.
+fn csil_enc_set_audit_settings_request(
+    csil_v: &SetAuditSettingsRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    if let Some(csil_inner) = &csil_v.schedule {
+        csil_entries.push((cbor_text("schedule"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.parallelism_multiplier {
+        csil_entries.push((cbor_text("parallelism_multiplier"), cbor_uint(*csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a SetAuditSettingsRequest from a decoded CBOR value tree.
+fn csil_dec_set_audit_settings_request(
+    csil_root: &CsilCborValue,
+) -> Result<SetAuditSettingsRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let schedule = match cbor_map_get(csil_root, "schedule") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let parallelism_multiplier = match cbor_map_get(csil_root, "parallelism_multiplier") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_u64;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(SetAuditSettingsRequest {
+        ctx,
+        schedule,
+        parallelism_multiplier,
+    })
+}
+
+/// Encode a SetAuditSettingsRequest to canonical CSIL CBOR bytes.
+pub fn encode_set_audit_settings_request(
+    csil_v: &SetAuditSettingsRequest,
+) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_set_audit_settings_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a SetAuditSettingsRequest.
+pub fn decode_set_audit_settings_request(
+    csil_data: &[u8],
+) -> Result<SetAuditSettingsRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_set_audit_settings_request(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a FedHello.
 fn csil_enc_fed_hello(csil_v: &FedHello) -> Result<CsilCborValue, CsilCborError> {
     let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(9);
@@ -14205,6 +14309,24 @@ pub fn encode_instance_reset_local_password_reply(
 ) -> Result<(&'static str, Vec<u8>), CsilCborError> {
     Ok(match reply {
         Ok(value) => ("Ok", encode_ok(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_instance_get_audit_settings_reply(
+    reply: Result<AuditSettings, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("AuditSettings", encode_audit_settings(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_instance_set_audit_settings_reply(
+    reply: Result<AuditSettings, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("AuditSettings", encode_audit_settings(&value)?),
         Err(value) => ("ServiceError", encode_service_error(&value)?),
     })
 }

@@ -1,6 +1,15 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
+    storage_audit_settings (singleton) {
+        singleton -> Bool,
+        schedule -> Text,
+        parallelism_multiplier -> Int4,
+        last_slot -> Nullable<Int8>,
+    }
+}
+
+diesel::table! {
     act_as_grants (grant_id) {
         grant_id -> Text,
         identity_id -> Uuid,

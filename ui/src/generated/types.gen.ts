@@ -1720,6 +1720,17 @@ export interface RemoveInstanceRoleRequest {
   identity: string;
 }
 
+export interface AuditSettings {
+  schedule: string;
+  parallelismMultiplier: number;
+}
+
+export interface SetAuditSettingsRequest {
+  ctx: Ctx;
+  schedule?: string;
+  parallelismMultiplier?: number;
+}
+
 export interface FedHello {
   ctx: Ctx;
   /**

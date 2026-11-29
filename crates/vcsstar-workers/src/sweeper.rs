@@ -11,6 +11,13 @@ use vcsstar_core::App;
 use crate::queue::Queue;
 
 pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
+    std::thread::scope(|scope| {
+        scope.spawn(|| crate::audit::run(&app, &stop));
+        sweep(&app, &stop)
+    })
+}
+
+fn sweep(app: &App, stop: &AtomicBool) -> anyhow::Result<()> {
     let mut queue: Option<Queue> = None;
     while !stop.load(Ordering::SeqCst) {
         if queue.is_none() {
@@ -21,7 +28,7 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, "sweeper cannot reach corndogs");
-                    crate::pause(&stop, Duration::from_secs(5));
+                    crate::pause(stop, Duration::from_secs(5));
                     continue;
                 }
             }
@@ -42,7 +49,7 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
                 queue = None;
             }
         }
-        crate::pause(&stop, Duration::from_secs(2));
+        crate::pause(stop, Duration::from_secs(2));
     }
     Ok(())
 }

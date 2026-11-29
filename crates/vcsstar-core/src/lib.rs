@@ -2,6 +2,7 @@
 //! the outbox writer, service implementations, and the dispatch table that
 //! maps every contract operation to its handler.
 
+pub mod audit;
 pub mod authz;
 pub mod config;
 pub mod dispatch;

@@ -2,6 +2,7 @@
 //! unit of pending work, guarded claims, idempotent workers that read the
 //! desired state from Postgres at execution time.
 
+pub mod audit;
 pub mod backfill;
 pub mod dispatcher;
 pub mod hooks;

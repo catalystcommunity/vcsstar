@@ -203,3 +203,47 @@ pub fn remove_role(
     }
     Ok(WireOk { ok: true })
 }
+
+pub fn get_audit_settings(
+    app: &App,
+    ctx: &ReqCtx,
+    _: Empty,
+) -> Result<vcsstar_types::AuditSettings, Error> {
+    require_admin(app, ctx)?;
+    crate::audit::settings(&mut *app.conn()?)
+}
+
+pub fn set_audit_settings(
+    app: &App,
+    ctx: &ReqCtx,
+    req: vcsstar_types::SetAuditSettingsRequest,
+) -> Result<vcsstar_types::AuditSettings, Error> {
+    use vcsstar_db::schema::storage_audit_settings::dsl as audit;
+    let p = require_admin(app, ctx)?;
+    if let Some(pattern) = &req.schedule {
+        crate::audit::parse_schedule(pattern)?;
+    }
+    let multiplier = req
+        .parallelism_multiplier
+        .map(|n| {
+            i32::try_from(n).ok().filter(|n| *n > 0).ok_or_else(|| {
+                Error::invalid("parallelism_multiplier must be between 1 and 2147483647")
+            })
+        })
+        .transpose()?;
+    if req.schedule.is_none() && multiplier.is_none() {
+        return Err(Error::invalid(
+            "specify a schedule or parallelism_multiplier",
+        ));
+    }
+    app.conn()?.transaction(|conn| {
+        diesel::update(audit::storage_audit_settings)
+            .set((
+                req.schedule.as_ref().map(|s| audit::schedule.eq(s)),
+                multiplier.map(|n| audit::parallelism_multiplier.eq(n)),
+            ))
+            .execute(conn)?;
+        emit(conn, p, "settings_changed", "storage_audit_settings".into())?;
+        crate::audit::settings(conn)
+    })
+}

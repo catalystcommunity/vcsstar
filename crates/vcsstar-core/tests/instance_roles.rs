@@ -188,6 +188,35 @@ fn instance_roles_are_set_by_admins_and_shape_what_a_caller_sees() {
         repos::get(&app, &as_someone(), get()).unwrap_err().code,
         Code::NotFound
     );
+    let audit_change = |multiplier| vcsstar_types::SetAuditSettingsRequest {
+        ctx: wire_ctx(),
+        schedule: None,
+        parallelism_multiplier: Some(multiplier),
+    };
+    assert_eq!(
+        instance::set_audit_settings(&app, &as_someone(), audit_change(8))
+            .unwrap_err()
+            .code,
+        Code::Forbidden
+    );
+    assert_eq!(
+        instance::set_audit_settings(&app, &admin_ctx, audit_change(0))
+            .unwrap_err()
+            .code,
+        Code::InvalidArgument
+    );
+    let before =
+        instance::get_audit_settings(&app, &admin_ctx, vcsstar_types::Empty { ctx: wire_ctx() })
+            .unwrap();
+    let after = instance::set_audit_settings(&app, &admin_ctx, audit_change(7)).unwrap();
+    assert_eq!(after.schedule, before.schedule);
+    assert_eq!(after.parallelism_multiplier, 7);
+    instance::set_audit_settings(
+        &app,
+        &admin_ctx,
+        audit_change(before.parallelism_multiplier),
+    )
+    .unwrap();
     let refused = instance::set_role(
         &app,
         &as_someone(),
