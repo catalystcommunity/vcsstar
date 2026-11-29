@@ -208,3 +208,18 @@ Documentation follows ASD-STE100 Simplified Technical English.
 
 vcsstar is licensed under the Apache License, Version 2.0. Refer to
 [`LICENSE`](LICENSE) for the full text.
+
+## Cold-storage audits
+
+The sweeper verifies every repository each Sunday at 06:00 UTC. For each repository, it reads the live pack files and indexes from object storage into a temporary Git repository. It checks pack integrity and the objects reachable from all stored refs. See the sweeper logs for failed repository IDs and totals.
+
+An instance admin with the `admin` scope can read and change the settings. The schedule has five UTC cron fields. The default is `0 6 * * 0`. The worker limit is the number of configured GitHub Apps times the multiplier (default 3). With zero Apps, the sweeper logs an error if there are repositories to audit. If a previous audit is still active, the sweeper logs an error and skips that occurrence across the instance.
+
+```sh
+vcsstar api Instance get-audit-settings
+vcsstar api Instance set-audit-settings --set 'schedule=*/5 * * * *' --set parallelism_multiplier=2
+```
+
+## Go and Python clients
+
+Import the Go module `github.com/catalystcommunity/vcsstar/clients/go`. For Python, run `pip install ./clients/python` and import `vcsstar_client.client` or `vcsstar_client.client_async`. Supply a transport that sends CSIL-RPC requests and returns the response variant and payload. Run `tools/csilgen.sh generate` to update all four languages after a contract change.

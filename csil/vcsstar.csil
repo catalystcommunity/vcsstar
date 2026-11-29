@@ -1242,6 +1242,9 @@ InstanceRoleList = {
 SetInstanceRoleRequest = { ctx: Ctx, identity: text, role: text }
 RemoveInstanceRoleRequest = { ctx: Ctx, identity: text }
 
+AuditSettings = { schedule: text, parallelism_multiplier: uint }
+SetAuditSettingsRequest = { ctx: Ctx, ? schedule: text, ? parallelism_multiplier: uint }
+
 @wire-id(12)
 service Instance {
     ;;; Every instance role. Instance admins only.
@@ -1254,7 +1257,11 @@ service Instance {
     @wire-id(3)
     create-local-account: CreateLocalAccountRequest -> LocalAccount / ServiceError,
     @wire-id(4)
-    reset-local-password: ResetLocalPasswordRequest -> Ok / ServiceError
+    reset-local-password: ResetLocalPasswordRequest -> Ok / ServiceError,
+    @wire-id(5)
+    get-audit-settings: Empty -> AuditSettings / ServiceError,
+    @wire-id(6)
+    set-audit-settings: SetAuditSettingsRequest -> AuditSettings / ServiceError
 }
 
 @wire-id(11)

@@ -1421,6 +1421,30 @@ pub fn resolve_rpc_reply(
                 "invalid reply variant {variant:?}"
             ))),
         },
+        ("Instance", "get-audit-settings") => match variant {
+            Some("AuditSettings") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Instance", "set-audit-settings") => match variant {
+            Some("AuditSettings") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
         ("ServiceAccounts", "create") => match variant {
             Some("ServiceAccount") => Ok(payload),
             Some("ServiceError") => {
@@ -3672,6 +3696,45 @@ impl<T: Transport> InstanceClient<T> {
             csil_reply.payload,
         )?;
         decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// get-audit-settings (request/response).
+    pub fn get_audit_settings(&self, req: Empty) -> Result<AuditSettings, ClientError> {
+        let csil_req = match encode_empty(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Instance", "get-audit-settings", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Instance",
+            "get-audit-settings",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_audit_settings(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-audit-settings (request/response).
+    pub fn set_audit_settings(
+        &self,
+        req: SetAuditSettingsRequest,
+    ) -> Result<AuditSettings, ClientError> {
+        let csil_req = match encode_set_audit_settings_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Instance", "set-audit-settings", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Instance",
+            "set-audit-settings",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_audit_settings(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 }
 

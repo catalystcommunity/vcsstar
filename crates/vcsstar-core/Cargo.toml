@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow.workspace = true
+croner = "5.0.1"
+chrono = { version = "0.4", default-features = false }
 vcsstar-types.workspace = true
 vcsstar-transport.workspace = true
 vcsstar-db.workspace = true

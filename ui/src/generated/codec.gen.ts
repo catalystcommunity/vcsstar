@@ -2,7 +2,7 @@
 // Source: <csil spec>
 // Target: typescript-codec
 
-import type { ActAsExchangeRequest, ApiToken, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BlockedAction, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CommitSummary, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, Ctx, DeleteCommentRequest, DeleteRepoRequest, Delivery, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, Event, EventPayload, FedCapabilities, FedHello, FedHelloAck, FileDiff, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GithubHealth, GithubInstallation, GithubInstallationList, GithubLink, GithubRepoInfo, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identity, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, KeyRef, LaneHealth, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MembershipPayload, MergeRequest, MergeResult, MirrorPayload, MirrorStatus, Ok, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, OrgRef, OrgRepoRef, Page, PrHead, PrPage, PrPayload, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, PushPayload, RateLimitInfo, ReconcileReport, RefInfo, RefPayload, RegisterKeyRequest, ReleasePayload, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRef, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetCredentialRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SettingsPayload, Signature, SignedActAsScopeSet, SshKeyInfo, StatusPayload, StreamAck, StreamControl, StreamMessage, SubscribeRequest, SyncConflict, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecord, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, Timestamp, TreeEntry, TreeRequest, TreeResponse, UnlinkProviderRequest, UnsribeMarker, UnsubscribeRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
+import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BlockedAction, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CommitSummary, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, Ctx, DeleteCommentRequest, DeleteRepoRequest, Delivery, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, Event, EventPayload, FedCapabilities, FedHello, FedHelloAck, FileDiff, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GithubHealth, GithubInstallation, GithubInstallationList, GithubLink, GithubRepoInfo, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identity, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, KeyRef, LaneHealth, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MembershipPayload, MergeRequest, MergeResult, MirrorPayload, MirrorStatus, Ok, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, OrgRef, OrgRepoRef, Page, PrHead, PrPage, PrPayload, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, PushPayload, RateLimitInfo, ReconcileReport, RefInfo, RefPayload, RegisterKeyRequest, ReleasePayload, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRef, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAuditSettingsRequest, SetCredentialRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SettingsPayload, Signature, SignedActAsScopeSet, SshKeyInfo, StatusPayload, StreamAck, StreamControl, StreamMessage, SubscribeRequest, SyncConflict, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecord, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, Timestamp, TreeEntry, TreeRequest, TreeResponse, UnlinkProviderRequest, UnsribeMarker, UnsubscribeRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
 
 /** A CBOR semantic tag wrapping an inner value (e.g. tag 0 timestamp, tag 4 decimal). */
 export type CborTag = { readonly tag: number; readonly value: CborValue };
@@ -5377,6 +5377,54 @@ export function fromRemoveInstanceRoleRequestCbor(bytes: Uint8Array): RemoveInst
   return fromRemoveInstanceRoleRequestCborValue(decode(bytes));
 }
 
+export function toAuditSettingsCborValue(v: AuditSettings): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("schedule", v.schedule);
+  csilMap.set("parallelism_multiplier", v.parallelismMultiplier);
+  return csilMap;
+}
+
+export function fromAuditSettingsCborValue(value: CborValue): AuditSettings {
+  asMap(value);
+  return {
+    schedule: asString(requireKey(value, "schedule")),
+    parallelismMultiplier: asNumber(requireKey(value, "parallelism_multiplier")),
+  };
+}
+
+export function toAuditSettingsCbor(v: AuditSettings): Uint8Array {
+  return encodeValue(toAuditSettingsCborValue(v));
+}
+
+export function fromAuditSettingsCbor(bytes: Uint8Array): AuditSettings {
+  return fromAuditSettingsCborValue(decode(bytes));
+}
+
+export function toSetAuditSettingsRequestCborValue(v: SetAuditSettingsRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  if (v.schedule !== undefined) csilMap.set("schedule", v.schedule);
+  if (v.parallelismMultiplier !== undefined) csilMap.set("parallelism_multiplier", v.parallelismMultiplier);
+  return csilMap;
+}
+
+export function fromSetAuditSettingsRequestCborValue(value: CborValue): SetAuditSettingsRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    schedule: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "schedule")),
+    parallelismMultiplier: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asNumber(csilV))(mapGet(value, "parallelism_multiplier")),
+  };
+}
+
+export function toSetAuditSettingsRequestCbor(v: SetAuditSettingsRequest): Uint8Array {
+  return encodeValue(toSetAuditSettingsRequestCborValue(v));
+}
+
+export function fromSetAuditSettingsRequestCbor(bytes: Uint8Array): SetAuditSettingsRequest {
+  return fromSetAuditSettingsRequestCborValue(decode(bytes));
+}
+
 export function toFedHelloCborValue(v: FedHello): CborValue {
   const csilMap = new Map<CborValue, CborValue>();
   csilMap.set("ctx", toCtxCborValue(v.ctx));
@@ -7161,6 +7209,26 @@ export async function encodeInstanceResetLocalPasswordReply(handler: () => Promi
   }
 }
 
+export async function encodeInstanceGetAuditSettingsReply(handler: () => Promise<AuditSettings> | AuditSettings): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "AuditSettings", payload: encodeValue(toAuditSettingsCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeInstanceSetAuditSettingsReply(handler: () => Promise<AuditSettings> | AuditSettings): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "AuditSettings", payload: encodeValue(toAuditSettingsCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
 export async function encodeServiceAccountsCreateReply(handler: () => Promise<ServiceAccount> | ServiceAccount): Promise<RpcReply> {
   try {
     const value = await handler();
@@ -8059,6 +8127,20 @@ export function resolveRpcReply(service: string, op: string, variant: string | n
   if (service === "Instance" && op === "reset-local-password") {
     switch (variant) {
       case "Ok": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Instance" && op === "get-audit-settings") {
+    switch (variant) {
+      case "AuditSettings": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Instance" && op === "set-audit-settings") {
+    switch (variant) {
+      case "AuditSettings": return payload;
       case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
       default: throw new Error(`invalid RPC reply variant ${variant}`);
     }

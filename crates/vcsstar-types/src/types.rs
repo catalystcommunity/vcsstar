@@ -1469,6 +1469,19 @@ pub struct RemoveInstanceRoleRequest {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AuditSettings {
+    pub schedule: String,
+    pub parallelism_multiplier: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetAuditSettingsRequest {
+    pub ctx: Ctx,
+    pub schedule: Option<String>,
+    pub parallelism_multiplier: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct FedHello {
     pub ctx: Ctx,
     pub instance: String,

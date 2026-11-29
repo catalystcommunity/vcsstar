@@ -881,6 +881,20 @@ pub trait Instance {
         ctx: &Self::Context,
         input: ResetLocalPasswordRequest,
     ) -> Result<Ok, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// get-audit-settings (request/response).
+    fn get_audit_settings(
+        &self,
+        ctx: &Self::Context,
+        input: Empty,
+    ) -> Result<AuditSettings, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// set-audit-settings (request/response).
+    fn set_audit_settings(
+        &self,
+        ctx: &Self::Context,
+        input: SetAuditSettingsRequest,
+    ) -> Result<AuditSettings, ServiceError>;
 }
 
 /// Wire-id ordinals for the Instance service (transport compact profiles).
@@ -891,6 +905,8 @@ pub mod instance_wire_ids {
     pub const OP_REMOVE_ROLE: u64 = 2;
     pub const OP_CREATE_LOCAL_ACCOUNT: u64 = 3;
     pub const OP_RESET_LOCAL_PASSWORD: u64 = 4;
+    pub const OP_GET_AUDIT_SETTINGS: u64 = 5;
+    pub const OP_SET_AUDIT_SETTINGS: u64 = 6;
 }
 
 /// ServiceAccounts service trait

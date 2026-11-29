@@ -3,7 +3,7 @@
 # (a link into .deps/), never from $HOME/.csilgen.
 #
 #   tools/csilgen.sh ensure     install the pinned CLI and generators under .deps/
-#   tools/csilgen.sh generate   regenerate crates/vcsstar-types and ui/src/generated
+#   tools/csilgen.sh generate   regenerate all four language targets
 #   tools/csilgen.sh check      fail when generated output differs from the tree
 #   tools/csilgen.sh validate   validate csil/vcsstar.csil only
 set -euo pipefail
@@ -75,29 +75,34 @@ run_csilgen() {
 }
 
 generate_into() {
-    local rust_out="$1" ts_out="$2"
-    rm -rf "$rust_out" "$ts_out"
-    mkdir -p "$rust_out" "$ts_out"
+    local rust_out="$1" ts_out="$2" go_out="$3" python_out="$4"
+    rm -rf "$rust_out" "$ts_out" "$go_out" "$python_out"
+    mkdir -p "$rust_out" "$ts_out" "$go_out" "$python_out"
     run_csilgen generate --quiet --input vcsstar.csil --target rust --output "$rust_out"
     (cd "$ROOT" && rustfmt --edition 2021 "$rust_out/src/lib.rs")
     run_csilgen generate --quiet --input vcsstar.csil --target typescript --output "$ts_out"
+    run_csilgen generate --quiet --input vcsstar.csil --target go-client --output "$go_out"
+    run_csilgen generate --quiet --input vcsstar.csil --target python-client --output "$python_out"
+    printf 'module github.com/catalystcommunity/vcsstar/clients/go\n\ngo 1.20\n' > "$go_out/go.mod"
     # The Rust generator writes a crate manifest without lints; the workspace
     # supplies them. Keep the manifest as generated.
 }
 
 validate() { ensure; run_csilgen validate --input vcsstar.csil; }
 
-generate() { ensure; validate; generate_into "$RUST_OUT" "$TS_OUT"; echo "generated into $RUST_OUT and $TS_OUT"; }
+generate() { ensure; validate; generate_into "$RUST_OUT" "$TS_OUT" "$ROOT/clients/go" "$ROOT/clients/python/vcsstar_client"; echo "generated four clients"; }
 
 check() {
     ensure; validate
     CHECK_TMP="$(mktemp -d)"
     trap 'rm -rf "$CHECK_TMP"' EXIT
     local tmp="$CHECK_TMP"
-    generate_into "$tmp/rust" "$tmp/ts"
+    generate_into "$tmp/rust" "$tmp/ts" "$tmp/go" "$tmp/python"
     local rc=0
     diff -r "$tmp/rust" "$RUST_OUT" >/dev/null || rc=1
     diff -r "$tmp/ts" "$TS_OUT" >/dev/null || rc=1
+    diff -r "$tmp/go" "$ROOT/clients/go" || rc=1
+    diff -r --exclude=__pycache__ "$tmp/python" "$ROOT/clients/python/vcsstar_client" || rc=1
     if [ $rc -ne 0 ]; then
         echo "generated code is stale. Run tools/csilgen.sh generate and commit the result." >&2
         diff -r "$tmp/rust" "$RUST_OUT" | head -20 >&2 || true

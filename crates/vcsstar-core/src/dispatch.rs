@@ -190,6 +190,8 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ("Auth", "set-preferences"),
     ("Mirror", "import-all"),
     ("Mirror", "set-schedule"),
+    ("Instance", "get-audit-settings"),
+    ("Instance", "set-audit-settings"),
     ("Instance", "list-roles"),
     ("Instance", "set-role"),
     ("Instance", "remove-role"),
@@ -1083,6 +1085,24 @@ impl Dispatcher for AppDispatcher {
                 encode_ok,
                 "Ok",
                 local_login::reset
+            ),
+            ("Instance", "get-audit-settings") => op!(
+                app,
+                peer,
+                payload,
+                decode_empty,
+                encode_audit_settings,
+                "AuditSettings",
+                instance::get_audit_settings
+            ),
+            ("Instance", "set-audit-settings") => op!(
+                app,
+                peer,
+                payload,
+                decode_set_audit_settings_request,
+                encode_audit_settings,
+                "AuditSettings",
+                instance::set_audit_settings
             ),
             ("Instance", "list-roles") => op!(
                 app,
