@@ -187,6 +187,7 @@ pub(crate) fn pr_event_about<'a>(
         subject: Some(pr.number.to_string()),
         payload: EventPayload::Variant2(PrPayload {
             base_sha: Some(pr.base_sha.clone()),
+            merge_sha: pr.merged_commit_sha.clone(),
             number: pr.number.max(0) as u64,
             head_sha: Some(pr.head_sha.clone()),
             base_ref: Some(pr.base_ref.clone()),

@@ -450,6 +450,7 @@ type CreateRepoRequest struct {
 	Visibility    *string `json:"visibility,omitempty" yaml:"visibility,omitempty"`
 	DefaultBranch *string `json:"default_branch,omitempty" yaml:"default_branch,omitempty"`
 	Description   *string `json:"description,omitempty" yaml:"description,omitempty"`
+	SyncToGithub  *bool   `json:"sync_to_github,omitempty" yaml:"sync_to_github,omitempty"`
 }
 
 // GetRepoRequest represents a structured data type
@@ -1585,6 +1586,7 @@ type RefPayload struct {
 // PrPayload represents a structured data type
 type PrPayload struct {
 	BaseSha   *string `json:"base_sha,omitempty" yaml:"base_sha,omitempty"`
+	MergeSha  *string `json:"merge_sha,omitempty" yaml:"merge_sha,omitempty"`
 	Number    uint64  `json:"number" yaml:"number"`
 	HeadSha   *string `json:"head_sha,omitempty" yaml:"head_sha,omitempty"`
 	BaseRef   *string `json:"base_ref,omitempty" yaml:"base_ref,omitempty"`

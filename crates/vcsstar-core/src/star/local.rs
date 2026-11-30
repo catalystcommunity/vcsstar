@@ -187,6 +187,42 @@ fn key_id(key: &str) -> Result<Uuid, Error> {
         .ok_or_else(|| Error::invalid("invalid sync object key"))
 }
 
+/// A poll does not identify the pusher. When the matching GitHub push
+/// delivery arrived, use its sender to attribute the PR head event.
+fn push_sender(
+    conn: &mut PgConnection,
+    c: &store::Connection,
+    update: &RefUpdate,
+) -> Result<Option<crate::principal::Principal>, Error> {
+    if c.provider != "github" {
+        return Ok(None);
+    }
+    #[derive(QueryableByName)]
+    struct Sender {
+        #[diesel(sql_type=Jsonb)]
+        sender: Value,
+    }
+    let sha = |target: &Option<RevId>| {
+        target
+            .as_ref()
+            .map(|r| r.0.clone())
+            .unwrap_or_else(|| vcsstar_store::hook::ZERO_ID.into())
+    };
+    let sender = diesel::sql_query("SELECT payload->'sender' AS sender FROM sync_history
+        WHERE connection_id=$1 AND remote_id='webhook' AND payload->>'ref'=$2
+            AND payload->>'before'=$3 AND payload->>'after'=$4 AND payload->'sender'->>'id' IS NOT NULL
+        ORDER BY received_at DESC LIMIT 1")
+        .bind::<SqlUuid,_>(c.id).bind::<Text,_>(&update.name).bind::<Text,_>(sha(&update.old))
+        .bind::<Text,_>(sha(&update.new)).get_result::<Sender>(conn).optional()?;
+    match sender {
+        Some(sender) => {
+            let author = identity(conn, c, &sender.sender)?;
+            crate::principal::Principal::for_role_lookup(conn, author)
+        }
+        None => Ok(None),
+    }
+}
+
 /// Apply under a transaction. The engine locks the affected native row and
 /// rechecks its value before calling this function.
 pub fn apply(
@@ -196,8 +232,10 @@ pub fn apply(
     repo: &Repo,
     key: &str,
     item: Option<&Item>,
-    source: &str,
+    connection: &store::Connection,
 ) -> Result<(), Error> {
+    let origin = connection.id.to_string();
+    let source = origin.as_str();
     let kind = key.split(':').next().unwrap_or(key);
     outbox::with_origin(source, || {
         conn.transaction::<(),Error,_>(|conn| {
@@ -214,7 +252,8 @@ pub fn apply(
             let update=RefUpdate{name:name.into(),old:refs::get(conn,repo.id,name)?,new:item.map(|i|RevId(text(&i.data,"sha").into()))};
             let forced = push::check_sync_ref(app,conn,repo,&update)?;
             push::apply_ref_change(conn,org,repo,None,&update,forced,vec![],crate::protection::Source::Connection(source))?;
-            crate::services::prs::on_push(app,conn,org,repo,None,std::slice::from_ref(&update))?;
+            let sender = push_sender(conn,connection,&update)?;
+            crate::services::prs::on_push(app,conn,org,repo,sender.as_ref(),std::slice::from_ref(&update))?;
         } else if let Some(item)=item {
             if item.kind != kind { return Err(Error::invalid("a destination summary cannot replace the full record")); }
             let mut data=item.data.clone();
@@ -283,6 +322,112 @@ pub fn apply(
     })
     })
 }
+/// Emit only transitions in native state. The caller commits these events,
+/// the local mutation, and the replica baseline in one transaction.
+pub(super) fn emit_collaboration_change(
+    conn: &mut PgConnection,
+    org: &Org,
+    repo: &Repo,
+    c: &store::Connection,
+    key: &str,
+    before: Option<&Item>,
+    after: Option<&Item>,
+) -> Result<(), Error> {
+    let Some(item) = after.or(before) else {
+        return Ok(());
+    };
+    if !matches!(item.kind.as_str(), "pr" | "comment" | "review")
+        || before.zip(after).is_some_and(|(a, b)| a.equivalent(b))
+    {
+        return Ok(());
+    }
+    // A first snapshot can contain years of commands and closed PRs. Import
+    // their records without presenting historical commands as new actions.
+    if before.is_none() && item.created_at / 1000 < c.created_at.unix_timestamp() {
+        return Ok(());
+    }
+    let kinds = match item.kind.as_str() {
+        "pr" => {
+            let Some(new) = after else { return Ok(()) };
+            let state = text(&new.data, "state");
+            if before.is_none_or(|old| text(&old.data, "state") != state) {
+                vec![match state {
+                    "open" if before.is_some() => "pr_reopened",
+                    "open" => "pr_opened",
+                    "merged" => "pr_merged",
+                    "closed" => "pr_closed",
+                    _ => return Err(Error::invalid("unknown pull request state")),
+                }]
+            } else {
+                let old = &before.expect("existing PR").data;
+                let mut kinds = Vec::new();
+                if state == "open" && old["head_sha"] != new.data["head_sha"] {
+                    kinds.push("pr_head_moved");
+                }
+                if state == "open" && old["base_ref"] != new.data["base_ref"] {
+                    kinds.push("pr_retargeted");
+                }
+                if old["title"] != new.data["title"] || old["body"] != new.data["body"] {
+                    kinds.push("pr_updated");
+                }
+                kinds
+            }
+        }
+        "comment" => vec![match (before, after) {
+            (_, None) => "pr_comment_deleted",
+            (None, _) => "pr_comment",
+            _ => "pr_comment_edited",
+        }],
+        "review"
+            if after.is_some()
+                && before.is_none_or(|old| old.data["state"] != item.data["state"]) =>
+        {
+            vec!["pr_review"]
+        }
+        _ => return Ok(()),
+    };
+    if kinds.is_empty() {
+        return Ok(());
+    }
+    let id = key_id(key)?;
+    let parent = if item.kind == "pr" {
+        id
+    } else {
+        key_id(text(&item.data, "parent"))?
+    };
+    let pr = pull_requests::table
+        .find(parent)
+        .filter(pull_requests::repo_id.eq(repo.id))
+        .select(PrRow::as_select())
+        .first(conn)?;
+    let actor = after
+        .and_then(|i| i.actor)
+        .map(|id| {
+            identities::table
+                .find(id)
+                .select(Identity::as_select())
+                .first(conn)
+        })
+        .transpose()?;
+    outbox::with_origin(&c.id.to_string(), || {
+        for kind in kinds {
+            let mut event = crate::services::prs::pr_event_about(
+                org,
+                repo,
+                None,
+                kind,
+                &pr,
+                (item.kind == "comment").then_some(id),
+                (item.kind == "review").then_some(id),
+            );
+            event.actor_id = actor.as_ref().map(|a| a.id);
+            event.actor = actor.as_ref().map(crate::principal::identity_to_wire);
+            outbox::emit(conn, event)?;
+        }
+        Ok(())
+    })
+}
+
 pub fn emit(
     conn: &mut PgConnection,
     org: &Org,

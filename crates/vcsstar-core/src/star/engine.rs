@@ -378,6 +378,15 @@ fn run_locked(
     if c.paused || (!c.inbound_enabled && !c.outbound_enabled) {
         return Ok(());
     }
+    if c.provision_pending {
+        if !c.outbound_enabled {
+            return Err(Error::new(
+                Code::PreconditionFailed,
+                "enable outbound sync to create the GitHub repository",
+            ));
+        }
+        remote::provision_github(app, conn, c)?;
+    }
     let client = remote::client(app, conn, c, None)?;
     // Setup can create a repository or change its webhooks.
     if !c.setup_done && c.outbound_enabled {
@@ -472,6 +481,30 @@ fn run_locked(
             lb.as_ref(),
             rb.as_ref(),
         );
+        // Importing a target ref updates base_sha on its open PRs before
+        // the worker reads their metadata. That derived change belongs to
+        // the same merge as the remote PR transition.
+        let merged_base_move = decision == Decision::Conflict
+            && local.as_ref().zip(lb.as_ref()).zip(r.as_ref()).is_some_and(
+                |((now, old), remote)| {
+                    if now.kind != "pr"
+                        || old.kind != "pr"
+                        || remote.item.kind != "pr"
+                        || now.data["state"] != "open"
+                        || remote.item.data["state"] != "merged"
+                        || now.data["base_ref"] != remote.item.data["base_ref"]
+                        || now.data["base_sha"] != remote.item.data["merge_sha"]
+                    {
+                        return false;
+                    }
+                    let mut prior = now.data.clone();
+                    prior["base_sha"] = old.data["base_sha"].clone();
+                    prior == old.data
+                },
+            );
+        if merged_base_move {
+            decision = Decision::Import;
+        }
         // A GitHub echo can differ from both baselines. Acknowledge only the
         // remote side so a pending local status can still be exported.
         let github_status = c.provider == "github" && key.starts_with("status:");
@@ -536,7 +569,7 @@ fn run_locked(
                 .execute(conn)?;
                 decision = Decision::Conflict;
             }
-        } else if decision == Decision::Conflict || own_conflict.is_some() {
+        } else if decision == Decision::Conflict || (own_conflict.is_some() && !merged_base_move) {
             decision = match preferred.as_deref() {
                 Some("local") => Decision::Export,
                 Some(id) if id == c.id.to_string() => Decision::Import,
@@ -625,7 +658,8 @@ fn run_locked(
                             _=>r.as_ref().map(|r|r.item.clone()),
                         };
                         let incoming=expanded.as_ref();
-                        local::apply(app,conn,&org,&latest_repo,&key,incoming,&c.id.to_string())?;
+                        local::apply(app,conn,&org,&latest_repo,&key,incoming,c)?;
+                        local::emit_collaboration_change(conn,&org,&latest_repo,c,&key,latest.as_ref(),incoming)?;
                         store::save_replica(conn,c.id,&key,r.as_ref().map(|r|r.id.as_str()),incoming,r.as_ref().map(|r| &r.item),"synced",None)?;
                         Ok(true)
                     })?;

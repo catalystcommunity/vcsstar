@@ -115,7 +115,14 @@ pub fn create(app: &App, ctx: &ReqCtx, req: CreateRepoRequest) -> Result<Repo, E
     }
     let mut conn = app.conn()?;
     let org = authz::load_org(&mut conn, &req.org)?;
-    authz::require_org_role(app, &mut conn, &org, p, OrgRole::Admin)?;
+    let role = authz::require_org_role(app, &mut conn, &org, p, OrgRole::Member)?;
+    let github_owner = if req.sync_to_github.unwrap_or(false) {
+        p.require_scope("mirror:manage")?;
+        Some(org.github_owner.as_deref().filter(|o| !o.is_empty()).ok_or_else(||
+            Error::invalid("the organization needs a GitHub owner before it can create a GitHub repository"))?)
+    } else {
+        None
+    };
     let repo = conn.transaction::<RepoRow, Error, _>(|conn| {
         let row = NewRepo {
             id: vcsstar_db::new_id(),
@@ -126,10 +133,43 @@ pub fn create(app: &App, ctx: &ReqCtx, req: CreateRepoRequest) -> Result<Repo, E
             default_branch,
             description: req.description.as_deref(),
         };
-        let repo: RepoRow = diesel::insert_into(repos::table)
+        let mut repo: RepoRow = diesel::insert_into(repos::table)
             .values(&row)
             .returning(RepoRow::as_returning())
             .get_result(conn)?;
+        if role == OrgRole::Member {
+            diesel::insert_into(repo_grants::table)
+                .values((
+                    repo_grants::repo_id.eq(repo.id),
+                    repo_grants::grantee_kind.eq("identity"),
+                    repo_grants::grantee_id.eq(p.identity.id),
+                    repo_grants::role.eq("write"),
+                ))
+                .execute(conn)?;
+        }
+        if let Some(owner) = github_owner {
+            let connection = vcsstar_types::ConnectRemoteRequest {
+                ctx: req.ctx.clone(),
+                repo: crate::vcs::repo_ref(&org, &repo),
+                provider: "github".into(),
+                host: "github.com".into(),
+                project: format!("{owner}/{}", repo.name),
+                create_remote: None,
+                automatic_webhook: None,
+                inbound_enabled: Some(true),
+                outbound_enabled: Some(true),
+            };
+            crate::star::service::insert_connection(
+                app,
+                conn,
+                ctx,
+                &org,
+                &repo,
+                &connection,
+                true,
+            )?;
+            repo.mirror_enabled = true;
+        }
         outbox::emit(
             conn,
             settings_event(&org, &repo, ctx, "repo_created", vec!["created".into()]),

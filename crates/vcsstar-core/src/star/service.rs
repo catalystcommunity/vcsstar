@@ -78,26 +78,55 @@ pub fn connect(
     req: t::ConnectRemoteRequest,
 ) -> Result<t::SyncConnection, Error> {
     let (mut conn, org, repo) = open(app, ctx, &req.repo, RepoRole::Admin)?;
+    // Preserve the legacy mirror before adding another connection.
+    engine::adopt_legacy(app, &mut conn, Some(repo.id))?;
+    let c = conn.transaction(|conn| insert_connection(app, conn, ctx, &org, &repo, &req, false))?;
+    wire(app, &mut conn, &c)
+}
+
+/// The caller holds the transaction that creates or connects the local repository.
+pub(crate) fn insert_connection(
+    app: &App,
+    conn: &mut PgConnection,
+    ctx: &ReqCtx,
+    org: &Org,
+    repo: &Repo,
+    req: &t::ConnectRemoteRequest,
+    provision_pending: bool,
+) -> Result<store::Connection, Error> {
     let (provider, host) = mirror::target(Some(&req.provider), Some(&req.host))?;
     mirror::check_project(&provider, &req.project)?;
-    // Preserve an old mirror when attaching a second destination before
-    // the worker's next adoption pass.
-    engine::adopt_legacy(app, &mut conn, Some(repo.id))?;
     let id = Uuid::now_v7();
     let secret = mirror::cred::seal(
         app,
         format!("{}{}", Uuid::new_v4(), Uuid::new_v4()).as_bytes(),
     )?;
-    let c=conn.transaction::<store::Connection,Error,_>(|conn|{
-        let c=diesel::sql_query("INSERT INTO sync_connections(id,repo_id,provider,host,project,create_remote,automatic_webhook,webhook_secret,inbound_enabled,outbound_enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *")
-            .bind::<SqlUuid,_>(id).bind::<SqlUuid,_>(repo.id).bind::<Text,_>(&provider).bind::<Text,_>(&host).bind::<Text,_>(&req.project)
-            .bind::<Bool,_>(req.create_remote.unwrap_or(false)).bind::<Bool,_>(req.automatic_webhook.unwrap_or(false)).bind::<Binary,_>(secret).bind::<Bool,_>(req.inbound_enabled.unwrap_or(false)).bind::<Bool,_>(req.outbound_enabled.unwrap_or(false)).get_result(conn)?;
-        diesel::sql_query("INSERT INTO sync_policy(repo_id,resolver_identity) VALUES($1,$2) ON CONFLICT DO NOTHING").bind::<SqlUuid,_>(repo.id).bind::<SqlUuid,_>(ctx.require()?.identity.id).execute(conn)?;
-        diesel::update(vcsstar_db::schema::repos::table.find(repo.id)).set(vcsstar_db::schema::repos::mirror_enabled.eq(true)).execute(conn)?;
-        local::emit(conn,&org,&repo,"sync_connected",&id.to_string(),ctx.actor_id())?;
-        Ok(c)
-    })?;
-    wire(app, &mut conn, &c)
+    let c = diesel::sql_query("INSERT INTO sync_connections(id,repo_id,provider,host,project,
+        create_remote,automatic_webhook,webhook_secret,inbound_enabled,outbound_enabled,provision_pending)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *")
+        .bind::<SqlUuid,_>(id).bind::<SqlUuid,_>(repo.id).bind::<Text,_>(&provider)
+        .bind::<Text,_>(&host).bind::<Text,_>(&req.project).bind::<Bool,_>(req.create_remote.unwrap_or(false))
+        .bind::<Bool,_>(req.automatic_webhook.unwrap_or(false)).bind::<Binary,_>(secret)
+        .bind::<Bool,_>(req.inbound_enabled.unwrap_or(false)).bind::<Bool,_>(req.outbound_enabled.unwrap_or(false))
+        .bind::<Bool,_>(provision_pending).get_result(conn)?;
+    diesel::sql_query(
+        "INSERT INTO sync_policy(repo_id,resolver_identity) VALUES($1,$2) ON CONFLICT DO NOTHING",
+    )
+    .bind::<SqlUuid, _>(repo.id)
+    .bind::<SqlUuid, _>(ctx.require()?.identity.id)
+    .execute(conn)?;
+    diesel::update(vcsstar_db::schema::repos::table.find(repo.id))
+        .set(vcsstar_db::schema::repos::mirror_enabled.eq(true))
+        .execute(conn)?;
+    local::emit(
+        conn,
+        org,
+        repo,
+        "sync_connected",
+        &id.to_string(),
+        ctx.actor_id(),
+    )?;
+    Ok(c)
 }
 pub fn update(
     app: &App,
@@ -339,6 +368,8 @@ pub fn link(
         inbound_enabled: false,
         outbound_enabled: false,
         create_remote: false,
+        provision_pending: false,
+        created_at: time::OffsetDateTime::now_utc(),
         automatic_webhook: false,
         setup_done: false,
         webhook_secret: vec![],

@@ -403,7 +403,9 @@ CreateRepoRequest = {
     ? vcs_type: text,
     ? visibility: text,
     ? default_branch: text,
-    ? description: text
+    ? description: text,
+    ;;; Create an empty repository under the organization's GitHub owner and sync both ways.
+    ? sync_to_github: bool
 }
 GetRepoRequest = { ctx: Ctx, repo: RepoRef }
 ListReposRequest = { ctx: Ctx, ? org: text, ? page: Page }
@@ -1373,6 +1375,7 @@ RefPayload = { ref: text, ? before: text, ? after: text }
 ;;; event is about, so a consumer (and the GitHub sync) can fetch exactly it.
 PrPayload = {
     ? base_sha: text,
+    ? merge_sha: text,
     number: uint,
     ? head_sha: text,
     ? base_ref: text,

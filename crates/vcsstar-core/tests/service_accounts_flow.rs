@@ -287,6 +287,7 @@ fn check_role_lookup(app: &App, admin: &ReqCtx, reader: &Principal, org: &str) {
         app,
         admin,
         t::CreateRepoRequest {
+            sync_to_github: None,
             ctx: wire_ctx(),
             org: org.into(),
             name: repo.name.clone(),

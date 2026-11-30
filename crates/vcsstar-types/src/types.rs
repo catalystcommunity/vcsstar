@@ -448,6 +448,7 @@ pub struct CreateRepoRequest {
     pub visibility: Option<String>,
     pub default_branch: Option<String>,
     pub description: Option<String>,
+    pub sync_to_github: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1583,6 +1584,7 @@ pub struct RefPayload {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrPayload {
     pub base_sha: Option<String>,
+    pub merge_sha: Option<String>,
     pub number: u64,
     pub head_sha: Option<String>,
     pub base_ref: Option<String>,

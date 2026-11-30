@@ -2307,6 +2307,9 @@ def _encode_create_repo_request_value(v: "CreateRepoRequest") -> Dict[Any, Any]:
     csil_x = v.default_branch
     if csil_x is not None:
         csil_m["default_branch"] = csil_x
+    csil_x = v.sync_to_github
+    if csil_x is not None:
+        csil_m["sync_to_github"] = csil_x
     return csil_m
 
 def _decode_create_repo_request_value(tree: Any) -> "CreateRepoRequest":
@@ -2319,6 +2322,7 @@ def _decode_create_repo_request_value(tree: Any) -> "CreateRepoRequest":
         visibility=(None if tree.get("visibility") is None else _csil_expect_text(tree["visibility"])),
         default_branch=(None if tree.get("default_branch") is None else _csil_expect_text(tree["default_branch"])),
         description=(None if tree.get("description") is None else _csil_expect_text(tree["description"])),
+        sync_to_github=(None if tree.get("sync_to_github") is None else _csil_expect_bool(tree["sync_to_github"])),
     )
 
 
@@ -6621,6 +6625,9 @@ def _encode_pr_payload_value(v: "PrPayload") -> Dict[Any, Any]:
     csil_x = v.head_sha
     if csil_x is not None:
         csil_m["head_sha"] = csil_x
+    csil_x = v.merge_sha
+    if csil_x is not None:
+        csil_m["merge_sha"] = csil_x
     csil_x = v.review_id
     if csil_x is not None:
         csil_m["review_id"] = csil_x
@@ -6636,6 +6643,7 @@ def _decode_pr_payload_value(tree: Any) -> "PrPayload":
     tree = _CsilMap(_csil_expect_map(tree))
     return PrPayload(
         base_sha=(None if tree.get("base_sha") is None else _csil_expect_text(tree["base_sha"])),
+        merge_sha=(None if tree.get("merge_sha") is None else _csil_expect_text(tree["merge_sha"])),
         number=_csil_expect_uint(tree["number"]),
         head_sha=(None if tree.get("head_sha") is None else _csil_expect_text(tree["head_sha"])),
         base_ref=(None if tree.get("base_ref") is None else _csil_expect_text(tree["base_ref"])),

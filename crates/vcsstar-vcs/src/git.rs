@@ -289,7 +289,13 @@ impl VcsBackend for GitBackend {
                 "--end-of-options",
                 &format!("{rev}^{{commit}}"),
             ],
-        )?;
+        )
+        .map_err(|e| match e {
+            VcsError::Tool {
+                status: 1, stderr, ..
+            } if stderr.is_empty() => VcsError::NotFound(format!("revision {rev}")),
+            other => other,
+        })?;
         let id = out.trim().to_string();
         if id.is_empty() {
             return Err(VcsError::NotFound(format!("revision {rev}")));

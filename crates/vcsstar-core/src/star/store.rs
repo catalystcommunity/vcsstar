@@ -28,6 +28,10 @@ pub struct Connection {
     #[diesel(sql_type=Bool)]
     pub create_remote: bool,
     #[diesel(sql_type=Bool)]
+    pub provision_pending: bool,
+    #[diesel(sql_type=Timestamptz)]
+    pub created_at: OffsetDateTime,
+    #[diesel(sql_type=Bool)]
     pub automatic_webhook: bool,
     #[diesel(sql_type=Bool)]
     pub setup_done: bool,

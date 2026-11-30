@@ -4851,7 +4851,7 @@ func csilEncCreateRepoRequest(csilV CreateRepoRequest, csilDepth int) (cborValue
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 7)
+	csilEntries := make(cborMap, 0, 8)
 	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("org"), cborText(csilV.Org)})
 	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
@@ -4866,6 +4866,9 @@ func csilEncCreateRepoRequest(csilV CreateRepoRequest, csilDepth int) (cborValue
 	}
 	if csilV.DefaultBranch != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("default_branch"), cborText((*csilV.DefaultBranch))})
+	}
+	if csilV.SyncToGithub != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("sync_to_github"), cborBool((*csilV.SyncToGithub))})
 	}
 	return csilE.result(csilEntries)
 }
@@ -4933,6 +4936,13 @@ func csilDecCreateRepoRequest(csilRoot cborValue) (CreateRepoRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.Description = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "sync_to_github"); csilOk {
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.SyncToGithub = &csilVal
 	}
 	return csilOut, nil
 }
@@ -16087,7 +16097,7 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
-	csilEntries := make(cborMap, 0, 8)
+	csilEntries := make(cborMap, 0, 9)
 	if csilV.State != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText((*csilV.State))})
 	}
@@ -16100,6 +16110,9 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 	}
 	if csilV.HeadSha != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("head_sha"), cborText((*csilV.HeadSha))})
+	}
+	if csilV.MergeSha != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("merge_sha"), cborText((*csilV.MergeSha))})
 	}
 	if csilV.ReviewId != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("review_id"), cborText((*csilV.ReviewId))})
@@ -16122,6 +16135,13 @@ func csilDecPrPayload(csilRoot cborValue) (PrPayload, error) {
 			return csilOut, csilErr
 		}
 		csilOut.BaseSha = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "merge_sha"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.MergeSha = &csilVal
 	}
 	{
 		csilField, csilErr := cborRequire(csilRoot, "number")

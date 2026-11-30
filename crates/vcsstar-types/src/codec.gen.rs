@@ -3800,7 +3800,7 @@ pub fn decode_repo(csil_data: &[u8]) -> Result<Repo, CsilCborError> {
 fn csil_enc_create_repo_request(
     csil_v: &CreateRepoRequest,
 ) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(8);
     csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
     csil_entries.push((cbor_text("org"), cbor_text(&csil_v.org)));
     csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
@@ -3815,6 +3815,9 @@ fn csil_enc_create_repo_request(
     }
     if let Some(csil_inner) = &csil_v.default_branch {
         csil_entries.push((cbor_text("default_branch"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.sync_to_github {
+        csil_entries.push((cbor_text("sync_to_github"), cbor_bool(*csil_inner)));
     }
     Ok(CsilCborValue::Map(csil_entries))
 }
@@ -3867,6 +3870,13 @@ fn csil_dec_create_repo_request(
         }
         None => None,
     };
+    let sync_to_github = match cbor_map_get(csil_root, "sync_to_github") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_bool;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(CreateRepoRequest {
         ctx,
         org,
@@ -3875,6 +3885,7 @@ fn csil_dec_create_repo_request(
         visibility,
         default_branch,
         description,
+        sync_to_github,
     })
 }
 
@@ -12530,7 +12541,7 @@ pub fn decode_ref_payload(csil_data: &[u8]) -> Result<RefPayload, CsilCborError>
 
 /// Build the canonical CBOR value tree for a PrPayload.
 fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(8);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(9);
     if let Some(csil_inner) = &csil_v.state {
         csil_entries.push((cbor_text("state"), cbor_text(csil_inner)));
     }
@@ -12543,6 +12554,9 @@ fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborErro
     }
     if let Some(csil_inner) = &csil_v.head_sha {
         csil_entries.push((cbor_text("head_sha"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.merge_sha {
+        csil_entries.push((cbor_text("merge_sha"), cbor_text(csil_inner)));
     }
     if let Some(csil_inner) = &csil_v.review_id {
         csil_entries.push((cbor_text("review_id"), cbor_text(csil_inner)));
@@ -12560,6 +12574,13 @@ fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborErro
 fn csil_dec_pr_payload(csil_root: &CsilCborValue) -> Result<PrPayload, CsilCborError> {
     cbor_check_record(csil_root)?;
     let base_sha = match cbor_map_get(csil_root, "base_sha") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let merge_sha = match cbor_map_get(csil_root, "merge_sha") {
         Some(csil_field) => {
             let csil_decode = cbor_as_text;
             Some(csil_decode(csil_field)?)
@@ -12615,6 +12636,7 @@ fn csil_dec_pr_payload(csil_root: &CsilCborValue) -> Result<PrPayload, CsilCborE
     };
     Ok(PrPayload {
         base_sha,
+        merge_sha,
         number,
         head_sha,
         base_ref,
