@@ -1,10 +1,11 @@
 // Repositories: every repository the viewer can see, the organizations, and
 // the two create forms for a signed-in viewer.
 import { api, ctx, when } from "../api";
-import { button, comboBox, fill, form, h, link, textField, clear } from "../dom";
+import { button, fill, form, h, link, textField, clear } from "../dom";
 import { Page } from "../page";
 import { act, badge, empty, Feedback, loading, meta, mono, pageHead, panel, section, sortKey, table, td, timeCell, tr } from "../ui";
-import type { Org, Repo } from "../generated/types.gen.ts";
+import { createRepoPanel } from "./create-repo";
+import type { Repo } from "../generated/types.gen.ts";
 
 export class HomePage extends Page {
   title = "Repositories";
@@ -14,8 +15,7 @@ export class HomePage extends Page {
   private readonly orgList = h("div", { class: "chips" });
   private readonly installBox = h("div");
   private readonly feedback = new Feedback();
-  private orgBox!: ZestComboBox;
-  private orgs: Org[] = [];
+  private readonly repoForm = h("div");
 
   protected build() {
     const signedIn = Boolean(this.context.session);
@@ -26,7 +26,7 @@ export class HomePage extends Page {
       this.repoStatus,
       section("Organizations", null, this.orgList),
       this.installBox,
-      signedIn && h("div", { class: "panel-grid" }, this.newRepoPanel(), this.newOrgPanel()),
+      signedIn && h("div", { class: "panel-grid" }, this.repoForm, this.newOrgPanel()),
     ];
   }
 
@@ -101,31 +101,12 @@ export class HomePage extends Page {
     try {
       const page = await api.orgs.list({ ctx: ctx(), page: { limit: 200 } });
       if (!this.isActive()) return;
-      this.orgs = page.orgs;
       fill(this.orgList, ...page.orgs.map((o) => link(`/${o.name}`, o.displayName ?? o.name)));
       if (page.orgs.length === 0) fill(this.orgList, h("p", { class: "hint" }, "No organizations yet."));
-      if (this.orgBox) this.orgBox.options = page.orgs.map((o) => o.name);
+      if (this.context.session) fill(this.repoForm, createRepoPanel(page.orgs, (path) => this.context.navigate(path)));
     } catch (error) {
       if (this.isActive()) this.feedback.error(error);
     }
-  }
-
-  private newRepoPanel() {
-    this.orgBox = comboBox("Organization", this.orgs.map((o) => o.name), { required: true, placeholder: "Select" });
-    const name = textField("Name", { required: true, autocapitalize: "none", spellcheck: false });
-    const visibility = comboBox("Visibility", [
-      { value: "org", label: "Organization", description: "Members of the organization" },
-      { value: "private", label: "Private", description: "Only people with a grant" },
-      { value: "public", label: "Public", description: "Anyone, read only" },
-    ], { value: "org" });
-    const submit = button("Create repository", { type: "submit" });
-    return panel(
-      h("h3", null, "New repository"),
-      form({ class: "form-row", onSubmit: () => void act(async () => {
-        await api.repos.create({ ctx: ctx(), org: this.orgBox.value, name: name.value, visibility: visibility.value });
-        clear(name);
-      }, { done: "Repository created.", after: () => void this.loadRepos() }) }, this.orgBox, name, visibility, submit),
-    );
   }
 
   private newOrgPanel() {

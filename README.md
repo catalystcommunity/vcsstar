@@ -221,6 +221,18 @@ vcsstar api Instance get-audit-settings
 vcsstar api Instance set-audit-settings --set 'schedule=*/5 * * * *' --set parallelism_multiplier=2
 ```
 
+## Create an empty repository
+
+Open the organization and select **New repository**. Organization members can create repositories and push their first commit. Organization admins manage repository permissions. If the organization has a GitHub owner, select the GitHub option to create an empty repository there and sync changes in both directions.
+
+The CLI supports the same operation. Omit the flag to create only the local repository.
+
+```sh
+vcsstar repo create my-org/my-project --sync-to-github
+```
+
+Give each GitHub App installation for the linked organization the **Repository creation** permission with write access. Approve the permission change in the GitHub organization. An organization credential can also create the repository if it has the required permission. Vcsstar creates a private GitHub repository for local `org` and `private` visibility. For an existing GitHub repository, use the import action on the organization page. The **Sync** tab shows the connection status and any error. [GitHub repository creation permissions](https://docs.github.com/en/rest/repos/repos#create-an-organization-repository)
+
 ## Go and Python clients
 
 Install the Go module with `go get github.com/catalystcommunity/vcsstar/clients/go@vX.Y.Z`. Replace `vX.Y.Z` with the Vcsstar release version. For Python, run `pip install ./clients/python` and import `vcsstar_client.client` or `vcsstar_client.client_async`. Supply a transport that sends CSIL-RPC requests and returns the response variant and payload. Run `tools/csilgen.sh generate` to update all four languages after a contract change.

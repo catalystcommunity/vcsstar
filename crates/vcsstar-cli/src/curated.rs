@@ -106,7 +106,8 @@ pub fn commands() -> Vec<Command> {
             )
             .subcommand(
                 Command::new("create")
-                    .about("Create a repository: vcsstar repo create <org>/<name> [--visibility v]")
+                    .about("Create an empty repository in an organization")
+                    .arg(Arg::new("sync-to-github").long("sync-to-github").action(ArgAction::SetTrue).help("Create an empty repository under the linked GitHub owner and sync both ways"))
                     .arg(Arg::new("repo").required(true))
                     .arg(Arg::new("visibility").long("visibility").default_value("org"))
                     .arg(Arg::new("description").long("description")),
@@ -443,6 +444,9 @@ fn run_repo(schema: &Schema, m: &ArgMatches, rm: &ArgMatches) -> Result<(), CliE
             let mut req = json!({"org": org, "name": name, "visibility": cm.get_one::<String>("visibility").unwrap()});
             if let Some(d) = cm.get_one::<String>("description") {
                 req["description"] = json!(d);
+            }
+            if cm.get_flag("sync-to-github") {
+                req["sync_to_github"] = json!(true);
             }
             let repo = call(schema, &conn, "Repos", "create", req)?;
             print_json(m, &repo)?;

@@ -1950,6 +1950,7 @@ class CreateRepoRequest:
     visibility: Optional[str] = None
     default_branch: Optional[str] = None
     description: Optional[str] = None
+    sync_to_github: Optional[bool] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1967,12 +1968,14 @@ class CreateRepoRequest:
             result['default_branch'] = self.default_branch
         if hasattr(self, 'description') and self.description is not None:
             result['description'] = self.description
+        if hasattr(self, 'sync_to_github') and self.sync_to_github is not None:
+            result['sync_to_github'] = self.sync_to_github
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'CreateRepoRequest':
         """Create instance from dictionary."""
-        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), org=data.get('org'), name=data.get('name'), vcs_type=data.get('vcs_type'), visibility=data.get('visibility'), default_branch=data.get('default_branch'), description=data.get('description'))
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), org=data.get('org'), name=data.get('name'), vcs_type=data.get('vcs_type'), visibility=data.get('visibility'), default_branch=data.get('default_branch'), description=data.get('description'), sync_to_github=data.get('sync_to_github'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -6668,6 +6671,7 @@ class RefPayload:
 class PrPayload:
     number: int
     base_sha: Optional[str] = None
+    merge_sha: Optional[str] = None
     head_sha: Optional[str] = None
     base_ref: Optional[str] = None
     state: Optional[str] = None
@@ -6679,6 +6683,8 @@ class PrPayload:
         result = {}
         if hasattr(self, 'base_sha') and self.base_sha is not None:
             result['base_sha'] = self.base_sha
+        if hasattr(self, 'merge_sha') and self.merge_sha is not None:
+            result['merge_sha'] = self.merge_sha
         if hasattr(self, 'number') and self.number is not None:
             result['number'] = self.number
         if hasattr(self, 'head_sha') and self.head_sha is not None:
@@ -6698,7 +6704,7 @@ class PrPayload:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PrPayload':
         """Create instance from dictionary."""
-        return cls(base_sha=data.get('base_sha'), number=data.get('number'), head_sha=data.get('head_sha'), base_ref=data.get('base_ref'), state=data.get('state'), merge_kind=data.get('merge_kind'), comment_id=data.get('comment_id'), review_id=data.get('review_id'))
+        return cls(base_sha=data.get('base_sha'), merge_sha=data.get('merge_sha'), number=data.get('number'), head_sha=data.get('head_sha'), base_ref=data.get('base_ref'), state=data.get('state'), merge_kind=data.get('merge_kind'), comment_id=data.get('comment_id'), review_id=data.get('review_id'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

@@ -159,6 +159,7 @@ fn instance_roles_are_set_by_admins_and_shape_what_a_caller_sees() {
         &app,
         &admin_ctx,
         vcsstar_types::CreateRepoRequest {
+            sync_to_github: None,
             ctx: wire_ctx(),
             org: org_name.clone(),
             name: "secret".into(),

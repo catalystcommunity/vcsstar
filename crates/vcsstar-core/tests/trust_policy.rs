@@ -204,6 +204,7 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
         &app,
         &a,
         t::CreateRepoRequest {
+            sync_to_github: None,
             ctx: wire(),
             org: name.clone(),
             name: "r".into(),

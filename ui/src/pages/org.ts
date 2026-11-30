@@ -4,6 +4,7 @@ import { api, ctx, when, who } from "../api";
 import { button, comboBox, fill, form, h, link, external, show, textArea, textButton, textField, clear } from "../dom";
 import { Page } from "../page";
 import { act, badge, confirmDanger, csv, empty, Feedback, loading, meta, mono, pageHead, panel, section, showSecretOnce, sortKey, table, td, timeCell, tr } from "../ui";
+import { createRepoPanel } from "./create-repo";
 import { hooksSection } from "./hooks";
 import type { GithubRepoInfo, GithubRepoPage, Org } from "../generated/types.gen.ts";
 
@@ -14,6 +15,7 @@ export class OrgPage extends Page {
   private readonly titleText = document.createTextNode("");
   private readonly facts = h("div", { class: "meta" });
   private readonly repoList = table(["Repository", "Visibility", "Mirror", "Default branch", "Last push"]);
+  private readonly repoForm = h("div");
   private readonly repoStatus = h("div");
   private readonly githubSection = h("div");
   private readonly gitlabSection = h("div");
@@ -33,7 +35,7 @@ export class OrgPage extends Page {
     return [
       pageHead([["Repositories", "/"]], this.titleText, this.facts),
       this.feedback.element,
-      section("Repositories", null, this.repoList.wrap, this.repoStatus),
+      section("Repositories", null, this.repoList.wrap, this.repoStatus, this.repoForm),
       // Everything below needs a signed-in member; it is not built, and not
       // requested, for an anonymous viewer.
       ...(signedIn ? this.memberSections() : []),
@@ -62,6 +64,7 @@ export class OrgPage extends Page {
     // credentials, service accounts, and webhooks.
     const role = this.info?.viewerRole;
     const member = role === "member" || this.isAdmin();
+    if (member && this.info) fill(this.repoForm, createRepoPanel([this.info], (path) => this.context.navigate(path)));
     const admin = this.isAdmin();
     const loads: Promise<void>[] = [this.loadRepos()];
     if (member) loads.push(this.loadMembers(), this.loadTeams());

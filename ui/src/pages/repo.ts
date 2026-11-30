@@ -176,7 +176,7 @@ function codeTab(c: Common, rest: string[]): Tab {
   const feedback = new Feedback();
   let refName = "";
   let path = "";
-  let refsLoaded = false;
+  let hasRefs = false;
 
   function read(parts: string[]) {
     refName = parts[0] || c.repo.defaultBranch;
@@ -191,8 +191,9 @@ function codeTab(c: Common, rest: string[]): Tab {
       refBox.options = names.map((r) => ({ value: refShort(r.name), label: refShort(r.name), description: r.name.startsWith("refs/tags/") ? "tag" : undefined }));
       refBox.value = refName;
       refCount.textContent = page.refs.length === 1 ? "1 ref" : `${page.refs.length} refs`;
-      refsLoaded = true;
-      if (page.refs.length === 0) fill(content, empty(h("span", null, "Empty repository. Push with ", mono(`git push ${c.repo.httpsUrl} main`), ".")));
+      hasRefs = page.refs.length > 0;
+      feedback.clear();
+      if (page.refs.length === 0) fill(content, empty(h("span", null, "Empty repository. Push with ", mono(`git push ${c.repo.httpsUrl} HEAD:refs/heads/${c.repo.defaultBranch}`), ".")));
     } catch (error) {
       feedback.error(error);
     }
@@ -200,7 +201,8 @@ function codeTab(c: Common, rest: string[]): Tab {
 
   async function load() {
     fill(crumbs, link(href(""), c.name), ...(path ? path.split("/") : []).map((seg, i, all) => [h("span", { class: "sep", "aria-hidden": "true" }, "/"), link(href(all.slice(0, i + 1).join("/")), seg)]));
-    if (refsLoaded) refBox.value = refName;
+    if (!hasRefs) return;
+    refBox.value = refName;
     const repo = { org: c.org, name: c.name };
     try {
       const tree = await api.repos.tree({ ctx: ctx(), repo, rev: refName, path: path || undefined });
@@ -261,6 +263,7 @@ function commitsTab(c: Common, rest: string[]): Tab {
   async function load() {
     try {
       const log = await api.repos.log({ ctx: ctx(), repo, rev: selected || c.repo.defaultBranch, page: { limit: 50 } });
+      feedback.clear();
       fill(list.body, ...log.commits.map((x) => {
         const row = tr(
           td("", link(`${c.base}/commits/${x.id}`, firstLine(x.message)), meta(x.authorName, when(x.committedAt), mono(short(x.id)))),
@@ -269,10 +272,14 @@ function commitsTab(c: Common, rest: string[]): Tab {
         if (x.id === selected) row.setAttribute("aria-current", "true");
         return row;
       }));
+      if (!selected) {
+        fill(detail, log.commits.length === 0 && empty("No commits yet."));
+        return;
+      }
     } catch (error) {
       feedback.error(error);
     }
-    if (!selected) { fill(detail); return; }
+    if (!selected) return;
     try {
       const x = await api.repos.getCommit({ ctx: ctx(), repo, rev: selected });
       const diff = x.parents.length ? await api.repos.diff({ ctx: ctx(), repo, base: x.parents[0]!, head: x.id }).catch(() => null) : null;

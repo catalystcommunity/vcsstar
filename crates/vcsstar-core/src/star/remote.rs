@@ -356,6 +356,51 @@ fn make(
     })
 }
 
+/// Provision only the destination requested by native repository creation. The
+/// homepage identifies a successful POST when its response or our DB update
+/// was lost. A name collision must never import someone else's repository.
+pub(super) fn provision_github(
+    app: &App,
+    conn: &mut PgConnection,
+    c: &Connection,
+) -> Result<(), Error> {
+    let (org, repo) = local::load_repo(conn, c.repo_id)?;
+    let (owner, name) = c
+        .project
+        .split_once('/')
+        .ok_or_else(|| Error::invalid("invalid GitHub project"))?;
+    let (token, _) = mirror::cred::token_for_owner(app, conn, org.id, owner, None)?;
+    let mut client = Client::new(app, c, token.value.clone(), false);
+    client.label = token.label();
+    let path = client.project_path(c);
+    let homepage = format!(
+        "{}/{}/{}#vcsstar-{}",
+        app.config.public_url.trim_end_matches('/'),
+        org.name,
+        repo.name,
+        c.id
+    );
+    match client.call("GET", &path, None) {
+        Ok(info) if text(&info, "homepage") == homepage => {}
+        Ok(_) => return Err(Error::new(Code::AlreadyExists, format!("GitHub repository {} already exists; use the organization import action to connect an existing repository", c.project))),
+        Err(e) if e.status == Some(404) => {
+            let created = client.call("POST", &format!("/orgs/{owner}/repos"), Some(&json!({
+                "name":name, "description":repo.description.as_deref().unwrap_or(""),
+                "private":repo.visibility != "public", "auto_init":false, "homepage":homepage,
+            })));
+            if created.as_ref().is_err_and(|e| e.status == Some(403)) {
+                return Err(Error::forbidden(format!("GitHub denied repository creation under {owner}. Grant the GitHub App or organization credential Repository creation write permission and approve it in the GitHub organization.")));
+            }
+            created?;
+        }
+        Err(e) => return Err(e.into()),
+    }
+    diesel::sql_query("UPDATE sync_connections SET provision_pending=false WHERE id=$1")
+        .bind::<SqlUuid, _>(c.id)
+        .execute(conn)?;
+    Ok(())
+}
+
 pub fn setup(
     app: &App,
     conn: &mut PgConnection,
@@ -480,7 +525,18 @@ pub fn snapshot_records(
     let mut out = vec![];
     let path = client.project_path(c);
     let info = client.call("GET", &path, None)?;
-    out.push(make(conn,c,"settings".into(),"settings",json!({"description":info.get("description").and_then(Value::as_str).unwrap_or(""),"default_branch":info.get("default_branch").and_then(Value::as_str).unwrap_or("main"),"archived":info.get("archived").and_then(Value::as_bool).unwrap_or(false)}),&info,"")?);
+    // GitHub reports its organization default even before a branch exists.
+    let default_branch = if c.provider == "github"
+        && !refs.iter().any(|(name, _)| name.starts_with("refs/heads/"))
+    {
+        local::load_repo(conn, c.repo_id)?.1.default_branch
+    } else {
+        info.get("default_branch")
+            .and_then(Value::as_str)
+            .unwrap_or("main")
+            .to_owned()
+    };
+    out.push(make(conn,c,"settings".into(),"settings",json!({"description":info.get("description").and_then(Value::as_str).unwrap_or(""),"default_branch":default_branch,"archived":info.get("archived").and_then(Value::as_bool).unwrap_or(false)}),&info,"")?);
     let mut shas = BTreeSet::new();
     let mut branches = Vec::new();
     for (name, sha) in refs {
@@ -1096,7 +1152,10 @@ pub fn write(
         {
             client.call("POST", &format!("{path}/unarchive"), None)?;
         }
-        let mut body = json!({"description":item.data["description"],"default_branch":item.data["default_branch"]});
+        let mut body = json!({"description":item.data["description"]});
+        if current.is_none_or(|r| r.item.data["default_branch"] != item.data["default_branch"]) {
+            body["default_branch"] = item.data["default_branch"].clone();
+        }
         if c.provider == "github" {
             body["archived"] = item.data["archived"].clone();
         }
@@ -1235,7 +1294,11 @@ pub fn write(
             format!("{path}/merge_requests")
         };
         let mut payload = if c.provider == "github" {
-            json!({"title":item.data["title"],"body":body,"head":text(&item.data,"head_ref").trim_start_matches("refs/heads/"),"base":text(&item.data,"base_ref").trim_start_matches("refs/heads/")})
+            github_pr_fields(
+                &item.data,
+                body,
+                current.map(|r| text(&r.item.data, "base_ref")),
+            )
         } else {
             json!({"title":item.data["title"],"description":body,"source_branch":text(&item.data,"head_ref").trim_start_matches("refs/heads/"),"target_branch":text(&item.data,"base_ref").trim_start_matches("refs/heads/")})
         };
@@ -1417,6 +1480,20 @@ fn comment_endpoint(client: &Client, c: &Connection, id: &str) -> Result<String,
         _ => Err(Error::invalid("unsupported remote comment id")),
     }
 }
+fn github_pr_fields(data: &Value, body: String, previous_base: Option<&str>) -> Value {
+    let mut payload = json!({"title":data["title"], "body":body});
+    if previous_base.is_none() {
+        payload["head"] = json!(text(data, "head_ref").trim_start_matches("refs/heads/"));
+    }
+    // GitHub closes a PR before it validates a base edit. Sending its
+    // unchanged base can return 422 even though the close took effect.
+    let base = text(data, "base_ref");
+    if previous_base != Some(base) {
+        payload["base"] = json!(base.trim_start_matches("refs/heads/"));
+    }
+    payload
+}
+
 fn request_data(c: &Connection, pull: &Value) -> Value {
     let github = c.provider == "github";
     let body = text(pull, if github { "body" } else { "description" });
@@ -1507,6 +1584,14 @@ pub fn import_projection(
             full.data[key] = value.clone();
         }
     }
+    if original.kind == "pr"
+        && original.data["state"] == "open"
+        && projection.data["state"] == "merged"
+    {
+        // Keep the base reviewed before the merge. The target ref can have
+        // moved to the merge commit during this very reconciliation.
+        full.data["base_sha"] = projection.data["base_sha"].clone();
+    }
     if original.kind == "comment"
         && !original.data["path"].is_null()
         && baseline.data["path"].is_null()
@@ -1521,4 +1606,23 @@ pub fn import_projection(
         }
     }
     Some(full)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn github_pr_updates_only_send_branch_fields_when_needed() {
+        let pr =
+            json!({"title":"Review", "head_ref":"refs/heads/topic", "base_ref":"refs/heads/main"});
+        let open = github_pr_fields(&pr, String::new(), None);
+        assert_eq!(open["head"], "topic");
+        assert_eq!(open["base"], "main");
+        let close = github_pr_fields(&pr, String::new(), Some("refs/heads/main"));
+        assert_eq!(close, json!({"title":"Review","body":""}));
+        let retarget = github_pr_fields(&pr, String::new(), Some("refs/heads/old"));
+        assert_eq!(retarget["base"], "main");
+        assert!(retarget.get("head").is_none());
+    }
 }

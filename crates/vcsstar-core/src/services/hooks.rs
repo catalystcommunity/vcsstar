@@ -33,6 +33,8 @@ pub const EVENT_KINDS: &[&str] = &[
     "pr_retargeted",
     "pr_review",
     "pr_comment",
+    "pr_comment_edited",
+    "pr_comment_deleted",
     "pr_merged",
     "pr_closed",
     "pr_reopened",

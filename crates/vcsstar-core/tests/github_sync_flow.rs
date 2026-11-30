@@ -2064,6 +2064,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         &app,
         &ctx,
         t::CreateRepoRequest {
+            sync_to_github: None,
             ctx: wire_ctx(),
             org: org.clone(),
             name: repo.name.clone(),
@@ -2544,6 +2545,7 @@ fn star_gitlab_reads_closed_history_and_updates_summaries_without_duplicates() {
         &app,
         &ctx,
         t::CreateRepoRequest {
+            sync_to_github: None,
             ctx: wire_ctx(),
             org: org.clone(),
             name: repo.name.clone(),
@@ -2931,4 +2933,299 @@ fn delayed_github_status_keeps_the_service_account_and_tested_base_for_merge() {
             .state,
         "merged"
     );
+}
+
+#[test]
+fn members_can_create_empty_github_repositories_and_sync_native_pr_events_once() {
+    use vcsstar_core::services::{repos, vcs_ops};
+    use vcsstar_core::star::{engine, service, store};
+    use vcsstar_db::schema::{org_members, orgs as org_rows};
+    use vcsstar_types as t;
+    if std::env::var("DATABASE_URL").is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let routes: Routes = Default::default();
+    let methods = Default::default();
+    let base = fake_api_with_methods(routes.clone(), Default::default(), methods);
+    let app = app_with_api(tmp.path(), &base).unwrap();
+    let p = principal(&app);
+    let admin = ReqCtx {
+        request_id: "native".into(),
+        principal: Some(p.clone()),
+        peer: Peer::default(),
+    };
+    let org = format!("native{}", uuid::Uuid::new_v4().simple());
+    orgs::create(
+        &app,
+        &admin,
+        t::CreateOrgRequest {
+            ctx: wire_ctx(),
+            name: org.clone(),
+            display_name: None,
+            github_owner: Some(org.clone()),
+        },
+    )
+    .unwrap();
+    mirror::set_credential(
+        &app,
+        &admin,
+        t::SetCredentialRequest {
+            ctx: wire_ctx(),
+            org: org.clone(),
+            repo: None,
+            provider: "github".into(),
+            purpose: "mirror_api".into(),
+            auth_method: "pat".into(),
+            host: "github.com".into(),
+            secret_ref: "stored".into(),
+            secret: Some("test-only".into()),
+            enabled: Some(true),
+        },
+    )
+    .unwrap();
+    let mut db = app.conn().unwrap();
+    let identity = diesel::insert_into(identities::table)
+        .values(NewIdentity {
+            id: uuid::Uuid::now_v7(),
+            lk_user_id: uuid::Uuid::new_v4(),
+            lk_domain: "test.local",
+            handle: "member",
+            display_name: None,
+            email: None,
+            email_verified: false,
+        })
+        .returning(Identity::as_returning())
+        .get_result::<Identity>(&mut db)
+        .unwrap();
+    let who = identity.id;
+    let member = ReqCtx {
+        request_id: "member".into(),
+        principal: Some(Principal { identity, ..p }),
+        peer: Peer::default(),
+    };
+    let req = t::CreateRepoRequest {
+        ctx: wire_ctx(),
+        org: org.clone(),
+        name: "thing".into(),
+        description: None,
+        default_branch: Some("trunk".into()),
+        visibility: Some("private".into()),
+        vcs_type: None,
+        sync_to_github: Some(true),
+    };
+    assert_eq!(
+        repos::create(&app, &member, req.clone()).unwrap_err().code,
+        vcsstar_core::Code::Forbidden
+    );
+    let org_id = org_rows::table
+        .filter(org_rows::name.eq(&org))
+        .select(org_rows::id)
+        .first::<uuid::Uuid>(&mut db)
+        .unwrap();
+    diesel::insert_into(org_members::table)
+        .values((
+            org_members::identity_id.eq(who),
+            org_members::org_id.eq(org_id),
+            org_members::role.eq("member"),
+        ))
+        .execute(&mut db)
+        .unwrap();
+    drop(db);
+    let repo = t::RepoRef {
+        org: org.clone(),
+        name: "thing".into(),
+        instance: None,
+    };
+    let get = t::GetRepoRequest {
+        ctx: wire_ctx(),
+        repo: repo.clone(),
+    };
+    assert!(repos::create(&app, &member, req).unwrap().mirror_enabled);
+    assert_eq!(
+        repos::get(&app, &member, get.clone())
+            .unwrap()
+            .viewer_role
+            .as_deref(),
+        Some("write")
+    );
+    let log = t::LogRequest {
+        ctx: wire_ctx(),
+        repo: repo.clone(),
+        rev: "trunk".into(),
+        path: None,
+        page: None,
+    };
+    assert!(vcs_ops::log(&app, &member, log.clone())
+        .unwrap()
+        .commits
+        .is_empty());
+    assert_eq!(
+        vcs_ops::log(
+            &app,
+            &member,
+            t::LogRequest {
+                rev: "unknown".into(),
+                ..log
+            }
+        )
+        .unwrap_err()
+        .code,
+        vcsstar_core::Code::NotFound
+    );
+    assert_eq!(
+        vcs_ops::tree(
+            &app,
+            &member,
+            t::TreeRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                rev: "trunk".into(),
+                path: None
+            }
+        )
+        .unwrap_err()
+        .code,
+        vcsstar_core::Code::NotFound
+    );
+    let c = service::list(&app, &admin, get)
+        .unwrap()
+        .connections
+        .remove(0);
+    assert!(c.inbound_enabled && c.outbound_enabled);
+    let id = uuid::Uuid::parse_str(&c.id).unwrap();
+    let task = engine::Task {
+        connection_id: id,
+        webhook: None,
+    };
+    let run = || {
+        service::sync_now(
+            &app,
+            &admin,
+            t::SyncConnectionRef {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                connection_id: c.id.clone(),
+            },
+        )
+        .unwrap();
+        engine::run(&app, &task)
+    };
+    let full = format!("{org}/thing");
+    let prefix = format!("/repos/{full}");
+    routes
+        .lock()
+        .unwrap()
+        .push((prefix.clone(), json!({"description":"pre-existing repo"})));
+    assert_eq!(run().unwrap_err().code, vcsstar_core::Code::AlreadyExists);
+    // Model successful creation followed by a brief 404 from the repository endpoint.
+    routes.lock().unwrap().clear();
+    routes
+        .lock()
+        .unwrap()
+        .push((format!("/orgs/{org}/repos"), json!({"full_name":full})));
+    assert!(run().is_err());
+    assert!(
+        !store::connection(&mut app.conn().unwrap(), id)
+            .unwrap()
+            .provision_pending
+    );
+    let bare = tmp.path().join("github").join(&org).join("thing.git");
+    std::fs::create_dir_all(&bare).unwrap();
+    git(&bare, &["init", "--bare", "-q", "-b", "main"]);
+    routes.lock().unwrap().extend([
+        (
+            prefix.clone(),
+            json!({"default_branch":"main","private":true}),
+        ),
+        (format!("{prefix}/pulls"), json!([])),
+        (format!("{prefix}/issues"), json!([])),
+    ]);
+    run().unwrap();
+    assert!(git(&bare, &["for-each-ref"]).is_empty());
+    assert_eq!(
+        repos::get(
+            &app,
+            &member,
+            t::GetRepoRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone()
+            }
+        )
+        .unwrap()
+        .default_branch,
+        "trunk"
+    );
+
+    let (_, main, head) = fake_github(tmp.path(), &org, "thing");
+    let mut pull = pull_json(1, &full, &head, &main, "open", false);
+    let now = time::OffsetDateTime::now_utc().to_rfc3339();
+    pull["created_at"] = json!(now);
+    let user = json!({"id":927,"login":"reviewer"});
+    let mut api = routes.lock().unwrap();
+    api.iter_mut()
+        .find(|(p, _)| p == &format!("{prefix}/pulls"))
+        .unwrap()
+        .1 = json!([pull]);
+    api.extend([
+        (format!("{prefix}/pulls/1/commits"),json!([])),
+        (format!("{prefix}/pulls/1/comments"),json!([])),
+        (format!("{prefix}/issues/1/comments"),json!([{"id":543,"body":"/reactorcide accept new","user":user,"created_at":now}])),
+        (format!("{prefix}/pulls/1/reviews"),json!([{"id":542,"state":"APPROVED","body":"checked","user":user,"submitted_at":now,"commit_id":head}])),
+        (format!("{prefix}/commits"),json!([])),
+        (format!("{prefix}/commits/{main}/statuses"),json!([])),(format!("{prefix}/commits/{head}/statuses"),json!([])),
+    ]);
+    drop(api);
+    run().unwrap();
+    run().unwrap();
+    let mut db = app.conn().unwrap();
+    let read = |db: &mut PgConnection| {
+        events::table
+            .filter(events::lane.eq(&full))
+            .filter(events::kind.like("pr_%"))
+            .order(events::seq)
+            .select((events::kind, events::origin, events::payload_cbor))
+            .load::<(String, Option<String>, Vec<u8>)>(db)
+            .unwrap()
+    };
+    let rows = read(&mut db);
+    assert_eq!(
+        rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
+        ["pr_opened", "pr_comment", "pr_review"]
+    );
+    for (kind, origin, bytes) in rows {
+        assert_eq!(origin.as_deref(), Some(c.id.as_str()));
+        let event = t::decode_event(&bytes).unwrap();
+        assert!(event.actor.is_some());
+        let t::EventPayload::Variant2(data) = event.payload else {
+            panic!("expected pull request event")
+        };
+        assert_eq!(data.head_sha.as_deref(), Some(head.as_str()));
+        assert_eq!(data.comment_id.is_some(), kind == "pr_comment");
+        assert_eq!(data.review_id.is_some(), kind == "pr_review");
+    }
+    drop(db);
+    // GitHub moves the target ref and closes the PR in the same merge. Ref
+    // import runs first and updates the local open PR's base snapshot.
+    git(&bare, &["update-ref", "refs/heads/main", &head, &main]);
+    pull["state"] = json!("closed");
+    pull["merged_at"] = json!(now);
+    pull["merge_commit_sha"] = json!(head);
+    routes
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|(p, _)| p == &format!("{prefix}/pulls"))
+        .unwrap()
+        .1 = json!([pull]);
+    run().unwrap();
+    run().unwrap();
+    let rows = read(&mut app.conn().unwrap());
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[3].0, "pr_merged");
+    let t::EventPayload::Variant2(data) = t::decode_event(&rows[3].2).unwrap().payload else {
+        panic!("expected merge event")
+    };
+    assert_eq!(data.merge_sha.as_deref(), Some(head.as_str()));
+    assert_eq!(data.base_sha.as_deref(), Some(main.as_str()));
 }

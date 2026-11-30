@@ -139,6 +139,7 @@ fn hook_transaction_moves_refs_and_writes_events() {
         &app,
         &ctx,
         vcsstar_types::CreateRepoRequest {
+            sync_to_github: None,
             ctx: wire_ctx(),
             org: org_name.clone(),
             name: "r".into(),

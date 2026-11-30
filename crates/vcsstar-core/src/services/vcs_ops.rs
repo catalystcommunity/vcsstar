@@ -70,7 +70,7 @@ fn open(
 }
 
 pub fn log(app: &App, ctx: &ReqCtx, req: LogRequest) -> Result<CommitPage, Error> {
-    let (mut conn, _org, _repo, _role, dir) = open(app, ctx, &req.repo.org, &req.repo.name)?;
+    let (mut conn, _org, repo, _role, dir) = open(app, ctx, &req.repo.org, &req.repo.name)?;
     let backend = app.store.backend();
     let limit = req
         .page
@@ -80,7 +80,20 @@ pub fn log(app: &App, ctx: &ReqCtx, req: LogRequest) -> Result<CommitPage, Error
         .clamp(1, 200) as usize;
     let start = match req.page.as_ref().and_then(|p| p.cursor.as_deref()) {
         Some(c) => backend.resolve(&dir, c, &Env::new())?,
-        None => backend.resolve(&dir, &req.rev, &Env::new())?,
+        None => match backend.resolve(&dir, &req.rev, &Env::new()) {
+            Err(vcsstar_vcs::VcsError::NotFound(_))
+                if (req.rev == repo.default_branch
+                    || req.rev == "HEAD"
+                    || req.rev == format!("refs/heads/{}", repo.default_branch))
+                    && refs::load(&mut conn, repo.id)?.is_empty() =>
+            {
+                return Ok(CommitPage {
+                    commits: vec![],
+                    next_cursor: None,
+                })
+            }
+            other => other?,
+        },
     };
     let mut revs = backend.log(&dir, &start, req.path.as_deref(), limit + 1)?;
     let next_cursor = if revs.len() > limit {

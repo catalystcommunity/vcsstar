@@ -546,6 +546,10 @@ export interface CreateRepoRequest {
   visibility?: string;
   defaultBranch?: string;
   description?: string;
+  /**
+   * Create an empty repository under the organization's GitHub owner and sync both ways.
+   */
+  syncToGithub?: boolean;
 }
 
 export interface GetRepoRequest {
@@ -1840,6 +1844,7 @@ export interface RefPayload {
  */
 export interface PrPayload {
   baseSha?: string;
+  mergeSha?: string;
   number: number;
   headSha?: string;
   baseRef?: string;
