@@ -5262,6 +5262,7 @@ dependencies = [
  "hmac 0.12.1",
  "liblinkkeys",
  "linkkeys-rpc-client",
+ "percent-encoding",
  "prometheus",
  "rand 0.8.8",
  "rsa 0.9.10",

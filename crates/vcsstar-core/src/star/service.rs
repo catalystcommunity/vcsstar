@@ -136,7 +136,7 @@ pub fn update(
     let (mut conn, org, repo) = open(app, ctx, &req.repo, RepoRole::Admin)?;
     let c = owned(&mut conn, repo.id, &req.connection_id)?;
     let c=conn.transaction::<store::Connection,Error,_>(|conn|{
-        let c=diesel::sql_query("UPDATE sync_connections SET paused=COALESCE($2,paused),inbound_enabled=COALESCE($4,inbound_enabled),outbound_enabled=COALESCE($5,outbound_enabled),automatic_webhook=COALESCE($3,automatic_webhook),setup_done=CASE WHEN $3 IS NOT NULL AND $3<>automatic_webhook THEN false ELSE setup_done END,requested=requested+1,poll_after=now() WHERE id=$1 RETURNING *")
+        let c=diesel::sql_query("UPDATE sync_connections SET paused=COALESCE($2,paused),inbound_enabled=COALESCE($4,inbound_enabled),outbound_enabled=COALESCE($5,outbound_enabled),automatic_webhook=COALESCE($3,automatic_webhook),setup_done=CASE WHEN $3 IS NOT NULL AND $3<>automatic_webhook THEN false ELSE setup_done END,requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE id=$1 RETURNING *")
             .bind::<SqlUuid,_>(c.id).bind::<Nullable<Bool>,_>(req.paused).bind::<Nullable<Bool>,_>(req.automatic_webhook).bind::<Nullable<Bool>,_>(req.inbound_enabled).bind::<Nullable<Bool>,_>(req.outbound_enabled).get_result(conn)?;
         local::emit(conn,&org,&repo,"sync_configured",&req.connection_id,ctx.actor_id())?;Ok(c)
     })?;
@@ -147,7 +147,7 @@ pub fn sync_now(app: &App, ctx: &ReqCtx, req: t::SyncConnectionRef) -> Result<t:
     let c = owned(&mut conn, repo.id, &req.connection_id)?;
     conn.transaction::<(), Error, _>(|conn| {
         diesel::sql_query(
-            "UPDATE sync_connections SET requested=requested+1,poll_after=now() WHERE id=$1",
+            "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE id=$1",
         )
         .bind::<SqlUuid, _>(c.id)
         .execute(conn)?;
@@ -313,7 +313,7 @@ pub fn resolve(
         let conflict:store::Conflict=diesel::sql_query("SELECT * FROM sync_conflicts WHERE id=$1 AND repo_id=$2 AND resolved_at IS NULL FOR UPDATE").bind::<SqlUuid,_>(id).bind::<SqlUuid,_>(repo.id).get_result(conn)?;
         let local_item=store::item(&conflict.local_value)?;
         let remote_item=store::item(&conflict.remote_value)?;
-        let current=local::snapshot(conn,&repo)?.remove(&conflict.object_key);
+        let current=local::current(conn,&repo,&conflict.object_key)?;
         if current.as_ref().map(|i|&i.data)!=local_item.as_ref().map(|i|&i.data){return Err(Error::new(Code::Conflict,"the local item changed; sync again before resolving"));}
         if req.choice=="remote" && local_item.as_ref().is_some_and(|i|i.kind=="history") && remote_item.as_ref().is_some_and(|i|i.kind=="summary") {
             return Err(Error::invalid("status history is an audit record; change the status at its source and keep the local history record"));

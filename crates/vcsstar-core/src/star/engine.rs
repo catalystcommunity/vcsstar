@@ -17,33 +17,28 @@ pub struct Task {
     pub webhook: Option<Vec<u8>>,
 }
 
-pub fn schedule(app: &App) -> Result<(), Error> {
+// A busy repository can have several connections. Skip their rows in this
+// scan without changing their due time or putting copies on a message queue.
+pub fn run_due(app: &App, prefer_requested: bool) -> Result<bool, Error> {
     let mut conn = app.conn()?;
-    adopt_legacy(app, &mut conn, None)?;
-    let rows:Vec<store::Connection>=diesel::sql_query("SELECT * FROM sync_connections WHERE NOT paused AND (inbound_enabled OR outbound_enabled) AND poll_after<=now() ORDER BY poll_after LIMIT 100").load(&mut conn)?;
-    for c in rows {
-        let epoch = time::OffsetDateTime::now_utc().unix_timestamp() / 60;
-        let mut payload = vec![];
-        ciborium::ser::into_writer(
-            &Task {
-                connection_id: c.id,
-                webhook: None,
-            },
-            &mut payload,
-        )
-        .map_err(Error::internal)?;
-        match app.submit_task(
-            QUEUE,
-            &format!("sync:{}:{}:{epoch}", c.id, c.requested),
-            payload,
-            1,
-        ) {
-            Ok(_) => {}
-            Err(e) if e.code == Code::AlreadyExists => {}
-            Err(e) => return Err(e),
+    let mut busy = Vec::new();
+    let mut requested_only = prefer_requested;
+    loop {
+        let candidates = store::due(&mut conn, requested_only, &busy)?;
+        if candidates.is_empty() {
+            if requested_only {
+                requested_only = false;
+                continue;
+            }
+            return Ok(false);
+        }
+        for c in candidates {
+            if run_connection(app, &mut conn, &c)? {
+                return Ok(true);
+            }
+            busy.push(c.id);
         }
     }
-    Ok(())
 }
 
 /// Existing configurations remain available through their old API. Once
@@ -53,22 +48,19 @@ pub fn adopt_legacy(app: &App, conn: &mut PgConnection, only: Option<Uuid>) -> R
         return Ok(());
     }
     use vcsstar_db::schema::{mirror_state, repos};
-    let legacy: Vec<mirror::StateRow> = mirror_state::table
-        .inner_join(repos::table)
+    let mut query = mirror_state::table.inner_join(repos::table)
         .filter(repos::mirror_enabled.eq(true))
-        .select(mirror::StateRow::as_select())
-        .load(conn)?;
-    for old in legacy {
-        if only.is_some_and(|id| id != old.repo_id) {
-            continue;
-        }
-        if store::managed(conn, old.repo_id)? {
-            continue;
-        }
+        .filter(diesel::dsl::sql::<Bool>("NOT EXISTS (SELECT FROM sync_connections WHERE sync_connections.repo_id = mirror_state.repo_id)"))
+        .select(mirror::StateRow::as_select()).into_boxed();
+    if let Some(repo) = only {
+        query = query.filter(mirror_state::repo_id.eq(repo));
+    }
+    for old in query.load::<mirror::StateRow>(conn)? {
         let secret = mirror::cred::seal(app, Uuid::new_v4().to_string().as_bytes())?;
         conn.transaction::<(),Error,_>(|conn|{
-            diesel::sql_query("INSERT INTO sync_connections(id,repo_id,provider,host,project,paused,webhook_secret,inbound_enabled,outbound_enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true,true) ON CONFLICT DO NOTHING")
+            let inserted = diesel::sql_query("INSERT INTO sync_connections(id,repo_id,provider,host,project,paused,webhook_secret,inbound_enabled,outbound_enabled) VALUES($1,$2,$3,$4,$5,$6,$7,true,true) ON CONFLICT DO NOTHING")
                 .bind::<SqlUuid,_>(Uuid::now_v7()).bind::<SqlUuid,_>(old.repo_id).bind::<Text,_>(&old.provider).bind::<Text,_>(&old.host).bind::<Text,_>(&old.github_repo).bind::<Bool,_>(old.paused).bind::<diesel::sql_types::Binary,_>(&secret).execute(conn)?;
+            if inserted == 0 { return Ok(()); }
             let (org,repo)=local::load_repo(conn,old.repo_id)?;
             local::emit(conn,&org,&repo,"sync_connected","legacy",None)?;
             Ok(())
@@ -80,7 +72,7 @@ pub fn adopt_legacy(app: &App, conn: &mut PgConnection, only: Option<Uuid>) -> R
 fn key_for(
     c: &store::Connection,
     r: &remote::RemoteItem,
-    replicas: &[store::Replica],
+    remote_keys: &BTreeMap<&str, &str>,
     known: &BTreeMap<String, Item>,
     legacy: &BTreeMap<String, String>,
 ) -> String {
@@ -90,11 +82,8 @@ fn key_for(
     ) {
         return r.id.clone();
     }
-    if let Some(mapped) = replicas
-        .iter()
-        .find(|p| p.remote_id.as_deref() == Some(&r.id))
-    {
-        return mapped.object_key.clone();
+    if let Some(mapped) = remote_keys.get(r.id.as_str()) {
+        return (*mapped).into();
     }
     if let Some(key) = legacy.get(&r.id) {
         return key.clone();
@@ -176,10 +165,14 @@ pub fn read_remote(
     replicas: &[store::Replica],
 ) -> Result<BTreeMap<String, remote::RemoteItem>, Error> {
     let raw = remote::snapshot(app, conn, c, client, dir)?;
+    let remote_keys = replicas
+        .iter()
+        .filter_map(|r| Some((r.remote_id.as_deref()?, r.object_key.as_str())))
+        .collect();
     let legacy = legacy_keys(conn, c)?;
     let keys: BTreeMap<_, _> = raw
         .iter()
-        .map(|r| (r.id.clone(), key_for(c, r, replicas, known, &legacy)))
+        .map(|r| (r.id.clone(), key_for(c, r, &remote_keys, known, &legacy)))
         .collect();
     let mut out = BTreeMap::new();
     for mut r in raw {
@@ -210,24 +203,27 @@ pub fn read_remote(
     Ok(out)
 }
 
-pub fn run(app: &App, task: &Task) -> Result<bool, Error> {
-    let mut conn = app.conn()?;
-    let c = match store::connection(&mut conn, task.connection_id) {
-        Ok(c) => c,
-        Err(e) if e.code == Code::NotFound => return Ok(true),
-        Err(e) => return Err(e),
+pub fn receive_legacy(app: &App, task: &Task) -> Result<(), Error> {
+    let Some(body) = &task.webhook else {
+        return Ok(());
     };
-    if let Some(body) = &task.webhook {
-        let value: Value =
-            serde_json::from_slice(body).map_err(|_| Error::invalid("webhook JSON"))?;
-        store::archive(&mut conn, c.id, "webhook", &value)?;
+    let mut conn = app.conn()?;
+    match store::connection(&mut conn, task.connection_id) {
+        Ok(_) => store::receive_webhook(
+            &mut conn,
+            task.connection_id,
+            &serde_json::from_slice(body).map_err(Error::internal)?,
+        ),
+        Err(e) if e.code == Code::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
-    if c.paused
-        || (!c.inbound_enabled && !c.outbound_enabled)
-        || (task.webhook.is_none() && c.poll_after > time::OffsetDateTime::now_utc())
-    {
-        return Ok(true);
-    }
+}
+
+pub fn run_connection(
+    app: &App,
+    conn: &mut vcsstar_db::DbConn,
+    c: &store::Connection,
+) -> Result<bool, Error> {
     // One connection pass per repository. A crashed connection releases
     // this session lock; there is no clock-based claim to outlive.
     #[derive(QueryableByName)]
@@ -239,28 +235,39 @@ pub fn run(app: &App, task: &Task) -> Result<bool, Error> {
     let lock_key = (bits as u64 ^ (bits >> 64) as u64) as i64;
     let locked: Locked = diesel::sql_query("SELECT pg_try_advisory_lock($1) AS locked")
         .bind::<BigInt, _>(lock_key)
-        .get_result(&mut conn)?;
+        .get_result(conn)?;
     if !locked.locked {
         return Ok(false);
     }
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_locked(app, &mut conn, &c, task)
+        let c = match store::connection(conn, c.id) {
+            Ok(c) => c,
+            Err(e) if e.code == Code::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        if c.paused
+            || (!c.inbound_enabled && !c.outbound_enabled)
+            || c.poll_after > time::OffsetDateTime::now_utc()
+        {
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        let result = run_locked(app, conn, &c);
+        if let Err(e) = &result {
+            diesel::sql_query("UPDATE sync_connections SET last_error=$2,poll_after=now()+interval '60 seconds' WHERE id=$1")
+                .bind::<SqlUuid,_>(c.id).bind::<Text,_>(&e.message).execute(conn)?;
+        }
+        tracing::info!(connection=%c.id, project=%c.project, generation=c.requested, elapsed_ms=started.elapsed().as_millis(), "connection sync pass finished");
+        result
     }));
     // Always unlock before returning the pooled connection.
     let unlock = diesel::sql_query("SELECT pg_advisory_unlock($1)")
         .bind::<BigInt, _>(lock_key)
-        .execute(&mut conn);
+        .execute(conn);
     unlock?;
-    let result = match result {
-        Ok(result) => result,
-        Err(panic) => std::panic::resume_unwind(panic),
-    };
     match result {
-        Ok(()) => Ok(true),
-        Err(e) => {
-            diesel::sql_query("UPDATE sync_connections SET last_error=$2,poll_after=now()+interval '60 seconds' WHERE id=$1").bind::<SqlUuid,_>(c.id).bind::<Text,_>(&e.message).execute(&mut conn)?;
-            Err(e)
-        }
+        Ok(result) => result.map(|()| true),
+        Err(panic) => std::panic::resume_unwind(panic),
     }
 }
 fn lock_native(conn: &mut PgConnection, repo: Uuid, key: &str) -> Result<(), Error> {
@@ -364,20 +371,7 @@ fn run_locked(
     app: &App,
     conn: &mut vcsstar_db::DbConn,
     c: &store::Connection,
-    task: &Task,
 ) -> Result<(), Error> {
-    if let Some(body) = &task.webhook {
-        let value: Value =
-            serde_json::from_slice(body).map_err(|_| Error::invalid("webhook JSON"))?;
-        store::archive(conn, c.id, "webhook", &value)?;
-    }
-    // Reload after acquiring the repository lock. Queued work must use the
-    // current switches, not the settings from when it was scheduled.
-    let current = store::connection(conn, c.id)?;
-    let c = &current;
-    if c.paused || (!c.inbound_enabled && !c.outbound_enabled) {
-        return Ok(());
-    }
     if c.provision_pending {
         if !c.outbound_enabled {
             return Err(Error::new(
@@ -394,8 +388,8 @@ fn run_locked(
     }
     let (_, repo) = local::load_repo(conn, c.repo_id)?;
     let dir = vcs::hydrate(app, conn, &repo)?;
-    let mut known = local::snapshot(conn, &repo)?;
-    let mut replicas = store::replicas(conn, c.id)?;
+    let known = local::snapshot(conn, &repo)?;
+    let replicas = store::replicas(conn, c.id)?;
     let mut marker_objects = known.clone();
     for saved in store::objects(conn, c.repo_id)? {
         marker_objects
@@ -425,6 +419,10 @@ fn run_locked(
             k.clone(),
         )
     });
+    let mut replicas: BTreeMap<_, _> = replicas
+        .into_iter()
+        .map(|r| (r.object_key.clone(), r))
+        .collect();
     let mut problems = Vec::new();
     for key in keys {
         let current = store::connection(conn, c.id)?;
@@ -434,10 +432,9 @@ fn run_locked(
         // Reload local rows: another API request may have changed them while
         // the remote was read, or the preceding ref import changed a PR.
         let (org, repo) = local::load_repo(conn, c.repo_id)?;
-        known = local::snapshot(conn, &repo)?;
-        let local = known.get(&key).cloned();
+        let local = local::current(conn, &repo, &key)?;
         let r = remote.get(&key).cloned();
-        if !replicas.iter().any(|p| p.object_key == key) {
+        if !replicas.contains_key(&key) {
             if let (Some(local), Some(r)) = (&local, &r) {
                 if r.key.as_deref() == Some(key.as_str())
                     && remote::expand_projection(local, &r.item)
@@ -453,11 +450,13 @@ fn run_locked(
                         "synced",
                         None,
                     )?;
-                    replicas = store::replicas(conn, c.id)?;
+                    if let Some(updated) = store::replica(conn, c.id, &key)? {
+                        replicas.insert(key.clone(), updated);
+                    }
                 }
             }
         }
-        let replica = replicas.iter().find(|p| p.object_key == key).cloned();
+        let replica = replicas.get(&key).cloned();
         let lb = replica
             .as_ref()
             .map(|p| store::item(&p.local_base))
@@ -533,19 +532,14 @@ fn run_locked(
         {
             continue;
         }
-        let existing = store::conflicts(conn, c.repo_id)?;
+        let existing = store::object_conflicts(conn, c.repo_id, &key)?;
         let preferred = store::policy(conn, c.repo_id)?.and_then(|p| p.preferred_source);
-        if existing
-            .iter()
-            .any(|f| f.object_key == key && f.connection_id != c.id)
+        if existing.iter().any(|f| f.connection_id != c.id)
             && preferred.as_deref() != Some(c.id.to_string().as_str())
         {
             continue;
         }
-        let own_conflict = existing
-            .iter()
-            .find(|f| f.object_key == key && f.connection_id == c.id);
-        let preferred = store::policy(conn, c.repo_id)?.and_then(|p| p.preferred_source);
+        let own_conflict = existing.iter().find(|f| f.connection_id == c.id);
         if let Some(conflict) = own_conflict.filter(|f| f.resolution.is_some()) {
             let unchanged = store::item(&conflict.local_value)?
                 .as_ref()
@@ -574,9 +568,7 @@ fn run_locked(
                 Some("local") => Decision::Export,
                 Some(id) if id == c.id.to_string() => Decision::Import,
                 Some(id)
-                    if store::objects(conn, c.repo_id)?
-                        .iter()
-                        .any(|o| o.object_key == key && o.source == id) =>
+                    if store::object(conn, c.repo_id, &key)?.is_some_and(|o| o.source == id) =>
                 {
                     Decision::Export
                 }
@@ -645,7 +637,7 @@ fn run_locked(
                         if github_status { crate::protection::lock(conn,repo.id)?; }
                         lock_native(conn,repo.id,&key)?;
                         let (_,latest_repo)=local::load_repo(conn,repo.id)?;
-                        let latest=local::snapshot(conn,&latest_repo)?.remove(&key);
+                        let latest=local::current(conn,&latest_repo,&key)?;
                         if skip_native_status(conn, latest.as_ref())? {
                             return Ok(false);
                         }
@@ -673,19 +665,15 @@ fn run_locked(
                         .and_then(|i| i.data.get("parent"))
                         .and_then(Value::as_str);
                     let parent_remote = parent.and_then(|key| {
-                        remote.get(key).map(|r| r.id.clone()).or_else(|| {
-                            replicas
-                                .iter()
-                                .find(|p| p.object_key == key)
-                                .and_then(|p| p.remote_id.clone())
-                        })
+                        remote
+                            .get(key)
+                            .map(|r| r.id.clone())
+                            .or_else(|| replicas.get(key).and_then(|p| p.remote_id.clone()))
                     });
                     if parent.is_some_and(|parent| {
-                        replicas.iter().any(|p| {
-                            p.object_key == parent
-                                && p.outcome == "skipped"
-                                && p.remote_id.is_none()
-                        })
+                        replicas
+                            .get(parent)
+                            .is_some_and(|p| p.outcome == "skipped" && p.remote_id.is_none())
                     }) {
                         store::save_replica(
                             conn,
@@ -772,7 +760,9 @@ fn run_locked(
                             },
                         );
                     }
-                    replicas = store::replicas(conn, c.id)?;
+                    if let Some(updated) = store::replica(conn, c.id, &key)? {
+                        replicas.insert(key.clone(), updated);
+                    }
                 }
                 Decision::Conflict => unreachable!(),
             }
@@ -786,18 +776,16 @@ fn run_locked(
             }
             // Keep complete native records, including those exported as a summary.
             let (_, repo) = local::load_repo(conn, c.repo_id)?;
-            let fresh = local::snapshot(conn, &repo)?.remove(&key);
+            let fresh = local::current(conn, &repo, &key)?;
             let source = if decision == Decision::Import
                 || preferred.as_deref() == Some(c.id.to_string().as_str())
             {
                 c.id.to_string()
             } else {
-                store::objects(conn, c.repo_id)?
-                    .into_iter()
-                    .find(|o| {
-                        o.object_key == key
-                            && serde_json::from_value::<Item>(o.payload.clone())
-                                .is_ok_and(|old| fresh.as_ref().is_some_and(|f| old.equivalent(f)))
+                store::object(conn, c.repo_id, &key)?
+                    .filter(|o| {
+                        serde_json::from_value::<Item>(o.payload.clone())
+                            .is_ok_and(|old| fresh.as_ref().is_some_and(|f| old.equivalent(f)))
                     })
                     .map(|o| o.source)
                     .unwrap_or_else(|| "local".into())
@@ -841,13 +829,13 @@ fn run_locked(
     Ok(())
 }
 
-/// Authenticate before capturing the raw webhook in the durable queue.
+/// Authenticate before recording the notification and waking its connection.
 pub fn accept_webhook(
     app: &App,
     id: Uuid,
     signature: Option<&str>,
     gitlab_token: Option<&str>,
-    delivery: Option<&str>,
+    _delivery: Option<&str>,
     body: &[u8],
 ) -> Result<(), Error> {
     use hmac::{Hmac, Mac};
@@ -886,19 +874,5 @@ pub fn accept_webhook(
             "webhook project does not match this connection",
         ));
     }
-    let mut payload = vec![];
-    ciborium::ser::into_writer(
-        &Task {
-            connection_id: id,
-            webhook: Some(body.to_vec()),
-        },
-        &mut payload,
-    )
-    .map_err(Error::internal)?;
-    let digest = super::digest(&value);
-    let key = format!("sync-hook:{id}:{}:{digest}", delivery.unwrap_or("delivery"));
-    match app.submit_task(QUEUE, &key, payload, 2) {
-        Err(e) if e.code == Code::AlreadyExists => Ok(()),
-        other => other,
-    }
+    store::receive_webhook(&mut conn, c.id, &value)
 }

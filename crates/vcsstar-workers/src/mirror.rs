@@ -51,13 +51,25 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
                 })?,
         );
     }
+    {
+        let (app, stop) = (app.clone(), stop.clone());
+        imports.push(
+            std::thread::Builder::new()
+                .name("connection-notifications".into())
+                .spawn(move || {
+                    if let Err(e) = crate::sync::drain_legacy(app, stop) {
+                        tracing::warn!(error=%e,"connection notification thread ended");
+                    }
+                })?,
+        );
+    }
     for i in 0..2 {
         let (app, stop) = (app.clone(), stop.clone());
         imports.push(
             std::thread::Builder::new()
                 .name(format!("connection-sync-{i}"))
                 .spawn(move || {
-                    if let Err(e) = crate::sync::run(app, stop) {
+                    if let Err(e) = crate::sync::run(app, stop, i == 0) {
                         tracing::warn!(error=%e,"connection sync thread ended");
                     }
                 })?,
