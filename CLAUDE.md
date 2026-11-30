@@ -226,7 +226,7 @@ helm/                    chart for the catalyst cluster
 
 - `vcsstar_core::star` owns connections, provider adapters, native records,
   policy, and reconciliation. Migration 18 adds the `sync_*` tables.
-- `mirror-worker` runs the `sync:connections` queue. The legacy import
+- `mirror-worker` runs connection reconciliation. The legacy import
   queue remains `import:github` for both providers. After import, enabled
   legacy mirrors become connections. Legacy executors skip managed repos.
 - Changes can start on any connection. Each destination has separate
@@ -248,8 +248,16 @@ helm/                    chart for the catalyst cluster
 - Sync description, default branch, and archive state only. Do not sync
   visibility, membership, permissions, or protection rules. Local ref
   imports must obey local protections too.
-- Connection webhooks use `/hooks/sync/<connection-id>`. Authenticate
-  before raw submission to corndogs. Manual setup is the default.
+- Two sync workers per pod read due connections from Postgres. One worker
+  takes the oldest due connection. The other gives priority to requested
+  changes. Both skip repositories with active passes. A wake increments
+  the requested generation and preserves the position of a due connection.
+  A pass acknowledges the generation that it read under the repository
+  lock. Pending changes get another turn after the pass.
+- Connection webhooks use `/hooks/sync/<connection-id>`. Authenticate the
+  request, then save the body and wake the connection in one transaction.
+  A separate worker drains the old Corndogs queue. It saves webhook bodies
+  and acknowledges obsolete polls. Manual setup is the default.
 - GitLab uses API v4, HTTPS, and provider/host-scoped PAT credentials.
   GitHub retains App and linked-user credentials and outage/rate controls.
 - The `mirror:manage` scope and repository admin role control setup.

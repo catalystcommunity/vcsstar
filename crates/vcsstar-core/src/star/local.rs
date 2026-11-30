@@ -55,53 +55,116 @@ fn row(
     })
 }
 pub fn snapshot(conn: &mut PgConnection, repo: &Repo) -> Result<BTreeMap<String, Item>, Error> {
+    read_items(conn, repo, None)
+}
+
+pub fn current(conn: &mut PgConnection, repo: &Repo, key: &str) -> Result<Option<Item>, Error> {
+    Ok(read_items(conn, repo, Some(key))?.remove(key))
+}
+
+// Both paths use the same representation and attribution rules. For a
+// recheck, restrict each query to the native primary key and repository.
+fn read_items(
+    conn: &mut PgConnection,
+    repo: &Repo,
+    key: Option<&str>,
+) -> Result<BTreeMap<String, Item>, Error> {
+    use vcsstar_db::schema::repo_refs;
+    let raw = key.unwrap_or_default();
+    let (kind, suffix) = raw.split_once(':').unwrap_or((raw, ""));
+    let wants = |name: &str| key.is_none() || kind == name;
     let mut items = BTreeMap::new();
-    items.insert("settings".into(),row(conn,"settings",json!({"description":repo.description.clone().unwrap_or_default(),"default_branch":repo.default_branch,"archived":repo.archived}),None,crate::to_ms(repo.created_at))?);
-    for (name, sha) in refs::load(conn, repo.id)? {
-        if name.starts_with("refs/heads/") || name.starts_with("refs/tags/") {
-            use vcsstar_db::schema::repo_refs;
-            let actor: Option<Uuid> = repo_refs::table
-                .find((repo.id, &name))
-                .select(repo_refs::updated_by)
-                .first(conn)?;
-            items.insert(
-                format!("ref:{name}"),
-                row(conn, "ref", json!({"sha":sha.0}), actor, 0)?,
-            );
+    if wants("settings") {
+        items.insert("settings".into(),row(conn,"settings",json!({"description":repo.description.clone().unwrap_or_default(),"default_branch":repo.default_branch,"archived":repo.archived}),None,crate::to_ms(repo.created_at))?);
+    }
+    if wants("ref") {
+        let mut query = repo_refs::table
+            .filter(repo_refs::repo_id.eq(repo.id))
+            .select((repo_refs::name, repo_refs::target, repo_refs::updated_by))
+            .into_boxed();
+        if key.is_some() {
+            query = query.filter(repo_refs::name.eq(suffix));
+        }
+        for (name, target, actor) in query.load::<(String, Vec<u8>, Option<Uuid>)>(conn)? {
+            if name.starts_with("refs/heads/") || name.starts_with("refs/tags/") {
+                items.insert(
+                    format!("ref:{name}"),
+                    row(
+                        conn,
+                        "ref",
+                        json!({"sha":vcsstar_store::target_from_bytes(&target).0}),
+                        actor,
+                        0,
+                    )?,
+                );
+            }
         }
     }
-    for pr in pull_requests::table
-        .filter(pull_requests::repo_id.eq(repo.id))
-        .select(PrRow::as_select())
-        .load::<PrRow>(conn)?
-    {
-        let key = format!("pr:{}", pr.id);
-        items.insert(key.clone(),row(conn,"pr",json!({"title":pr.title,"body":pr.body.unwrap_or_default(),"head_ref":pr.head_ref,"base_ref":pr.base_ref,"head_sha":pr.head_sha,"base_sha":pr.base_sha,"state":pr.state,"merge_sha":pr.merged_commit_sha.unwrap_or_default(),"head_remote":pr.head_remote.unwrap_or_default()}),Some(pr.author_identity_id),crate::to_ms(pr.created_at))?);
-        for c in pr_comments::table
-            .filter(pr_comments::pr_id.eq(pr.id))
+    if wants("pr") {
+        let mut query = pull_requests::table
+            .filter(pull_requests::repo_id.eq(repo.id))
+            .select(PrRow::as_select())
+            .into_boxed();
+        if let Some(key) = key {
+            query = query.filter(pull_requests::id.eq(key_id(key)?));
+        }
+        for pr in query.load::<PrRow>(conn)? {
+            items.insert(format!("pr:{}",pr.id),row(conn,"pr",json!({"title":pr.title,"body":pr.body.unwrap_or_default(),"head_ref":pr.head_ref,"base_ref":pr.base_ref,"head_sha":pr.head_sha,"base_sha":pr.base_sha,"state":pr.state,"merge_sha":pr.merged_commit_sha.unwrap_or_default(),"head_remote":pr.head_remote.unwrap_or_default()}),Some(pr.author_identity_id),crate::to_ms(pr.created_at))?);
+        }
+    }
+    if wants("comment") {
+        let mut query = pr_comments::table
+            .inner_join(pull_requests::table)
+            .filter(pull_requests::repo_id.eq(repo.id))
             .select(CommentRow::as_select())
-            .load::<CommentRow>(conn)?
-        {
-            items.insert(format!("comment:{}",c.id),row(conn,"comment",json!({"parent":key,"body":c.body,"path":c.path,"line":c.line,"commit_sha":c.commit_sha}),Some(c.author),crate::to_ms(c.created_at))?);
+            .into_boxed();
+        if let Some(key) = key {
+            query = query.filter(pr_comments::id.eq(key_id(key)?));
         }
-        for r in pr_reviews::table
-            .filter(pr_reviews::pr_id.eq(pr.id))
-            .select(ReviewRow::as_select())
-            .load::<ReviewRow>(conn)?
-        {
-            items.insert(format!("review:{}",r.id),row(conn,"review",json!({"parent":key,"body":r.body.unwrap_or_default(),"state":r.state,"head_sha":r.head_sha_at_review}),Some(r.reviewer),crate::to_ms(r.created_at))?);
+        for c in query.load::<CommentRow>(conn)? {
+            items.insert(format!("comment:{}",c.id),row(conn,"comment",json!({"parent":format!("pr:{}",c.pr_id),"body":c.body,"path":c.path,"line":c.line,"commit_sha":c.commit_sha}),Some(c.author),crate::to_ms(c.created_at))?);
         }
     }
-    for s in statuses::table
-        .filter(statuses::repo_id.eq(repo.id))
-        .select(StatusRow::as_select())
-        .load::<StatusRow>(conn)?
-    {
-        items.insert(format!("status:{}:{}",s.sha,super::encoded(&s.context)),row(conn,"status",json!({"sha":s.sha,"context":s.context,"state":s.state,"target_url":s.target_url,"description":s.description}),s.reporter,crate::to_ms(s.created_at))?);
+    if wants("review") {
+        let mut query = pr_reviews::table
+            .inner_join(pull_requests::table)
+            .filter(pull_requests::repo_id.eq(repo.id))
+            .select(ReviewRow::as_select())
+            .into_boxed();
+        if let Some(key) = key {
+            query = query.filter(pr_reviews::id.eq(key_id(key)?));
+        }
+        for r in query.load::<ReviewRow>(conn)? {
+            items.insert(format!("review:{}",r.id),row(conn,"review",json!({"parent":format!("pr:{}",r.pr_id),"body":r.body.unwrap_or_default(),"state":r.state,"head_sha":r.head_sha_at_review}),Some(r.reviewer),crate::to_ms(r.created_at))?);
+        }
+    }
+    if wants("status") {
+        let mut query = statuses::table
+            .filter(statuses::repo_id.eq(repo.id))
+            .select(StatusRow::as_select())
+            .into_boxed();
+        if key.is_some() {
+            let (sha, context) = suffix
+                .split_once(':')
+                .ok_or_else(|| Error::invalid("invalid status key"))?;
+            let context = percent_encoding::percent_decode_str(context)
+                .decode_utf8()
+                .map_err(Error::internal)?;
+            query = query
+                .filter(statuses::sha.eq(sha))
+                .filter(statuses::context.eq(context.into_owned()));
+        }
+        for s in query.load::<StatusRow>(conn)? {
+            items.insert(format!("status:{}:{}",s.sha,super::encoded(&s.context)),row(conn,"status",json!({"sha":s.sha,"context":s.context,"state":s.state,"target_url":s.target_url,"description":s.description}),s.reporter,crate::to_ms(s.created_at))?);
+        }
     }
     // Keep imported attribution, timestamps, and source links. Content is
     // always read from the native tables so local edits remain authoritative.
-    for saved in store::objects(conn, repo.id)? {
+    let saved = match key {
+        Some(key) => store::object(conn, repo.id, key)?.into_iter().collect(),
+        None => store::objects(conn, repo.id)?,
+    };
+    for saved in saved {
         let original: Item = serde_json::from_value(saved.payload).map_err(Error::internal)?;
         if original.kind == "history" && !saved.deleted {
             items.insert(saved.object_key, original);
@@ -302,10 +365,20 @@ pub fn apply(
             }
         } else {
             // Keep complete records before a native delete cascades to children.
-            for (saved_key, saved) in snapshot(conn,repo)? {
-                if saved_key == key || text(&saved.data,"parent") == key {
-                    store::save_object(conn,repo.id,&saved_key,Some(&saved),source)?;
-                    store::save_object(conn,repo.id,&saved_key,None,source)?;
+            let mut deleted = vec![key.to_owned()];
+            if kind == "pr" {
+                let parent = key_id(key)?;
+                let comments = pr_comments::table.filter(pr_comments::pr_id.eq(parent))
+                    .select(pr_comments::id).load::<Uuid>(conn)?;
+                deleted.extend(comments.into_iter().map(|id| format!("comment:{id}")));
+                let reviews = pr_reviews::table.filter(pr_reviews::pr_id.eq(parent))
+                    .select(pr_reviews::id).load::<Uuid>(conn)?;
+                deleted.extend(reviews.into_iter().map(|id| format!("review:{id}")));
+            }
+            for deleted_key in deleted {
+                if let Some(saved) = current(conn, repo, &deleted_key)? {
+                    store::save_object(conn,repo.id,&deleted_key,Some(&saved),source)?;
+                    store::save_object(conn,repo.id,&deleted_key,None,source)?;
                 }
             }
             let sql=match kind {

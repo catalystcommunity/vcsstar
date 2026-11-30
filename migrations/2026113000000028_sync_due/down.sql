@@ -1,0 +1,1 @@
+DROP INDEX sync_connections_requested, sync_connections_due;

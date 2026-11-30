@@ -2113,7 +2113,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         (format!("{prefix}/issues"),json!([])),
         (format!("{prefix}/commits"),json!([{"sha":main},{"sha":feat}])),
         (format!("{prefix}/commits/{main}/statuses"),json!([])),
-        (format!("{prefix}/commits/{feat}/statuses"),json!([{"id":3,"context":"ci","state":"success","creator":{"id":91,"login":"author"}}])),
+        (format!("{prefix}/commits/{feat}/statuses"),json!([{"id":3,"context":"ci / β","state":"success","creator":{"id":91,"login":"author"}}])),
     ]);
     let connected = service::connect(
         &app,
@@ -2151,9 +2151,42 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         .unwrap()
     };
     let id = uuid::Uuid::parse_str(&connected.id).unwrap();
-    let task = engine::Task {
-        connection_id: id,
-        webhook: Some(b"{}".to_vec()),
+    let initial = store::connection(&mut app.conn().unwrap(), id)
+        .unwrap()
+        .requested;
+    engine::receive_legacy(
+        &app,
+        &engine::Task {
+            connection_id: id,
+            webhook: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        store::connection(&mut app.conn().unwrap(), id)
+            .unwrap()
+            .requested,
+        initial
+    );
+    engine::receive_legacy(
+        &app,
+        &engine::Task {
+            connection_id: id,
+            webhook: Some(b"{}".to_vec()),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        store::connection(&mut app.conn().unwrap(), id)
+            .unwrap()
+            .requested,
+        initial + 1
+    );
+    let run_webhook = || {
+        let mut conn = app.conn().unwrap();
+        store::receive_webhook(&mut conn, id, &json!({})).unwrap();
+        let c = store::connection(&mut conn, id).unwrap();
+        engine::run_connection(&app, &mut conn, &c)
     };
     // Even an explicit sync request or a queued webhook cannot enable sync.
     service::sync_now(
@@ -2166,7 +2199,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         },
     )
     .unwrap();
-    assert!(engine::run(&app, &task).unwrap());
+    assert!(run_webhook().unwrap());
     assert!(asked.lock().unwrap().is_empty());
     let mut conn = app.conn().unwrap();
     let connection = store::connection(&mut conn, id).unwrap();
@@ -2178,7 +2211,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     // Outbound alone can read the destination, but cannot import its records.
     let flags = set_directions(None, Some(true));
     assert!(!flags.inbound_enabled && flags.outbound_enabled);
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     let (_, native) = local::load_repo(&mut conn, connection.repo_id).unwrap();
     assert!(!local::snapshot(&mut conn, &native)
@@ -2189,7 +2222,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         .unwrap()
         .is_none());
     drop(conn);
-    // Reuse the same queued task with the opposite direction enabled.
+    // Replay the webhook with the opposite direction enabled.
     // Automatic setup also waits for outbound permission.
     service::update(
         &app,
@@ -2205,7 +2238,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         },
     )
     .unwrap();
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     assert!(methods.lock().unwrap().iter().all(|method| method == "GET"));
     let mut conn = app.conn().unwrap();
     let connection = store::connection(&mut conn, id).unwrap();
@@ -2217,6 +2250,13 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     let (_, native) = local::load_repo(&mut conn, connection.repo_id).unwrap();
     assert_eq!(native.visibility, "private");
     let snapshot = local::snapshot(&mut conn, &native).unwrap();
+    for (key, expected) in &snapshot {
+        assert_eq!(
+            local::current(&mut conn, &native, key).unwrap().as_ref(),
+            Some(expected),
+            "{key}"
+        );
+    }
     assert_eq!(
         snapshot
             .values()
@@ -2267,14 +2307,14 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     assert!(!manual.setup_done);
     // Resolver approval does not override a disabled direction.
     set_directions(Some(false), Some(true));
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     let (_, unchanged) = local::load_repo(&mut conn, native.id).unwrap();
     assert_eq!(unchanged.description.as_deref(), Some("local description"));
     assert_eq!(store::conflicts(&mut conn, native.id).unwrap().len(), 1);
     drop(conn);
     set_directions(Some(true), Some(false));
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     let (_, native) = local::load_repo(&mut conn, native.id).unwrap();
     assert_eq!(native.description.as_deref(), Some("remote description"));
@@ -2282,7 +2322,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     assert!(store::conflicts(&mut conn, native.id).unwrap().is_empty());
     // A second pass is idempotent and keeps the original historical time.
     drop(conn);
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     let before = local::snapshot(&mut conn, &native).unwrap();
     let (comment_key, comment) = before.iter().find(|(_, i)| i.kind == "comment").unwrap();
@@ -2294,7 +2334,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         .unwrap();
     drop(conn);
     methods.lock().unwrap().clear();
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     assert!(methods.lock().unwrap().iter().all(|method| method == "GET"));
     let mut conn = app.conn().unwrap();
     let saved = store::replicas(&mut conn, id)
@@ -2309,7 +2349,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     drop(conn);
     let flags = set_directions(None, Some(true));
     assert!(flags.inbound_enabled && flags.outbound_enabled);
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     assert_eq!(
         methods
             .lock()
@@ -2337,7 +2377,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         .unwrap()
         .1 = json!([]);
     set_directions(Some(false), Some(true));
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     assert!(local::snapshot(&mut conn, &native)
         .unwrap()
@@ -2345,7 +2385,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     drop(conn);
     // Enabling inbound applies the deletion and retains the full record.
     set_directions(Some(true), Some(false));
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     assert!(!local::snapshot(&mut conn, &native)
         .unwrap()
@@ -2366,7 +2406,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
             ctx: wire_ctx(),
             repo: repo.clone(),
             sha: feat.clone(),
-            context: "ci".into(),
+            context: "ci / β".into(),
             state: "success".into(),
             description: Some("tested locally".into()),
             target_url: None,
@@ -2381,12 +2421,12 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
         .find(|(p, _)| p == &format!("{prefix}/commits/{feat}/statuses"))
         .unwrap()
         .1[0]["state"] = json!("pending");
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     let status = vcsstar_core::services::statuses::for_sha(&mut conn, native.id, &feat)
         .unwrap()
         .into_iter()
-        .find(|s| s.context == "ci")
+        .find(|s| s.context == "ci / β")
         .unwrap();
     assert_eq!(status.state, "success");
     assert_eq!(status.reporter, Some(principal.identity.id));
@@ -2394,7 +2434,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     let replica = store::replicas(&mut conn, id)
         .unwrap()
         .into_iter()
-        .find(|p| p.object_key == format!("status:{feat}:ci"))
+        .find(|p| p.object_key == format!("status:{feat}:ci%20%2F%20%CE%B2"))
         .unwrap();
     assert_eq!(replica.outcome, "skipped");
     // A protected branch blocks only that branch. Other refs still import.
@@ -2404,7 +2444,7 @@ fn star_sync_imports_history_resolves_one_item_and_keeps_permissions_local() {
     git(&bare, &["update-ref", "refs/heads/main", &feat]);
     git(&bare, &["update-ref", "refs/tags/release", &feat]);
     drop(conn);
-    engine::run(&app, &task).unwrap();
+    run_webhook().unwrap();
     let mut conn = app.conn().unwrap();
     assert_eq!(
         refs::get(&mut conn, native.id, "refs/heads/main")
@@ -3094,10 +3134,6 @@ fn members_can_create_empty_github_repositories_and_sync_native_pr_events_once()
         .remove(0);
     assert!(c.inbound_enabled && c.outbound_enabled);
     let id = uuid::Uuid::parse_str(&c.id).unwrap();
-    let task = engine::Task {
-        connection_id: id,
-        webhook: None,
-    };
     let run = || {
         service::sync_now(
             &app,
@@ -3109,7 +3145,13 @@ fn members_can_create_empty_github_repositories_and_sync_native_pr_events_once()
             },
         )
         .unwrap();
-        engine::run(&app, &task)
+        // This fixture shares a database with other tests. Give its row the
+        // oldest due time and exercise the worker's normal selection path.
+        diesel::sql_query("UPDATE sync_connections SET poll_after='1900-01-01' WHERE id=$1")
+            .bind::<diesel::sql_types::Uuid, _>(id)
+            .execute(&mut app.conn().unwrap())
+            .unwrap();
+        engine::run_due(&app, true)
     };
     let full = format!("{org}/thing");
     let prefix = format!("/repos/{full}");
@@ -3228,4 +3270,53 @@ fn members_can_create_empty_github_repositories_and_sync_native_pr_events_once()
     };
     assert_eq!(data.merge_sha.as_deref(), Some(head.as_str()));
     assert_eq!(data.base_sha.as_deref(), Some(main.as_str()));
+}
+
+#[test]
+fn sync_requests_keep_their_turn_in_large_organizations() {
+    use diesel::sql_types::Uuid as SqlUuid;
+    use uuid::Uuid;
+    use vcsstar_core::star::store;
+
+    if std::env::var("DATABASE_URL").is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app(tmp.path()).unwrap();
+    let mut conn = app.conn().unwrap();
+    conn.test_transaction::<_, vcsstar_core::Error,_>(|conn| {
+        let org = Uuid::now_v7();
+        diesel::sql_query("INSERT INTO orgs(id,name) VALUES ($1,$1::text)")
+            .bind::<SqlUuid,_>(org).execute(conn)?;
+        diesel::sql_query("INSERT INTO repos(id,org_id,name,visibility,vcs_type,default_branch)
+            SELECT gen_random_uuid(),$1,n::text,'private','git','main' FROM generate_series(1,128) n")
+            .bind::<SqlUuid,_>(org).execute(conn)?;
+        let connections: Vec<store::Connection> = diesel::sql_query("INSERT INTO sync_connections
+            (id,repo_id,provider,host,project,webhook_secret,inbound_enabled,requested,completed,poll_after)
+            SELECT id,id,'github','github.com',id::text,''::bytea,true,1,1,
+                timestamptz '1000-01-01' + name::int * interval '1 second' FROM repos WHERE org_id=$1
+            RETURNING *").bind::<SqlUuid,_>(org).load(conn)?;
+        let last = connections.iter().max_by_key(|c| c.poll_after).unwrap();
+        let first = connections.iter().min_by_key(|c| c.poll_after).unwrap();
+        let bits = first.repo_id.as_u128();
+        let lock_key = (bits as u64 ^ (bits >> 64) as u64) as i64;
+        diesel::sql_query("SELECT pg_advisory_xact_lock($1)").bind::<diesel::sql_types::BigInt,_>(lock_key).execute(conn)?;
+        assert!(!vcsstar_core::star::engine::run_connection(&app,&mut app.conn()?,first)?);
+        for n in 0..16 {
+            store::receive_webhook(conn,last.id,&json!({"event":"push","sequence":n}))?;
+            store::receive_webhook(conn,last.id,&json!({"event":"pull_request","sequence":n}))?;
+            store::wake(conn,last.repo_id)?;
+        }
+        assert_eq!(store::connection(conn,last.id)?.poll_after,last.poll_after);
+        assert_eq!(store::due(conn,true,&[])?[0].id,last.id);
+        assert_eq!(store::due(conn,false,&[])?[0].id,first.id);
+        let mut busy = Vec::new();
+        while !busy.contains(&last.id) {
+            let page = store::due(conn,false,&busy)?;
+            assert!(!page.is_empty());
+            busy.extend(page.iter().map(|c| c.id));
+        }
+        assert_eq!(busy.len(),128);
+        Ok(())
+    });
 }

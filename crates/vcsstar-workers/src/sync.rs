@@ -9,13 +9,31 @@ use std::{
 };
 use vcsstar_core::{star::engine, App};
 
-pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
+pub fn run(app: App, stop: Arc<AtomicBool>, prefer_requested: bool) -> anyhow::Result<()> {
+    while !stop.load(Ordering::SeqCst) {
+        match engine::run_due(&app, prefer_requested) {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(e) => tracing::warn!(error=%e,"connection sync failed"),
+        }
+        crate::pause(&stop, Duration::from_secs(2));
+    }
+    Ok(())
+}
+
+// Older releases queued polls and authenticated webhook bodies together.
+// The connection row already covers each poll. Preserve webhook bodies
+// before acknowledging them, without waiting for a full repository pass.
+pub fn drain_legacy(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
     let mut queue = None;
     let mut scheduled = Instant::now() - Duration::from_secs(60);
     while !stop.load(Ordering::SeqCst) {
         if scheduled.elapsed() >= Duration::from_secs(10) {
-            if let Err(e) = engine::schedule(&app) {
-                tracing::warn!(error=%e,"connection scheduling failed");
+            if let Err(e) = app
+                .conn()
+                .and_then(|mut conn| engine::adopt_legacy(&app, &mut conn, None))
+            {
+                tracing::warn!(error=%e,"legacy connection adoption failed");
             }
             scheduled = Instant::now();
         }
@@ -34,16 +52,11 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
             Ok(Some(claimed)) => {
                 let result = match crate::decode::<engine::Task>(&claimed.payload) {
                     None => q.complete(&claimed),
-                    Some(task) => match engine::run(&app, &task) {
-                        Ok(true) => q.complete(&claimed),
-                        Ok(false) => q.park(&claimed, Duration::from_secs(15)),
+                    Some(task) => match engine::receive_legacy(&app, &task) {
+                        Ok(()) => q.complete(&claimed),
                         Err(e) => {
-                            tracing::warn!(connection=%task.connection_id,error=%e,"connection sync failed");
-                            if task.webhook.is_some() {
-                                q.park(&claimed, Duration::from_secs(60))
-                            } else {
-                                q.complete(&claimed)
-                            } // The connection row schedules the next poll.
+                            tracing::warn!(connection=%task.connection_id,error=%e,"legacy sync notification failed");
+                            q.park(&claimed, Duration::from_secs(60))
                         }
                     },
                 };

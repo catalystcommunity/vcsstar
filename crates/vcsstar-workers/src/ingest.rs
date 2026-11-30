@@ -115,8 +115,7 @@ pub fn process(app: &App, item: &GithubInbound) -> anyhow::Result<String> {
         .load(&mut conn)?;
         if !connections.is_empty() {
             for c in connections {
-                vcsstar_core::star::store::archive(&mut conn, c.id, "webhook", &body)?;
-                vcsstar_core::star::store::wake(&mut conn, c.repo_id)?;
+                vcsstar_core::star::store::receive_webhook(&mut conn, c.id, &body)?;
             }
             return Ok("connection sync requested".into());
         }

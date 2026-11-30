@@ -3,6 +3,7 @@ use super::Item;
 use crate::{App, Error};
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Bool, Jsonb, Nullable, Text, Timestamptz, Uuid as SqlUuid};
+use diesel::Connection as _;
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -134,6 +135,25 @@ pub fn connection(conn: &mut PgConnection, id: Uuid) -> Result<Connection, Error
 pub fn managed(conn: &mut PgConnection, repo: Uuid) -> Result<bool, Error> {
     Ok(!connections(conn, repo)?.is_empty())
 }
+/// Return the oldest eligible rows. Only workers that can start a pass call this query.
+pub fn due(
+    conn: &mut PgConnection,
+    requested_only: bool,
+    busy: &[Uuid],
+) -> Result<Vec<Connection>, Error> {
+    let requested = if requested_only {
+        "AND requested > completed"
+    } else {
+        ""
+    };
+    Ok(diesel::sql_query(format!(
+        "SELECT * FROM sync_connections WHERE NOT paused
+        AND (inbound_enabled OR outbound_enabled) AND poll_after <= now() {requested}
+        AND id <> ALL($1) ORDER BY poll_after, id LIMIT 8"
+    ))
+    .bind::<diesel::sql_types::Array<SqlUuid>, _>(busy)
+    .load(conn)?)
+}
 pub fn replicas(conn: &mut PgConnection, id: Uuid) -> Result<Vec<Replica>, Error> {
     Ok(
         diesel::sql_query("SELECT * FROM sync_replicas WHERE connection_id=$1 ORDER BY object_key")
@@ -147,6 +167,36 @@ pub fn objects(conn: &mut PgConnection, repo: Uuid) -> Result<Vec<Object>, Error
             .bind::<SqlUuid, _>(repo)
             .load(conn)?,
     )
+}
+pub fn object(conn: &mut PgConnection, repo: Uuid, key: &str) -> Result<Option<Object>, Error> {
+    Ok(
+        diesel::sql_query("SELECT * FROM sync_objects WHERE repo_id=$1 AND object_key=$2")
+            .bind::<SqlUuid, _>(repo)
+            .bind::<Text, _>(key)
+            .get_result(conn)
+            .optional()?,
+    )
+}
+pub fn replica(conn: &mut PgConnection, id: Uuid, key: &str) -> Result<Option<Replica>, Error> {
+    Ok(
+        diesel::sql_query("SELECT * FROM sync_replicas WHERE connection_id=$1 AND object_key=$2")
+            .bind::<SqlUuid, _>(id)
+            .bind::<Text, _>(key)
+            .get_result(conn)
+            .optional()?,
+    )
+}
+pub fn object_conflicts(
+    conn: &mut PgConnection,
+    repo: Uuid,
+    key: &str,
+) -> Result<Vec<Conflict>, Error> {
+    Ok(diesel::sql_query(
+        "SELECT * FROM sync_conflicts WHERE repo_id=$1 AND object_key=$2 AND resolved_at IS NULL",
+    )
+    .bind::<SqlUuid, _>(repo)
+    .bind::<Text, _>(key)
+    .load(conn)?)
 }
 pub fn policy(conn: &mut PgConnection, repo: Uuid) -> Result<Option<Policy>, Error> {
     Ok(
@@ -185,7 +235,9 @@ pub fn save_replica(
     outcome: &str,
     error: Option<&str>,
 ) -> Result<(), Error> {
-    diesel::sql_query("INSERT INTO sync_replicas(connection_id,object_key,remote_id,local_base,remote_base,outcome,last_error) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(connection_id,object_key) DO UPDATE SET remote_id=COALESCE($3,sync_replicas.remote_id),local_base=$4,remote_base=$5,outcome=$6,last_error=$7,updated_at=now()")
+    diesel::sql_query("INSERT INTO sync_replicas(connection_id,object_key,remote_id,local_base,remote_base,outcome,last_error) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(connection_id,object_key) DO UPDATE SET remote_id=COALESCE($3,sync_replicas.remote_id),local_base=$4,remote_base=$5,outcome=$6,last_error=$7,updated_at=now()
+        WHERE (sync_replicas.remote_id,sync_replicas.local_base,sync_replicas.remote_base,sync_replicas.outcome,sync_replicas.last_error)
+        IS DISTINCT FROM (COALESCE($3,sync_replicas.remote_id),$4,$5,$6,$7)")
         .bind::<SqlUuid,_>(id).bind::<Text,_>(key).bind::<Nullable<Text>,_>(remote_id)
         .bind::<Nullable<Jsonb>,_>(local.map(serde_json::to_value).transpose().map_err(Error::internal)?)
         .bind::<Nullable<Jsonb>,_>(remote.map(serde_json::to_value).transpose().map_err(Error::internal)?)
@@ -215,9 +267,19 @@ pub fn archive(
         .bind::<SqlUuid,_>(id).bind::<Text,_>(remote_id).bind::<Text,_>(super::digest(value)).bind::<Jsonb,_>(value).execute(conn)?;
     Ok(())
 }
+pub fn receive_webhook(conn: &mut PgConnection, id: Uuid, value: &Value) -> Result<(), Error> {
+    // A retry can wake the same row again. Its original position in the due
+    // order and its unique history record survive the retry.
+    conn.transaction(|conn| {
+        archive(conn, id, "webhook", value)?;
+        diesel::sql_query("UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE id=$1")
+            .bind::<SqlUuid,_>(id).execute(conn)?;
+        Ok(())
+    })
+}
 pub fn wake(conn: &mut PgConnection, repo: Uuid) -> Result<(), Error> {
     diesel::sql_query(
-        "UPDATE sync_connections SET requested=requested+1,poll_after=now() WHERE repo_id=$1",
+        "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE repo_id=$1",
     )
     .bind::<SqlUuid, _>(repo)
     .execute(conn)?;
