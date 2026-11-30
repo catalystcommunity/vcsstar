@@ -1,5 +1,7 @@
 id: vcsstar-pr
 name: vcsstar pull request checks
+status:
+  context: Reactorcide Jobs
 on:
   events:
     - pull_request_opened
