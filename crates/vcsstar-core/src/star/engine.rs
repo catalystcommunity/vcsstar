@@ -869,7 +869,13 @@ pub fn accept_webhook(
         value.pointer("/project/path_with_namespace")
     }
     .and_then(Value::as_str);
-    if project.is_some_and(|p| p != c.project) {
+    if project.is_some_and(|p| {
+        if c.provider == "github" {
+            !p.eq_ignore_ascii_case(&c.project)
+        } else {
+            p != c.project
+        }
+    }) {
         return Err(Error::invalid(
             "webhook project does not match this connection",
         ));

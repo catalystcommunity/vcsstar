@@ -242,13 +242,17 @@ fn serve(app: App, roles: &[String]) -> anyhow::Result<()> {
         }
     }
     if roles.iter().any(|r| r == "git-ssh") {
+        let host_key = sshd::load_host_key(
+            &app.config.ssh_host_key_path,
+            app.config.ssh_host_key_generate,
+        )?;
         let app_ssh = app.clone();
         let state_ssh = state.clone();
         handles.push(
             std::thread::Builder::new()
                 .name("git-ssh".into())
                 .spawn(move || {
-                    if let Err(e) = sshd::serve(app_ssh, state_ssh.clone()) {
+                    if let Err(e) = sshd::serve(app_ssh, state_ssh.clone(), host_key) {
                         tracing::error!(error = %e, "ssh server stopped");
                         state_ssh.request_stop();
                     }

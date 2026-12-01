@@ -20,12 +20,15 @@ use vcsstar_vcs::{Env, WireService};
 
 use crate::shutdown;
 
-pub fn serve(app: App, state: shutdown::State) -> anyhow::Result<()> {
-    let host_key = load_or_make_host_key(&app)?;
+pub fn serve(
+    app: App,
+    state: shutdown::State,
+    host_key: russh::keys::PrivateKey,
+) -> anyhow::Result<()> {
     let config = russh::server::Config {
         inactivity_timeout: Some(std::time::Duration::from_secs(3600)),
         auth_rejection_time: std::time::Duration::from_secs(1),
-        auth_rejection_time_initial: Some(std::time::Duration::from_secs(0)),
+        auth_rejection_time_initial: None,
         keys: vec![host_key],
         methods: russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]),
         ..Default::default()
@@ -54,9 +57,14 @@ pub fn serve(app: App, state: shutdown::State) -> anyhow::Result<()> {
     })
 }
 
-fn load_or_make_host_key(app: &App) -> anyhow::Result<russh::keys::PrivateKey> {
-    let path = &app.config.ssh_host_key_path;
-    if !path.exists() {
+pub fn load_host_key(
+    path: &std::path::Path,
+    generate: bool,
+) -> anyhow::Result<russh::keys::PrivateKey> {
+    if !path.try_exists()? {
+        if !generate {
+            anyhow::bail!("missing SSH host key at {}: set VCSSTAR__SSH_HOST_KEY_PATH to a persistent private key (local development can set VCSSTAR__SSH_HOST_KEY_GENERATE=true)",path.display());
+        }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -73,12 +81,15 @@ fn load_or_make_host_key(app: &App) -> anyhow::Result<russh::keys::PrivateKey> {
                 "-f",
             ])
             .arg(path)
+            .stdin(std::process::Stdio::null())
             .status()?;
         if !st.success() {
             anyhow::bail!("ssh-keygen failed to make the host key");
         }
     }
-    Ok(russh::keys::load_secret_key(path, None)?)
+    let key = russh::keys::load_secret_key(path, None)?;
+    tracing::info!(fingerprint=%key.public_key().fingerprint(HashAlg::Sha256),"loaded SSH host key");
+    Ok(key)
 }
 
 struct SshServer {
@@ -91,6 +102,7 @@ impl russh::server::Server for SshServer {
         SshSession {
             app: self.app.clone(),
             remote: peer_addr.map(|a| a.ip().to_string()).unwrap_or_default(),
+            reserved: Vec::new(),
             principal: None,
             channels: HashMap::new(),
         }
@@ -104,11 +116,38 @@ struct Running {
     stdin: Option<tokio::process::ChildStdin>,
 }
 
+// Reserve once per connection and proved key. A successful login refunds
+// every reservation, including misses from other keys in the same SSH agent.
+const ADDRESS_BUDGET: u32 = 120;
+const KEY_BUDGET: u32 = 12;
+
 struct SshSession {
+    reserved: Vec<(String, u32)>,
     app: App,
     remote: String,
     principal: Option<Principal>,
     channels: HashMap<ChannelId, Running>,
+}
+
+impl SshSession {
+    fn reserve(&mut self, key: String, budget: u32) -> bool {
+        if self.reserved.iter().any(|(k, _)| *k == key) {
+            return true;
+        }
+        if self.app.limiter.take(&key, budget, "ssh").is_err() {
+            return false;
+        }
+        self.reserved.push((key, budget));
+        true
+    }
+    fn reserve_address(&mut self) -> bool {
+        self.reserve(format!("ssh-ip:{}", self.remote), ADDRESS_BUDGET)
+    }
+    fn refund(&mut self) {
+        for (key, budget) in self.reserved.drain(..) {
+            self.app.limiter.refund(&key, budget);
+        }
+    }
 }
 
 fn parse_command(cmd: &str) -> Option<(WireService, String)> {
@@ -130,15 +169,30 @@ fn parse_command(cmd: &str) -> Option<(WireService, String)> {
 impl russh::server::Handler for SshSession {
     type Error = anyhow::Error;
 
+    async fn auth_publickey_offered(
+        &mut self,
+        user: &str,
+        _offer: russh::server::PublicKeyOffer<'_>,
+    ) -> Result<Auth, Self::Error> {
+        Ok(if self.reserve_address() && user == "git" {
+            Auth::Accept
+        } else {
+            Auth::reject()
+        })
+    }
+
     async fn auth_publickey(
         &mut self,
         user: &str,
         key: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
-        if user != "git" {
+        if !self.reserve_address() || user != "git" {
             return Ok(Auth::reject());
         }
         let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
+        if !self.reserve(format!("ssh-key:{fingerprint}"), KEY_BUDGET) {
+            return Ok(Auth::reject());
+        }
         let app = self.app.clone();
         let found = tokio::task::spawn_blocking(move || {
             let mut conn = app.conn()?;
@@ -150,9 +204,11 @@ impl russh::server::Handler for SshSession {
                 None => Ok(None),
             }
         })
-        .await??;
+        .await?;
+        let found = found.inspect_err(|_| self.refund())?;
         match found {
             Some((identity, key_row, instance_role)) => {
+                self.refund();
                 self.principal = Some(Principal {
                     instance_role,
                     identity,
@@ -410,4 +466,44 @@ struct PushCtxParts {
     principal: Principal,
     role: RepoRole,
     request_id: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_identity_requires_provisioning_and_survives_restart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("host_key");
+        assert!(load_host_key(&path, false).is_err());
+        assert!(!path.exists());
+        let initial = load_host_key(&path, true).unwrap();
+        let loaded = load_host_key(&path, false).unwrap();
+        assert_eq!(initial.public_key(), loaded.public_key());
+    }
+
+    #[test]
+    fn a_successful_session_refunds_offered_keys() {
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            return;
+        };
+        let app = App::new(
+            vcsstar_core::Config::from_env().unwrap(),
+            vcsstar_db::pool(&url, 1).unwrap(),
+        );
+        let mut server = SshServer { app };
+        use russh::server::Server as _;
+        let mut session = server.new_client(Some("127.0.0.1:2222".parse().unwrap()));
+        for _ in 0..20 {
+            assert!(session.reserve_address());
+            assert!(session.reserve("ssh-key:test".into(), 1));
+        }
+        let mut other = server.new_client(Some("127.0.0.2:2222".parse().unwrap()));
+        assert!(!other.reserve("ssh-key:test".into(), 1));
+        session.refund();
+        assert!(other.reserve("ssh-key:test".into(), 1));
+        drop(other);
+        assert!(!session.reserve("ssh-key:test".into(), 1));
+    }
 }

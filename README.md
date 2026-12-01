@@ -89,7 +89,17 @@ version. The [Compose file in this checkout](compose.yaml) uses the
    PYTHON
    ```
 
-2. Start the services. The readiness check returns `ready` when the server
+2. On a new installation, provision the SSH host key in the persistent
+   repository volume. Keep the existing key during an upgrade.
+
+   ```sh
+   docker compose run --rm --no-deps --entrypoint sh vcsstar -ec '
+     key=/var/lib/vcsstar/repos/ssh_host_ed25519_key
+     mkdir -p /var/lib/vcsstar/repos
+     if [ ! -e "$key" ]; then ssh-keygen -q -t ed25519 -N "" -f "$key"; fi'
+   ```
+
+   Start the services. The readiness check returns `ready` when the server
    can use PostgreSQL.
 
    ```sh
@@ -147,7 +157,7 @@ Run the server with git serving:
 
 ```sh
 VCSSTAR__REPO_CACHE_DIR=/tmp/vcsstar-dev VCSSTAR__HOOK_SOCKET=/tmp/vcsstar-dev-hook.sock \
-VCSSTAR__SSH_PUBLIC_HOST=127.0.0.1:2222 target/debug/vcsstard serve --roles api,git-ssh
+VCSSTAR__SSH_HOST_KEY_GENERATE=true VCSSTAR__SSH_PUBLIC_HOST=127.0.0.1:2222 target/debug/vcsstard serve --roles api,git-ssh
 ```
 
 The web UI lives in `ui/` (`npm ci && npm run build`); `vcsstard` serves

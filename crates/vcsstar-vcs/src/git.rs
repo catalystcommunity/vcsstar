@@ -14,7 +14,7 @@ use crate::{
 #[derive(Debug, Default, Clone)]
 pub struct GitBackend {
     /// Path of the hooks directory every repository uses (`core.hooksPath`).
-    pub hooks_path: Option<std::path::PathBuf>,
+    hooks_path: Option<std::path::PathBuf>,
 }
 
 /// `--format` with 0x1f between fields and 0x1e between records.
@@ -142,12 +142,17 @@ fn check_path(path: &str) -> Result<()> {
 
 impl GitBackend {
     pub fn new(hooks_path: Option<std::path::PathBuf>) -> Self {
-        Self { hooks_path }
+        Self {
+            hooks_path: hooks_path.map(|p| {
+                std::path::absolute(p)
+                    .expect("cannot resolve Git hook directory against the working directory")
+            }),
+        }
     }
 
     fn configure(&self, dir: &Path) -> Result<()> {
         let env = Env::new();
-        let settings: Vec<(&str, String)> = vec![
+        let mut settings: Vec<(&str, String)> = vec![
             // Bare repositories only; the hook is the transaction point.
             ("core.bare", "true".into()),
             ("receive.denyNonFastForwards", "false".into()),
@@ -162,20 +167,43 @@ impl GitBackend {
             ("protocol.version", "2".into()),
             ("gpg.format", "ssh".into()),
         ];
-        for (k, v) in settings {
-            run(dir, &env, &["config", k, &v])?;
+        if let Some(path) = &self.hooks_path {
+            settings.push((
+                "core.hooksPath",
+                path.to_str()
+                    .ok_or_else(|| VcsError::Invalid("non-UTF-8 hook directory".into()))?
+                    .to_owned(),
+            ));
         }
-        match &self.hooks_path {
-            Some(p) => {
+        let raw = run(dir, &env, &["config", "--local", "--null", "--list"])?;
+        let mut current = std::collections::HashMap::<&str, Vec<&[u8]>>::new();
+        for entry in raw.split(|b| *b == 0) {
+            if let Some(pos) = entry.iter().position(|b| *b == b'\n') {
+                if let Ok(name) = std::str::from_utf8(&entry[..pos]) {
+                    current.entry(name).or_default().push(&entry[pos + 1..]);
+                }
+            }
+        }
+        for (name, value) in settings {
+            if current
+                .get(name.to_ascii_lowercase().as_str())
+                .map(Vec::as_slice)
+                != Some(&[value.as_bytes()])
+            {
                 run(
                     dir,
                     &env,
-                    &["config", "core.hooksPath", &p.to_string_lossy()],
+                    &["config", "--local", "--replace-all", name, &value],
                 )?;
+                tracing::debug!(setting = name, "updated repository configuration");
             }
-            None => {
-                let _ = run(dir, &env, &["config", "--unset", "core.hooksPath"]);
-            }
+        }
+        if self.hooks_path.is_none() && current.contains_key("core.hookspath") {
+            run(
+                dir,
+                &env,
+                &["config", "--local", "--unset-all", "core.hooksPath"],
+            )?;
         }
         Ok(())
     }

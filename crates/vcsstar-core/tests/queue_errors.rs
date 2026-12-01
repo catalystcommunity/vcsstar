@@ -25,6 +25,12 @@ fn submission_conflicts_and_lost_claims() {
     let mut stale = claim.clone();
     stale.revision -= 1;
     assert!(!queue.park(&stale, Duration::from_secs(1)).unwrap());
-    assert!(queue.complete(&claim).unwrap());
+    let updated = queue
+        .rewrite_payload(&claim, vec![2], Duration::from_secs(60))
+        .unwrap()
+        .unwrap();
+    assert!(updated.revision > claim.revision);
+    assert!(!queue.complete(&claim).unwrap());
+    assert!(queue.complete(&updated).unwrap());
     assert!(!queue.complete(&claim).unwrap());
 }
