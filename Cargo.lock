@@ -5387,6 +5387,7 @@ dependencies = [
  "russh",
  "rustls",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-opentelemetry",

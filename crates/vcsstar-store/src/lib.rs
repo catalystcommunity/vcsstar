@@ -362,9 +362,8 @@ impl LocalStore {
     /// Make sure the cache directory exists and is a repository.
     pub fn ensure(&self, repo_id: Uuid) -> Result<PathBuf> {
         let dir = self.repo_dir(repo_id);
-        if !dir.join("HEAD").exists() {
-            self.backend.init(&dir)?;
-        }
+        // init also checks the local settings on an existing repository.
+        self.backend.init(&dir)?;
         Ok(dir)
     }
 

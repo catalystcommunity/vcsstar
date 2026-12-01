@@ -109,9 +109,8 @@ ssh:
   port: 2222
   # `host[:port]` advertised in clone URLs. Unset: no SSH URLs are shown.
   publicHost: ""
-  # Secret with `ssh_host_ed25519_key` (and .pub). Unset: the pod makes an
-  # ephemeral host key at start, which breaks known_hosts on every restart.
-  hostKeySecret: ""
+  # Mount the same private host key on all SSH replicas.
+  hostKeySecret: "vcsstar-ssh-host-key"
   tcpRoute:
     # TCPRoute on the shared Gateway; the gateway controller opens the port.
     enabled: false

@@ -130,6 +130,37 @@ impl Queue {
         }
     }
 
+    /// Persist progress before work starts and use the revision returned
+    /// by Corndogs for the next acknowledgement.
+    pub fn rewrite_payload(
+        &self,
+        c: &Claimed,
+        payload: Vec<u8>,
+        lease: Duration,
+    ) -> Result<Option<Claimed>, QueueError> {
+        let response = self.client.update_guarded_task(UpdateGuardedTaskRequest {
+            operation_id: uuid::Uuid::now_v7().to_string(),
+            uuid: c.uuid.clone(),
+            queue: c.queue.clone(),
+            expected_revision: c.revision,
+            expected_state: Some(c.current_state.clone()),
+            new_state: c.current_state.clone(),
+            auto_target_state: STATE_PENDING.into(),
+            timeout: lease.as_secs().max(1) as i64,
+            payload: Some(payload.clone()),
+            priority: None,
+        });
+        match response {
+            Ok(r) => Ok(Some(Claimed {
+                revision: r.task.revision,
+                payload,
+                ..c.clone()
+            })),
+            Err(e) if not_mine(&e) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Park the task; the sweeper returns it to pending after `delay`.
     pub fn park(&self, c: &Claimed, delay: Duration) -> Result<bool, QueueError> {
         match self.client.update_guarded_task(UpdateGuardedTaskRequest {

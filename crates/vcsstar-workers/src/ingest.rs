@@ -10,11 +10,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use diesel::prelude::*;
+use diesel::sql_types::{Integer, Text, Uuid as SqlUuid};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
+use vcsstar_core::github_webhooks as hooks;
 use vcsstar_core::mirror::{self, ActionPayload, ActionSpec, EventRef};
 use vcsstar_core::App;
-use vcsstar_db::schema::{mirror_refs, mirror_state, orgs, repos};
+use vcsstar_db::models::{Org, Repo};
+use vcsstar_db::schema::mirror_refs;
+use vcsstar_db::DbConn;
+const LEASE: Duration = Duration::from_secs(120);
+const MAX_ATTEMPTS: u32 = 10;
 
 use crate::queue::{Claimed, Queue};
 
@@ -24,6 +30,12 @@ pub const QUEUE: &str = "ingest:github";
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GithubInbound {
     pub delivery_id: String,
+    #[serde(default)]
+    pub attempts: u32,
+    #[serde(default)]
+    pub generation: i32,
+    #[serde(default)]
+    pub repo_id: Option<uuid::Uuid>,
     pub event: String,
     pub body: Vec<u8>,
     pub received_at_ms: i64,
@@ -49,7 +61,7 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
         let mut drop_connection = false;
         {
             let q = queue.as_ref().expect("connected");
-            match q.claim(&queues, Duration::from_secs(120)) {
+            match q.claim(&queues, LEASE) {
                 Ok(Some(claimed)) => {
                     if let Err(e) = handle(&app, q, &claimed) {
                         tracing::warn!(error = %e, "ingest task failed");
@@ -72,116 +84,194 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
 }
 
 fn handle(app: &App, q: &Queue, claimed: &Claimed) -> anyhow::Result<()> {
-    let Some(item): Option<GithubInbound> = crate::decode(&claimed.payload) else {
-        q.complete(claimed)?;
+    let Some(mut item): Option<GithubInbound> = crate::decode(&claimed.payload) else {
+        acknowledge(q.complete(claimed)?, claimed);
         return Ok(());
     };
-    // Everything a delivery changes came from GitHub: stamp its events so
-    // the dispatcher never mirrors them back.
-    match vcsstar_core::outbox::with_origin("github", || process(app, &item)) {
-        Ok(note) => {
-            let outcome = if note.starts_with("ignored") || note.starts_with("no mirror") {
-                "ignored"
-            } else {
-                "applied"
-            };
-            vcsstar_core::metrics::github_ingest(&item.event, outcome);
-            tracing::info!(delivery = %item.delivery_id, event = %item.event, note, "github webhook processed");
-            q.complete(claimed)?;
-        }
-        Err(e) => {
-            vcsstar_core::metrics::github_ingest(&item.event, "retry");
-            tracing::warn!(delivery = %item.delivery_id, event = %item.event, error = %e, "github webhook processing failed; retry");
-            q.park(claimed, Duration::from_secs(60))?;
-        }
-    }
+    item.attempts = item.attempts.saturating_add(1);
+    let Some(current) = q.rewrite_payload(claimed, crate::encode(&item), LEASE)? else {
+        acknowledge(false, claimed);
+        return Ok(());
+    };
+    let mut conn = app.conn()?;
+    let retry = conn.transaction::<_, anyhow::Error, _>(|conn| apply_attempt(app, conn, &item))?;
+    let held = if retry {
+        q.park(
+            &current,
+            Duration::from_secs((60u64 << (item.attempts - 1).min(6)).min(3600)),
+        )?
+    } else {
+        q.complete(&current)?
+    };
+    acknowledge(held, &current);
     Ok(())
 }
 
-/// Route one delivery: `push` is a targeted verification of the hinted
-/// ref against the mirrored state; the pull request family is mirrored
-/// into vcsstar rows.
-pub fn process(app: &App, item: &GithubInbound) -> anyhow::Result<String> {
-    let body: serde_json::Value = serde_json::from_slice(&item.body)?;
-    if let Some(full) = body
-        .pointer("/repository/full_name")
+fn acknowledge(held: bool, c: &Claimed) {
+    if !held {
+        vcsstar_core::metrics::github_ingest("queue", "lost_claim");
+        tracing::warn!(task=%c.uuid,"GitHub ingest claim expired");
+    }
+}
+
+// Serialize a receipt with its outcome. An expired or repeated claim sees
+// the committed result before it can start work or mark a delivery failed.
+fn apply_attempt(app: &App, conn: &mut DbConn, item: &GithubInbound) -> anyhow::Result<bool> {
+    #[derive(QueryableByName)]
+    struct Receipt {
+        #[diesel(sql_type=Text)]
+        state: String,
+        #[diesel(sql_type=Integer)]
+        generation: i32,
+        #[diesel(sql_type=diesel::sql_types::Nullable<SqlUuid>)]
+        repo_id: Option<uuid::Uuid>,
+    }
+    let hash = hooks::body_key(&item.body);
+    let body: Result<serde_json::Value, _> = serde_json::from_slice(&item.body);
+    let name = body
+        .as_ref()
+        .ok()
+        .and_then(|v| v.pointer("/repository/full_name"))
         .and_then(|v| v.as_str())
-    {
-        let mut conn = app.conn()?;
-        let connections: Vec<vcsstar_core::star::store::Connection> = diesel::sql_query(
-            "SELECT * FROM sync_connections WHERE provider='github' AND project=$1",
+        .unwrap_or("");
+    hooks::insert_receipt(
+        conn,
+        &item.delivery_id,
+        &hash,
+        item.repo_id,
+        name,
+        &item.event,
+    )?;
+    let receipt = diesel::sql_query(
+        "SELECT state,generation,repo_id FROM github_deliveries WHERE body_sha256=$1 AND delivery_id=$2 FOR UPDATE",
+    )
+    .bind::<Text, _>(&hash)
+    .bind::<Text, _>(&item.delivery_id)
+    .get_result::<Receipt>(conn)
+    .optional()?;
+    let Some(receipt) = receipt.filter(|r| r.generation == item.generation) else {
+        return Ok(false);
+    };
+    // A queue acceptance can survive a lost database commit. Recover only
+    // the generation that an operator authorized for the same receipt.
+    if receipt.state == "redeliver" {
+        diesel::sql_query(
+            "UPDATE github_deliveries SET state='pending',attempts=0 WHERE body_sha256=$1",
         )
-        .bind::<diesel::sql_types::Text, _>(full)
-        .load(&mut conn)?;
-        if !connections.is_empty() {
-            for c in connections {
-                vcsstar_core::star::store::receive_webhook(&mut conn, c.id, &body)?;
-            }
-            return Ok("connection sync requested".into());
-        }
+        .bind::<Text, _>(&hash)
+        .execute(conn)?;
+    } else if receipt.state != "pending" {
+        return Ok(false);
     }
-    match item.event.as_str() {
-        "push" => process_push(app, &body),
-        "pull_request"
-        | "pull_request_review"
-        | "pull_request_review_comment"
-        | "issue_comment"
-        | "status"
-        | "check_run" => {
-            let full_name = body
-                .pointer("/repository/full_name")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| anyhow::anyhow!("payload without repository.full_name"))?;
-            let mut conn = app.conn()?;
-            let Some((org, repo, state)) = mirror_target(&mut conn, full_name)? else {
-                return Ok(format!("no mirror for {full_name}"));
-            };
-            vcsstar_core::github_sync::ingest(
-                app,
-                &mut conn,
-                &org,
-                &repo,
-                &state,
-                &item.event,
-                &body,
+    if item.attempts > MAX_ATTEMPTS {
+        diesel::sql_query("UPDATE github_deliveries SET state='failed',attempts=$2,first_failure_at=coalesce(first_failure_at,now()),last_failure_at=now(),last_error=coalesce(last_error,'attempt ended before its outcome was recorded') WHERE body_sha256=$1")
+            .bind::<Text,_>(&hash).bind::<Integer,_>(MAX_ATTEMPTS as i32).execute(conn)?;
+        vcsstar_core::metrics::github_ingest("queue", "failed");
+        return Ok(false);
+    }
+    let result = conn.transaction::<_, anyhow::Error, _>(|conn| {
+        let body = body?;
+        vcsstar_core::outbox::with_origin("github", || {
+            process(app, conn, item, receipt.repo_id, &body)
+        })
+    });
+    let retry = match result {
+        Ok(note) => {
+            diesel::sql_query(
+                "UPDATE github_deliveries SET state='succeeded',attempts=$2,resolved_at=CASE WHEN first_failure_at IS NOT NULL THEN now() END WHERE body_sha256=$1",
             )
-            .map_err(|e| anyhow::anyhow!("{}: {}", e.code as u32, e.message))
+            .bind::<Text, _>(&hash)
+            .bind::<Integer, _>(item.attempts as i32)
+            .execute(conn)?;
+            vcsstar_core::metrics::github_ingest(
+                &item.event,
+                if note.starts_with("ignored") {
+                    "ignored"
+                } else {
+                    "applied"
+                },
+            );
+            tracing::info!(delivery=%item.delivery_id,note,"GitHub delivery processed");
+            false
         }
-        other => Ok(format!("ignored event {other}")),
+        Err(e) => {
+            let retry = item.attempts < MAX_ATTEMPTS;
+            let error: String = e.to_string().chars().take(512).collect();
+            diesel::sql_query("UPDATE github_deliveries SET state=$2,attempts=$3,first_failure_at=coalesce(first_failure_at,now()),last_failure_at=now(),last_error=$4 WHERE body_sha256=$1")
+                .bind::<Text,_>(&hash).bind::<Text,_>(if retry{"pending"}else{"failed"}).bind::<Integer,_>(item.attempts as i32).bind::<Text,_>(&error).execute(conn)?;
+            vcsstar_core::metrics::github_ingest(
+                &item.event,
+                if retry { "retry" } else { "failed" },
+            );
+            tracing::warn!(delivery=%item.delivery_id,attempts=item.attempts,retry,error,"GitHub delivery failed");
+            retry
+        }
+    };
+    Ok(retry)
+}
+
+fn process(
+    app: &App,
+    conn: &mut DbConn,
+    item: &GithubInbound,
+    captured_repo: Option<uuid::Uuid>,
+    body: &serde_json::Value,
+) -> anyhow::Result<String> {
+    if hooks::classify(body) != Some(item.event.as_str()) {
+        return Ok("ignored event shape".into());
     }
-}
-
-/// The mirrored repository a GitHub `owner/name` belongs to.
-fn mirror_target(
-    conn: &mut PgConnection,
-    full_name: &str,
-) -> anyhow::Result<
-    Option<(
-        vcsstar_db::models::Org,
-        vcsstar_db::models::Repo,
-        mirror::StateRow,
-    )>,
-> {
-    use vcsstar_db::models::{Org, Repo};
-    let found: Option<(Repo, Org, mirror::StateRow)> = mirror_state::table
-        .inner_join(repos::table.inner_join(orgs::table))
-        .filter(mirror_state::github_repo.eq(full_name))
-        .filter(mirror_state::provider.eq("github"))
-        .select((
-            Repo::as_select(),
-            Org::as_select(),
-            mirror::StateRow::as_select(),
-        ))
-        .first(conn)
-        .optional()?;
-    Ok(found.map(|(r, o, s)| (o, r, s)))
-}
-
-fn process_push(app: &App, body: &serde_json::Value) -> anyhow::Result<String> {
-    let full_name = body
+    let full = body
         .pointer("/repository/full_name")
         .and_then(|v| v.as_str())
-        .ok_or_else(|| anyhow::anyhow!("push payload without repository.full_name"))?;
+        .ok_or_else(|| anyhow::anyhow!("missing GitHub repository name"))?;
+    let repo_id = match captured_repo {
+        Some(id) => id,
+        None => match hooks::target(conn, full)? {
+            Some(t) => t.repo_id,
+            None => return Ok("ignored missing mirror".into()),
+        },
+    };
+    let connections = diesel::sql_query(
+        "SELECT * FROM sync_connections WHERE repo_id=$1 AND provider='github' AND lower(project)=lower($2)",
+    )
+    .bind::<SqlUuid, _>(repo_id)
+    .bind::<Text, _>(full)
+    .load::<vcsstar_core::star::store::Connection>(conn)?;
+    if !connections.is_empty() {
+        for c in connections {
+            vcsstar_core::star::store::receive_webhook(conn, c.id, body)?;
+        }
+        return Ok("connection sync requested".into());
+    }
+    let Some(state) = mirror::state_for(conn, repo_id)?
+        .filter(|s| s.provider == "github" && s.github_repo.eq_ignore_ascii_case(full))
+    else {
+        return Ok("ignored removed or remapped mirror".into());
+    };
+    let (org, repo) = vcsstar_core::star::local::load_repo(conn, repo_id)?;
+    if item.event == "push" {
+        return process_push(app, conn, &org, &repo, &state, body);
+    }
+    Ok(vcsstar_core::github_sync::ingest(
+        app,
+        conn,
+        &org,
+        &repo,
+        &state,
+        &item.event,
+        body,
+    )?)
+}
+
+fn process_push(
+    app: &App,
+    conn: &mut DbConn,
+    org: &Org,
+    repo: &Repo,
+    state: &mirror::StateRow,
+    body: &serde_json::Value,
+) -> anyhow::Result<String> {
+    let repo_id = repo.id;
     let r#ref = body
         .get("ref")
         .and_then(|v| v.as_str())
@@ -191,19 +281,7 @@ fn process_push(app: &App, body: &serde_json::Value) -> anyhow::Result<String> {
         .get("deleted")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let mut conn = app.conn()?;
-    let Some((repo_id, org, repo, mode)): Option<(uuid::Uuid, String, String, String)> =
-        mirror_state::table
-            .inner_join(repos::table.inner_join(orgs::table))
-            .filter(mirror_state::github_repo.eq(full_name))
-            .filter(mirror_state::provider.eq("github"))
-            .select((repos::id, orgs::name, repos::name, mirror_state::mode))
-            .first(&mut conn)
-            .optional()?
-    else {
-        return Ok(format!("no mirror for {full_name}"));
-    };
-    let mirrored = mirror::mirrored_sha(&mut conn, repo_id, r#ref)?;
+    let mirrored = mirror::mirrored_sha(conn, repo_id, r#ref)?;
     let github_now = if deleted { None } else { Some(after) };
     if mirrored.as_deref() == github_now {
         diesel::update(
@@ -212,35 +290,19 @@ fn process_push(app: &App, body: &serde_json::Value) -> anyhow::Result<String> {
                 .filter(mirror_refs::ref_.eq(r#ref)),
         )
         .set(mirror_refs::last_verified_at.eq(OffsetDateTime::now_utc()))
-        .execute(&mut conn)?;
+        .execute(conn)?;
         return Ok(format!("{ref} verified"));
     }
-    let _ = mode;
-    let (org_row, repo_row) = {
-        use vcsstar_db::models::{Org, Repo};
-        let r: Repo = repos::table
-            .find(repo_id)
-            .select(Repo::as_select())
-            .first(&mut conn)?;
-        let o: Org = orgs::table
-            .find(r.org_id)
-            .select(Org::as_select())
-            .first(&mut conn)?;
-        (o, r)
-    };
-    let Some(state) = mirror::state_for(&mut conn, repo_id)? else {
-        return Ok("mirror state vanished".into());
-    };
-    let dir = vcsstar_core::vcs::hydrate(app, &mut conn, &repo_row)?;
-    let token = mirror::cred::token_for(app, &mut conn, org_row.id, repo_id, "mirror_git_push")
+    let dir = vcsstar_core::vcs::hydrate(app, conn, repo)?;
+    let token = mirror::cred::token_for(app, conn, org.id, repo_id, "mirror_git_push")
         .ok()
         .map(|(_, t)| t);
     let push = mirror::note_drift(
         app,
-        &mut conn,
-        &org_row,
-        &repo_row,
-        &state,
+        conn,
+        org,
+        repo,
+        state,
         &dir,
         token.as_deref(),
         r#ref,
@@ -259,12 +321,74 @@ fn process_push(app: &App, body: &serde_json::Value) -> anyhow::Result<String> {
     };
     let ev = EventRef {
         repo_id,
-        lane: &format!("{org}/{repo}"),
+        lane: &format!("{}/{}", org.name, repo.name),
         seq: 0,
         kind: "github_webhook",
         payload_cbor: &[],
     };
-    let id = mirror::upsert_action(&mut conn, &ev, &spec)?;
-    mirror::submit_action(app, &org, &repo, id, 0).map_err(|e| anyhow::anyhow!(e.message))?;
+    let id = mirror::upsert_action(conn, &ev, &spec)?;
+    mirror::submit_action(app, &org.name, &repo.name, id, 0)
+        .map_err(|e| anyhow::anyhow!(e.message))?;
     Ok(format!("{ref} drifted; convergence scheduled"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_and_completed_receipts_survive_queue_reclaims() {
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            return;
+        };
+        let db = vcsstar_db::pool(&url, 2).unwrap();
+        vcsstar_db::run_migrations(&mut db.get().unwrap()).unwrap();
+        let app = App::new(vcsstar_core::Config::from_env().unwrap(), db);
+        let mut conn = app.conn().unwrap();
+        conn.test_transaction::<_,anyhow::Error,_>(|conn| {
+            let id=uuid::Uuid::new_v4().to_string();
+            let repo=uuid::Uuid::new_v4();
+            let mut item=GithubInbound{delivery_id:id.clone(),repo_id:Some(repo),generation:0,attempts:1,event:"push".into(),
+                body:serde_json::to_vec(&serde_json::json!({"ref":"r","after":"b","before":"a","fixture":id})).unwrap(),received_at_ms:0};
+            let hash=hooks::body_key(&item.body);
+            // A failed submission rolls its receipt back. A later submission can reserve it.
+            let rolled_back = conn.transaction::<(), anyhow::Error, _>(|conn| {
+                assert_eq!(hooks::reserve(conn, &id, &hash, repo, "fixture/repo", "push")?, Some(0));
+                anyhow::bail!("submission unavailable")
+            });
+            assert!(rolled_back.is_err());
+            assert_eq!(hooks::reserve(conn,&id,&hash,repo,"fixture/repo","push")?,Some(0));
+            assert_eq!(hooks::reserve(conn,&id,"different",repo,"fixture/repo","push")?,None);
+            assert_eq!(hooks::reserve(conn,"different",&hash,repo,"fixture/repo","push")?,None);
+            assert!(apply_attempt(&app,conn,&item)?);
+            item.attempts=MAX_ATTEMPTS+1;
+            assert!(!apply_attempt(&app,conn,&item)?);
+            #[derive(QueryableByName)]
+            struct Outcome { #[diesel(sql_type=Text)] state:String, #[diesel(sql_type=Integer)] attempts:i32,
+                #[diesel(sql_type=diesel::sql_types::Nullable<Text>)] last_error:Option<String> }
+            let read=|c:&mut DbConn,h:&str| diesel::sql_query("SELECT state,attempts,last_error FROM github_deliveries WHERE body_sha256=$1")
+                .bind::<Text,_>(h).get_result::<Outcome>(c);
+            let failed=read(conn,&hash)?;
+            assert_eq!(failed.state,"failed"); assert_eq!(failed.attempts,10);
+            assert_eq!(failed.last_error.as_deref(),Some("missing GitHub repository name"));
+            assert_eq!(hooks::reserve(conn,&id,&hash,repo,"fixture/repo","push")?,None);
+            diesel::sql_query("UPDATE github_deliveries SET state='redeliver',generation=generation+1 WHERE body_sha256=$1")
+                .bind::<Text,_>(&hash).execute(conn)?;
+            assert_eq!(hooks::reserve(conn,&id,&hash,repo,"fixture/repo","push")?,Some(1));
+            assert!(!apply_attempt(&app,conn,&item)?);
+            assert_eq!(read(conn,&hash)?.state,"pending");
+            item.generation=1; item.attempts=MAX_ATTEMPTS;
+            assert!(!apply_attempt(&app,conn,&item)?);
+            assert_eq!(read(conn,&hash)?.state,"failed");
+
+            item.generation=0; item.attempts=1; item.delivery_id=uuid::Uuid::new_v4().to_string();
+            item.body=serde_json::to_vec(&serde_json::json!({"ref":"r","before":"a","after":"b","repository":{"full_name":item.delivery_id}}))?;
+            assert!(!apply_attempt(&app,conn,&item)?);
+            item.attempts=MAX_ATTEMPTS+1;
+            assert!(!apply_attempt(&app,conn,&item)?);
+            let success=read(conn,&hooks::body_key(&item.body))?;
+            assert_eq!(success.state,"succeeded"); assert_eq!(success.attempts,1);
+            Ok(())
+        });
+    }
 }

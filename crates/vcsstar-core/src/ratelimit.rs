@@ -36,6 +36,14 @@ impl Limiter {
         self.take_at(key, per_minute, what, Instant::now())
     }
 
+    /// Return a reserved attempt after a connection authenticates.
+    pub fn refund(&self, key: &str, per_minute: u32) {
+        let mut map = self.buckets.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(bucket) = map.get_mut(key) {
+            bucket.tokens = (bucket.tokens + 1.0).min(f64::from(per_minute));
+        }
+    }
+
     fn take_at(&self, key: &str, per_minute: u32, what: &str, now: Instant) -> Result<(), Error> {
         if per_minute == 0 {
             return Ok(());
@@ -44,10 +52,8 @@ impl Limiter {
         let per_second = capacity / 60.0;
         let mut map = self.buckets.lock().unwrap_or_else(|p| p.into_inner());
         if map.len() >= SWEEP_AT {
-            map.retain(|_, b| {
-                let refilled = b.tokens + now.duration_since(b.updated).as_secs_f64() * per_second;
-                refilled < capacity
-            });
+            // Every bucket is full after one idle minute, regardless of its rate.
+            map.retain(|_, b| now.saturating_duration_since(b.updated).as_secs() < 60);
         }
         let bucket = map.entry(key.to_string()).or_insert(Bucket {
             tokens: capacity,

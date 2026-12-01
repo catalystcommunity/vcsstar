@@ -232,6 +232,7 @@ pub fn identity_for_auth_key(
     let row: Option<(KeyRow, Identity)> = ssh_keys::table
         .inner_join(identities::table)
         .filter(ssh_keys::fingerprint.eq(fingerprint))
+        .filter(ssh_keys::usage.eq("auth"))
         .filter(ssh_keys::revoked_at.is_null())
         .select((KeyRow::as_select(), Identity::as_select()))
         .first(conn)

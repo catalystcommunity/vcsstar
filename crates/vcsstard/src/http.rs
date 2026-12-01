@@ -27,6 +27,7 @@ struct Shared {
     app: App,
     dispatcher: Arc<dyn Dispatcher>,
     shutdown: shutdown::State,
+    webhook_secrets: Arc<std::sync::RwLock<Option<Arc<vcsstar_core::github_webhooks::Secrets>>>>,
 }
 
 /// Carrier facts pulled from the HTTP request.
@@ -114,131 +115,129 @@ async fn spa_fallback(app: &State<App>, path: std::path::PathBuf) -> Option<rock
 #[post("/hooks/github", data = "<body>")]
 fn github_hook(shared: &State<Shared>, req: GithubHeaders, body: Vec<u8>) -> (HttpStatus, String) {
     crate::http::blocking(|| {
-        use diesel::prelude::*;
-        use vcsstar_db::schema::{credentials, mirror_state, repos};
+        use diesel::Connection;
+        use vcsstar_core::github_webhooks as hooks;
         let app = &shared.app;
-        let metric = |outcome: &str| vcsstar_core::metrics::github_webhook(&req.event, outcome);
-        let Some(sig) = req.signature.as_deref() else {
-            metric("unauthorized");
-            return (
+        let unauthorized = || {
+            vcsstar_core::metrics::github_webhook("unknown", "unauthorized");
+            (
                 HttpStatus::Unauthorized,
-                "missing X-Hub-Signature-256\n".into(),
+                "invalid webhook signature or scope\n".into(),
+            )
+        };
+        let Some(sig) = req.signature.as_deref() else {
+            return unauthorized();
+        };
+        let by_app = vcsstar_core::github::signed_by_app(&app.config.github_apps, &body, sig);
+        let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&body) else {
+            return if by_app {
+                (HttpStatus::BadRequest, "invalid webhook JSON\n".into())
+            } else {
+                unauthorized()
+            };
+        };
+        let name = parsed
+            .pointer("/repository/full_name")
+            .and_then(|v| v.as_str());
+        let scope = if by_app {
+            None
+        } else {
+            let snapshot = shared
+                .webhook_secrets
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            let Some(scope) = name.and_then(|name| snapshot.as_ref()?.verify(name, &body, sig))
+            else {
+                return unauthorized();
+            };
+            Some(scope)
+        };
+        let Some(delivery) = req
+            .delivery
+            .as_deref()
+            .filter(|s| !s.trim().is_empty() && s.len() <= 255)
+        else {
+            return (
+                HttpStatus::BadRequest,
+                "missing or invalid X-GitHub-Delivery\n".into(),
             );
         };
-        let parsed: serde_json::Value = match serde_json::from_slice(&body) {
-            Ok(v) => v,
-            Err(_) => return (HttpStatus::BadRequest, "body is not JSON\n".into()),
-        };
-        // A GitHub App's own webhook secret (from the instance configuration)
-        // signs every delivery of that App, for every repository it covers.
-        let by_app = vcsstar_core::github::signed_by_app(&app.config.github_apps, &body, sig);
-        let Some(full_name) = parsed
-            .pointer("/repository/full_name")
-            .and_then(|v| v.as_str())
-        else {
-            // `ping` and installation events carry no repository; accept them.
-            if req.event == "ping" || by_app {
-                return (HttpStatus::Accepted, "accepted\n".into());
+        let event = hooks::classify(&parsed);
+        if event != Some(&req.event) {
+            if event.is_none() && !hooks::supported(&req.event) {
+                return (HttpStatus::Accepted, "ignored event\n".into());
             }
             return (
                 HttpStatus::BadRequest,
-                "payload without repository.full_name\n".into(),
+                "webhook event and payload disagree\n".into(),
             );
+        }
+        if req.event == "ping" {
+            return (HttpStatus::Accepted, "accepted\n".into());
+        }
+        let Some(name) = name else {
+            return (HttpStatus::BadRequest, "missing repository\n".into());
         };
-        let mut conn = match app.conn() {
-            Ok(c) => c,
-            Err(e) => return (HttpStatus::ServiceUnavailable, format!("{}\n", e.message)),
-        };
-        let target: Option<(uuid::Uuid, uuid::Uuid)> = mirror_state::table
-            .inner_join(repos::table)
-            .filter(mirror_state::github_repo.eq(full_name))
-            .filter(mirror_state::provider.eq("github"))
-            .select((repos::id, repos::org_id))
-            .first(&mut conn)
-            .optional()
-            .unwrap_or(None);
-        let Some((repo_id, org_id)) = target else {
-            if by_app {
-                // An App covers repositories nobody enabled here yet; that is
-                // not a failed delivery.
-                metric("not_mirrored");
-                return (HttpStatus::Accepted, "not mirrored here; ignored\n".into());
-            }
-            metric("unknown_repo");
-            return (
-                HttpStatus::NotFound,
-                "no mirror for this repository\n".into(),
-            );
-        };
-        // Else the organization's (or repository's) `webhook_inbound` set:
-        // several secrets may be live at once (rotation, hooks set up at
-        // different times); the signature must match one of them.
-        let set = match vcsstar_core::mirror::cred::candidates(
-            &mut conn,
-            org_id,
-            repo_id,
-            "webhook_inbound",
-        ) {
-            Ok(set) if !set.is_empty() || by_app => set,
-            _ => {
-                return (
-                    HttpStatus::Unauthorized,
-                    "no webhook_inbound credential for this repository\n".into(),
-                )
-            }
-        };
-        let mut matched = by_app;
-        for cred in set.iter().filter(|_| !matched) {
-            let secret = match vcsstar_core::mirror::cred::value(app, cred) {
-                Ok(s) => s,
-                Err(e) => return (HttpStatus::ServiceUnavailable, format!("{}\n", e.message)),
+        let capture = (|| -> Result<_, vcsstar_core::Error> {
+            let mut conn = app.conn()?;
+            let Some(target) = hooks::target(&mut conn, name)? else {
+                return Ok(if by_app {
+                    vcsstar_core::metrics::github_webhook(&req.event, "not_mirrored");
+                    (HttpStatus::Accepted, "ignored\n".into())
+                } else {
+                    unauthorized()
+                });
             };
-            if vcsstar_core::github::verify_webhook_signature(secret.as_bytes(), &body, sig) {
-                matched = true;
-                break;
+            if scope.is_some_and(|ids| ids != (target.repo_id, target.org_id)) {
+                return Ok(unauthorized());
             }
-        }
-        if !matched {
-            metric("unauthorized");
-            return (HttpStatus::Unauthorized, "signature mismatch\n".into());
-        }
-        let _ = credentials::table; // (schema import kept for clarity)
-        let item = vcsstar_workers::ingest::GithubInbound {
-            delivery_id: req
-                .delivery
-                .clone()
-                .unwrap_or_else(|| uuid::Uuid::now_v7().to_string()),
-            event: req.event.clone(),
-            body,
-            received_at_ms: vcsstar_core::now_ms(),
-        };
-        let mut payload = Vec::new();
-        if ciborium::ser::into_writer(&item, &mut payload).is_err() {
-            return (HttpStatus::InternalServerError, "encode failed\n".into());
-        }
-        match app.submit_task(
-            vcsstar_workers::ingest::QUEUE,
-            &format!("github:{}", item.delivery_id),
-            payload,
-            5,
-        ) {
-            Ok(()) => {
-                metric("captured");
-                (HttpStatus::Accepted, "captured\n".into())
-            }
-            // A GitHub App hook and a repository hook deliver one event with the
-            // same delivery id and different bodies (the App's carries the
-            // installation); the second is the same work and is acknowledged.
-            Err(e) if e.code == vcsstar_core::Code::AlreadyExists => {
-                metric("duplicate");
-                (HttpStatus::Accepted, "duplicate\n".into())
-            }
-            Err(e) => {
-                tracing::warn!(delivery = %item.delivery_id, event = %item.event, error = %e.message, "github webhook not captured");
-                metric("rejected");
-                (HttpStatus::ServiceUnavailable, format!("{}\n", e.message))
-            }
-        }
+            let hash = hooks::body_key(&body);
+            // Unique constraints serialize both identities. The receipt becomes
+            // visible only after queue acceptance. A failed submission rolls back.
+            let captured = conn.transaction::<_, vcsstar_core::Error, _>(|conn| {
+                let Some(generation) =
+                    hooks::reserve(conn, delivery, &hash, target.repo_id, name, &req.event)?
+                else {
+                    return Ok(false);
+                };
+                let item = vcsstar_workers::ingest::GithubInbound {
+                    delivery_id: delivery.to_owned(),
+                    event: req.event.clone(),
+                    repo_id: Some(target.repo_id),
+                    body,
+                    received_at_ms: vcsstar_core::now_ms(),
+                    attempts: 0,
+                    generation,
+                };
+                let mut payload = Vec::new();
+                ciborium::ser::into_writer(&item, &mut payload)
+                    .map_err(vcsstar_core::Error::internal)?;
+                app.submit_task(
+                    vcsstar_workers::ingest::QUEUE,
+                    &format!("github:{hash}:{generation}"),
+                    payload,
+                    5,
+                )?;
+                Ok(true)
+            });
+            let outcome = match captured {
+                Ok(true) => "captured",
+                Ok(false) => "duplicate",
+                Err(e) if e.code == vcsstar_core::Code::AlreadyExists => "duplicate",
+                Err(e) => return Err(e),
+            };
+            vcsstar_core::metrics::github_webhook(&req.event, outcome);
+            Ok((HttpStatus::Accepted, format!("{outcome}\n")))
+        })();
+        capture.unwrap_or_else(|e| {
+            vcsstar_core::metrics::github_webhook(&req.event, "rejected");
+            tracing::warn!(error=%e,"GitHub webhook capture failed");
+            (
+                HttpStatus::ServiceUnavailable,
+                "webhook capture unavailable\n".into(),
+            )
+        })
     })
 }
 
@@ -359,7 +358,33 @@ pub fn serve(
         .merge(("log_level", "off"));
     let app_state = app.clone();
     let app_ui_dir = app.config.ui_dir.clone();
+    let webhook_secrets = Arc::new(std::sync::RwLock::new(None));
+    {
+        let snapshot = Arc::clone(&webhook_secrets);
+        let app = app.clone();
+        let stop = shutdown.clone();
+        std::thread::Builder::new()
+            .name("webhook-credentials".into())
+            .spawn(move || {
+                while !stop.stopping() {
+                    match vcsstar_core::github_webhooks::Secrets::load(&app) {
+                        Ok(keys) => {
+                            *snapshot.write().unwrap_or_else(|e| e.into_inner()) =
+                                Some(Arc::new(keys))
+                        }
+                        Err(e) => tracing::warn!(error=%e,"webhook credential refresh failed"),
+                    }
+                    for _ in 0..30 {
+                        if stop.stopping() {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                    }
+                }
+            })?;
+    }
     let shared = Shared {
+        webhook_secrets,
         app,
         dispatcher,
         shutdown: shutdown.clone(),

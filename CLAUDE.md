@@ -208,19 +208,27 @@ helm/                    chart for the catalyst cluster
   it for a one-hour installation token, cached per credential on the node
   and dropped on a terminal GitHub failure. Workers see a plain token
   either way. `webhook_inbound` has no `github_app` form.
-- `POST /hooks/github` verifies `X-Hub-Signature-256` first with the
-  `webhook_secret` of every configured GitHub App (field of
-  `SECRET_VCSSTAR__GITHUB_APPS`, or `SECRET_VCSSTAR__GITHUB_APP_WEBHOOK_SECRET`;
-  `github::signed_by_app`), then with the repo's `webhook_inbound` set. An
-  App-signed delivery without a repository (installation events) or for
-  a repository with no mirror answers 202 (`not_mirrored`). The rest:
-  verified with the `webhook_inbound` credential, captures the raw body into corndogs
-  (key `github:<delivery id>`), and answers 202. For `push` the ingest
-  worker verifies the hinted ref; it never applies the payload. A GitHub
-  App hook and a repository hook deliver one event with the *same*
-  delivery id and different bodies; corndogs refuses the second (code 4)
-  and the receiver answers 202 `duplicate`
-  (`vcsstar_github_webhooks_total{outcome="duplicate"}`).
+- `POST /hooks/github` checks the App secrets and a snapshot of the
+  applicable inbound credentials. The API refreshes the snapshot every
+  30 seconds. A failed refresh preserves the last complete snapshot.
+  After authentication, the API gets the current repository ID from
+  Postgres and checks the event against the signed body.
+- The receiver acknowledges work after Corndogs accepts it and Postgres
+  commits the receipt. Migration 29 enforces unique delivery IDs and raw
+  body digests. The worker saves the attempt count in the guarded task
+  before processing it. After ten unsuccessful attempts, inspect
+  `github_deliveries` for rows with `state='failed' AND resolved_at IS NULL`.
+  The receipt contains the repository, event, times, and error. It stores
+  no webhook body. After a successful mirror reconciliation, set
+  `resolved_at` on the corresponding failed receipt. For a GitHub redelivery,
+  first correct the cause. Set `state='redeliver', generation=generation+1`
+  on that one open failed receipt, then select Redeliver in GitHub. The
+  receiver accepts the same delivery ID, body, and repository for one new
+  attempt sequence.
+- Before migration 29, check for duplicate GitHub names in each mapping
+  table. Group GitHub rows in `mirror_state` by `lower(github_repo)` and
+  rows in `sync_connections` by `lower(project)`. Resolve duplicate
+  mappings before upgrading. Each name must identify one local repository.
 
 ## Repository connection sync
 

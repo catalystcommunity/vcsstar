@@ -463,3 +463,26 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
     )
     .is_err());
 }
+
+#[test]
+fn ssh_auth_lookup_respects_registered_usage() {
+    let Ok(url) = std::env::var("DATABASE_URL") else {
+        return;
+    };
+    let db = vcsstar_db::pool(&url, 1).unwrap();
+    let mut conn = db.get().unwrap();
+    vcsstar_db::run_migrations(&mut conn).unwrap();
+    conn.test_transaction::<_,vcsstar_core::Error,_>(|conn|{
+        use diesel::sql_types::{Text,Uuid as SqlUuid};
+        let id=uuid::Uuid::new_v4();
+        diesel::sql_query("INSERT INTO identities(id,lk_user_id,lk_domain,handle) VALUES($1,$1,'test.local','key-test')")
+            .bind::<SqlUuid,_>(id).execute(conn)?;
+        for usage in ["auth","signing"] {
+            let fingerprint=format!("{usage}-{id}");
+            diesel::sql_query("INSERT INTO ssh_keys(id,identity_id,usage,algo,public_key,fingerprint) VALUES(gen_random_uuid(),$1,$2,'ssh-ed25519',''::bytea,$3)")
+                .bind::<SqlUuid,_>(id).bind::<Text,_>(usage).bind::<Text,_>(&fingerprint).execute(conn)?;
+            assert_eq!(vcsstar_core::services::keys::identity_for_auth_key(conn,&fingerprint)?.is_some(),usage=="auth");
+        }
+        Ok(())
+    });
+}

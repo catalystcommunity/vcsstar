@@ -52,9 +52,9 @@ pub struct Config {
     pub hook_command: String,
     /// SSH listener for the `git-ssh` role (`VCSSTAR__LISTEN_SSH`).
     pub listen_ssh: String,
-    /// Path of the SSH host key (OpenSSH private key format). Generated when
-    /// absent, which is fine for development and wrong for production: mount
-    /// a Secret there.
+    /// Permit a local development server to generate a missing host key.
+    pub ssh_host_key_generate: bool,
+    /// Path of the persistent OpenSSH private host key.
     pub ssh_host_key_path: std::path::PathBuf,
     /// `host[:port]` clients use for SSH clone URLs (`VCSSTAR__SSH_PUBLIC_HOST`).
     /// Unset means SSH URLs are not advertised.
@@ -96,6 +96,16 @@ pub struct Config {
     /// see a repository. The first App also serves user authorization
     /// (account links). Empty when no App is registered.
     pub github_apps: Vec<GithubAppConfig>,
+}
+
+fn absolute_setting(name: &str, path: std::path::PathBuf) -> Result<std::path::PathBuf, String> {
+    if path.is_absolute() {
+        return Ok(path);
+    }
+    let resolved = std::path::absolute(&path)
+        .map_err(|e| format!("VCSSTAR__{name}: cannot resolve relative path: {e}"))?;
+    tracing::warn!(setting=%name,configured=%path.display(),resolved=%resolved.display(),"resolved relative path at startup");
+    Ok(resolved)
 }
 
 impl Config {
@@ -174,6 +184,7 @@ impl Config {
         let repo_cache_dir = var("REPO_CACHE_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from("var/repos"));
+        let repo_cache_dir = absolute_setting("REPO_CACHE_DIR", repo_cache_dir)?;
         let object_store = match (
             var("OBJECT_STORE_ENDPOINT"),
             var("OBJECT_STORE_BUCKET"),
@@ -247,9 +258,12 @@ impl Config {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(6),
             },
-            hook_socket: var("HOOK_SOCKET")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| repo_cache_dir.join("hook.sock")),
+            hook_socket: absolute_setting(
+                "HOOK_SOCKET",
+                var("HOOK_SOCKET")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| repo_cache_dir.join("hook.sock")),
+            )?,
             hook_command: var("HOOK_COMMAND").unwrap_or_else(|| {
                 let exe = std::env::current_exe()
                     .map(|p| p.display().to_string())
@@ -257,6 +271,7 @@ impl Config {
                 format!("{exe} hook")
             }),
             listen_ssh: var("LISTEN_SSH").unwrap_or_else(|| "127.0.0.1:2222".into()),
+            ssh_host_key_generate: var("SSH_HOST_KEY_GENERATE").as_deref() == Some("true"),
             ssh_host_key_path: var("SSH_HOST_KEY_PATH")
                 .map(std::path::PathBuf::from)
                 .unwrap_or_else(|| repo_cache_dir.join("ssh_host_ed25519_key")),
