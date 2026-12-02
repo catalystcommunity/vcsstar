@@ -428,9 +428,7 @@ type Fingerprint = (Option<String>, String, Option<Value>, Option<Value>);
 
 /// What a replica says about content: attribution fields of the remote
 /// copy can be rewritten without a change.
-fn fingerprint(
-    p: Option<store::Replica>,
-) -> Result<Option<Fingerprint>, Error> {
+fn fingerprint(p: Option<store::Replica>) -> Result<Option<Fingerprint>, Error> {
     let Some(p) = p else { return Ok(None) };
     let data = |v: &Option<Value>| -> Result<Option<Value>, Error> {
         Ok(store::item(v)?.map(|i| serde_json::json!([i.kind, i.data])))
