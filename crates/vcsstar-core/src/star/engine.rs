@@ -169,6 +169,7 @@ fn legacy_keys(
     }
     Ok(keys)
 }
+#[allow(clippy::too_many_arguments)]
 pub fn read_remote(
     app: &App,
     conn: &mut PgConnection,
@@ -177,8 +178,9 @@ pub fn read_remote(
     dir: &std::path::Path,
     known: &BTreeMap<String, Item>,
     replicas: &[store::Replica],
-) -> Result<BTreeMap<String, remote::RemoteItem>, Error> {
-    let raw = remote::snapshot(app, conn, c, client, dir)?;
+    partial: Option<(time::OffsetDateTime, &remote::Extra)>,
+) -> Result<(BTreeMap<String, remote::RemoteItem>, Option<remote::Scope>), Error> {
+    let (raw, scope) = remote::snapshot(app, conn, c, client, dir, partial)?;
     let remote_keys = replicas
         .iter()
         .filter_map(|r| Some((r.remote_id.as_deref()?, r.object_key.as_str())))
@@ -214,7 +216,102 @@ pub fn read_remote(
             }
         }
     }
-    Ok(out)
+    Ok((out, scope))
+}
+
+/// The destination records behind local changes that are not synced yet:
+/// a partial pass reads them, so a change that its per-object task missed
+/// still converges without a full pass.
+fn unsynced(
+    known: &BTreeMap<String, Item>,
+    replicas: &[store::Replica],
+) -> Result<remote::Extra, Error> {
+    let by_key: BTreeMap<&str, &store::Replica> = replicas
+        .iter()
+        .map(|r| (r.object_key.as_str(), r))
+        .collect();
+    let number = |key: &str| -> Option<u64> {
+        by_key
+            .get(key)
+            .and_then(|r| r.remote_id.as_deref())
+            .and_then(|id| id.strip_prefix("pr:"))
+            .and_then(|n| n.parse().ok())
+    };
+    let mut extra = remote::Extra::default();
+    for (key, item) in known {
+        // A conflict waits for its resolution, which requests a full pass.
+        let settled = match by_key.get(key.as_str()) {
+            Some(r) if r.outcome == "conflict" => true,
+            Some(r) => store::item(&r.local_base)?.is_some_and(|base| base.equivalent(item)),
+            None => false,
+        };
+        if settled {
+            continue;
+        }
+        match item.kind.as_str() {
+            "pr" => extra.pulls.extend(number(key)),
+            "comment" | "review" => {
+                if let Some(parent) = item.data.get("parent").and_then(Value::as_str) {
+                    extra.pulls.extend(number(parent));
+                }
+            }
+            "status" => {
+                let sha = text(&item.data, "sha");
+                if !sha.is_empty() {
+                    extra.shas.insert(sha.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(extra)
+}
+
+/// The keys a partial pass may decide. A key outside the scope was not
+/// read at the destination, so its absence there means nothing.
+fn in_scope(
+    key: &str,
+    scope: &remote::Scope,
+    remote: &BTreeMap<String, remote::RemoteItem>,
+    known: &BTreeMap<String, Item>,
+    replicas: &BTreeMap<String, store::Replica>,
+) -> Result<bool, Error> {
+    if remote.contains_key(key) || key == "settings" || key.starts_with("ref:") {
+        return Ok(true);
+    }
+    // Requests read in full, by their remote id.
+    let scoped_pr = |pr: &str| -> bool {
+        remote.get(pr).is_some_and(|r| scope.pulls.contains(&r.id))
+            || replicas
+                .get(pr)
+                .and_then(|p| p.remote_id.as_deref())
+                .is_some_and(|id| scope.pulls.contains(id))
+    };
+    if key.starts_with("pr:") {
+        return Ok(scoped_pr(key));
+    }
+    let parent = |item: Option<Item>| {
+        item.and_then(|i| {
+            i.data
+                .get("parent")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+    };
+    let replica = replicas.get(key);
+    let mut parents = vec![parent(known.get(key).cloned())];
+    if let Some(p) = replica {
+        parents.push(parent(store::item(&p.local_base)?));
+        parents.push(parent(store::item(&p.remote_base)?));
+    }
+    if parents.iter().flatten().any(|p| scoped_pr(p)) {
+        return Ok(true);
+    }
+    if let Some(rest) = key.strip_prefix("status:") {
+        let sha = rest.split(':').next().unwrap_or("");
+        return Ok(scope.shas.contains(sha));
+    }
+    Ok(false)
 }
 
 pub fn receive_legacy(app: &App, task: &Task) -> Result<(), Error> {
@@ -267,22 +364,75 @@ pub fn run_connection(
         }
         let started = std::time::Instant::now();
         let result = run_locked(app, conn, &c);
-        if let Err(e) = &result {
-            diesel::sql_query("UPDATE sync_connections SET last_error=$2,poll_after=now()+interval '60 seconds' WHERE id=$1")
-                .bind::<SqlUuid,_>(c.id).bind::<Text,_>(&e.message).execute(conn)?;
+        let elapsed = started.elapsed().as_millis() as u64;
+        match &result {
+            Ok(pass) => {
+                let mode = if pass.full { "full" } else { "partial" };
+                crate::metrics::sync_pass(
+                    mode,
+                    if pass.problems { "problems" } else { "ok" },
+                    elapsed,
+                    pass.calls,
+                );
+                tracing::info!(connection=%c.id, project=%c.project, generation=c.requested, mode, api_calls=pass.calls, elapsed_ms=elapsed, "connection sync pass finished");
+            }
+            Err(e) => {
+                diesel::sql_query("UPDATE sync_connections SET last_error=$2,poll_after=now()+interval '60 seconds' WHERE id=$1")
+                    .bind::<SqlUuid,_>(c.id).bind::<Text,_>(&e.message).execute(conn)?;
+                crate::metrics::sync_pass("unknown", "error", elapsed, 0);
+                tracing::info!(connection=%c.id, project=%c.project, generation=c.requested, elapsed_ms=elapsed, error=%e.message, "connection sync pass finished");
+            }
         }
-        tracing::info!(connection=%c.id, project=%c.project, generation=c.requested, elapsed_ms=started.elapsed().as_millis(), "connection sync pass finished");
-        result
+        result.map(|_| ())
     }));
-    // Always unlock before returning the pooled connection.
-    let unlock = diesel::sql_query("SELECT pg_advisory_unlock($1)")
-        .bind::<BigInt, _>(lock_key)
-        .execute(conn);
+    // Always unlock before returning the pooled connection. This also
+    // releases a per-object lock that a panic left behind.
+    let _ = lock_key;
+    let unlock = diesel::sql_query("SELECT pg_advisory_unlock_all()").execute(conn);
     unlock?;
     match result {
         Ok(result) => result.map(|()| true),
         Err(panic) => std::panic::resume_unwind(panic),
     }
+}
+/// The two halves of the per-object lock: a separate keyspace from the
+/// one-argument repository lock that `run_connection` takes.
+fn key_lock_ids(connection: Uuid, key: &str) -> (i32, i32) {
+    use sha2::{Digest, Sha256};
+    let bits = connection.as_u128();
+    let a = (bits as u32) ^ ((bits >> 32) as u32) ^ ((bits >> 64) as u32) ^ ((bits >> 96) as u32);
+    let h = Sha256::digest(key.as_bytes());
+    (a as i32, i32::from_be_bytes([h[0], h[1], h[2], h[3]]))
+}
+/// Take the session lock of one object on one connection, without waiting.
+pub(super) fn try_key_lock(
+    conn: &mut PgConnection,
+    connection: Uuid,
+    key: &str,
+) -> Result<bool, Error> {
+    #[derive(QueryableByName)]
+    struct Locked {
+        #[diesel(sql_type=Bool)]
+        locked: bool,
+    }
+    let (a, b) = key_lock_ids(connection, key);
+    let locked: Locked = diesel::sql_query("SELECT pg_try_advisory_lock($1,$2) AS locked")
+        .bind::<diesel::sql_types::Integer, _>(a)
+        .bind::<diesel::sql_types::Integer, _>(b)
+        .get_result(conn)?;
+    Ok(locked.locked)
+}
+pub(super) fn key_unlock(
+    conn: &mut PgConnection,
+    connection: Uuid,
+    key: &str,
+) -> Result<(), Error> {
+    let (a, b) = key_lock_ids(connection, key);
+    diesel::sql_query("SELECT pg_advisory_unlock($1,$2)")
+        .bind::<diesel::sql_types::Integer, _>(a)
+        .bind::<diesel::sql_types::Integer, _>(b)
+        .execute(conn)?;
+    Ok(())
 }
 fn lock_native(conn: &mut PgConnection, repo: Uuid, key: &str) -> Result<(), Error> {
     // Lock the actual row to serialize with normal API mutations.
@@ -443,11 +593,490 @@ fn refs_after_github_prs(
     deferred
 }
 
+/// State that one connection pass shares across its keys. The per-object
+/// path in `star::item` builds the same state for a single key.
+pub(super) struct Cx<'a> {
+    pub app: &'a App,
+    pub c: &'a store::Connection,
+    pub client: &'a remote::Client,
+    pub dir: &'a std::path::Path,
+    pub remote: BTreeMap<String, remote::RemoteItem>,
+    pub replicas: BTreeMap<String, store::Replica>,
+    pub problems: Vec<String>,
+}
+pub(super) enum Step {
+    Next,
+    Stop,
+}
+
+/// Reconcile one object key. The full pass calls this for every key; the
+/// per-object worker calls it for one key with a fresh remote read.
+pub(super) fn process_key(
+    cx: &mut Cx<'_>,
+    conn: &mut vcsstar_db::DbConn,
+    key: &str,
+) -> Result<Step, Error> {
+    let key = key.to_string();
+    let app = cx.app;
+    let c = cx.c;
+    let client = cx.client;
+    let dir = cx.dir;
+    let remote = &mut cx.remote;
+    let replicas = &mut cx.replicas;
+    let problems = &mut cx.problems;
+    let current = store::connection(conn, c.id)?;
+    if current.paused || (!current.inbound_enabled && !current.outbound_enabled) {
+        return Ok(Step::Stop);
+    }
+    // Reload local rows: another API request may have changed them while
+    // the remote was read, or the preceding ref import changed a PR.
+    let (org, repo) = local::load_repo(conn, c.repo_id)?;
+    let local = local::current(conn, &repo, &key)?;
+    let r = remote.get(&key).cloned();
+    if !replicas.contains_key(&key) {
+        if let (Some(local), Some(r)) = (&local, &r) {
+            if r.key.as_deref() == Some(key.as_str())
+                && remote::expand_projection(local, &r.item)
+                    .is_some_and(|expanded| expanded.equivalent(local))
+            {
+                store::save_replica(
+                    conn,
+                    c.id,
+                    &key,
+                    Some(&r.id),
+                    Some(local),
+                    Some(&r.item),
+                    "synced",
+                    None,
+                )?;
+                if let Some(updated) = store::replica(conn, c.id, &key)? {
+                    replicas.insert(key.clone(), updated);
+                }
+            }
+        }
+    }
+    let replica = replicas.get(&key).cloned();
+    let lb = replica
+        .as_ref()
+        .map(|p| store::item(&p.local_base))
+        .transpose()?
+        .flatten();
+    let rb = replica
+        .as_ref()
+        .map(|p| store::item(&p.remote_base))
+        .transpose()?
+        .flatten();
+    if r.as_ref().is_some_and(|r| r.item.kind == "collision") {
+        store::record_conflict(conn, c, &key, local.as_ref(), r.as_ref().map(|r| &r.item))?;
+        problems.push(format!(
+            "{key}: duplicate remote markers; repair the affected records"
+        ));
+        return Ok(Step::Next);
+    }
+    let mut decision = decide(
+        local.as_ref(),
+        r.as_ref().map(|r| &r.item),
+        lb.as_ref(),
+        rb.as_ref(),
+    );
+    if c.provider == "github" && c.outbound_enabled && key.starts_with("pr:") {
+        let retry_omitted = decision == Decision::Equal
+            && local.is_some()
+            && r.is_none()
+            && lb.is_some()
+            && rb.is_none();
+        let repair = local.as_ref().zip(r.as_ref()).is_some_and(|(pr, copy)| {
+            copy.key.as_deref() == Some(&key)
+                && ((decision == Decision::Equal && copy.item.kind == "summary")
+                    || remote::resume_github_pr(
+                        pr,
+                        copy,
+                        rb.as_ref(),
+                        replica.as_ref().and_then(|p| p.remote_id.as_deref()),
+                    ))
+        });
+        if retry_omitted || repair {
+            decision = Decision::Export;
+        } else if rb.as_ref().is_some_and(|old| old.kind == "summary")
+            && r.as_ref().is_some_and(|copy| copy.item.kind == "pr")
+        {
+            decision = Decision::Conflict;
+        }
+    }
+    // Importing a target ref updates base_sha on its open PRs before
+    // the worker reads their metadata. That derived change belongs to
+    // the same merge as the remote PR transition.
+    let merged_base_move =
+        decision == Decision::Conflict
+            && local.as_ref().zip(lb.as_ref()).zip(r.as_ref()).is_some_and(
+                |((now, old), remote)| {
+                    if now.kind != "pr"
+                        || old.kind != "pr"
+                        || remote.item.kind != "pr"
+                        || now.data["state"] != "open"
+                        || remote.item.data["state"] != "merged"
+                        || now.data["base_ref"] != remote.item.data["base_ref"]
+                        || now.data["base_sha"] != remote.item.data["merge_sha"]
+                    {
+                        return false;
+                    }
+                    let mut prior = now.data.clone();
+                    prior["base_sha"] = old.data["base_sha"].clone();
+                    prior == old.data
+                },
+            );
+    if merged_base_move {
+        decision = Decision::Import;
+    }
+    // A GitHub echo can differ from both baselines. Acknowledge only the
+    // remote side so a pending local status can still be exported.
+    let github_status = c.provider == "github" && key.starts_with("status:");
+    let skip_native_status =
+        |conn: &mut PgConnection, observed: Option<&Item>| -> Result<bool, Error> {
+            if !github_status
+                || !crate::github_sync::native_reporter(conn, observed.and_then(|i| i.actor))?
+            {
+                return Ok(false);
+            }
+            store::save_replica(
+                conn,
+                c.id,
+                &key,
+                r.as_ref().map(|r| r.id.as_str()),
+                lb.as_ref(),
+                r.as_ref().map(|r| &r.item),
+                "skipped",
+                Some("ignored status set by a local reporter"),
+            )?;
+            Ok(true)
+        };
+    if c.inbound_enabled
+        && matches!(decision, Decision::Import | Decision::Conflict)
+        && skip_native_status(conn, local.as_ref())?
+    {
+        return Ok(Step::Next);
+    }
+    let existing = store::object_conflicts(conn, c.repo_id, &key)?;
+    let preferred = store::policy(conn, c.repo_id)?.and_then(|p| p.preferred_source);
+    if existing.iter().any(|f| f.connection_id != c.id)
+        && preferred.as_deref() != Some(c.id.to_string().as_str())
+    {
+        return Ok(Step::Next);
+    }
+    let own_conflict = existing.iter().find(|f| f.connection_id == c.id);
+    if let Some(conflict) = own_conflict.filter(|f| f.resolution.is_some()) {
+        let unchanged = store::item(&conflict.local_value)?
+            .as_ref()
+            .map(|i| &i.data)
+            == local.as_ref().map(|i| &i.data)
+            && store::item(&conflict.remote_value)?
+                .as_ref()
+                .map(|i| &i.data)
+                == r.as_ref().map(|r| &r.item.data);
+        if unchanged {
+            decision = if conflict.resolution.as_deref() == Some("remote") {
+                Decision::Import
+            } else {
+                Decision::Export
+            };
+        } else {
+            diesel::sql_query(
+                "UPDATE sync_conflicts SET resolution=NULL,resolved_by=NULL WHERE id=$1",
+            )
+            .bind::<SqlUuid, _>(conflict.id)
+            .execute(conn)?;
+            decision = Decision::Conflict;
+        }
+    } else if decision == Decision::Conflict || (own_conflict.is_some() && !merged_base_move) {
+        decision = match preferred.as_deref() {
+            Some("local") => Decision::Export,
+            Some(id) if id == c.id.to_string() => Decision::Import,
+            Some(id) if store::object(conn, c.repo_id, &key)?.is_some_and(|o| o.source == id) => {
+                Decision::Export
+            }
+            _ => Decision::Conflict,
+        };
+    }
+    if decision == Decision::Conflict {
+        conn.transaction::<(), Error, _>(|conn| {
+            store::save_replica(
+                conn,
+                c.id,
+                &key,
+                r.as_ref().map(|r| r.id.as_str()),
+                lb.as_ref(),
+                rb.as_ref(),
+                "conflict",
+                None,
+            )?;
+            store::record_conflict(conn, c, &key, local.as_ref(), r.as_ref().map(|r| &r.item))?;
+            if own_conflict.is_none() {
+                local::emit(conn, &org, &repo, "sync_conflict", &key, None)?;
+            }
+            Ok(())
+        })?;
+        return Ok(Step::Next);
+    }
+    // Recheck after conflict policy selects a direction. Keep the old
+    // baselines for deferred work so that enabling it catches up. An item
+    // already in progress can finish; the next item uses current settings.
+    let current = store::connection(conn, c.id)?;
+    if current.paused || (!current.inbound_enabled && !current.outbound_enabled) {
+        return Ok(Step::Stop);
+    }
+    if (decision == Decision::Import && !current.inbound_enabled)
+        || (decision == Decision::Export && !current.outbound_enabled)
+    {
+        return Ok(Step::Next);
+    }
+    let result = (|| -> Result<(), Error> {
+        match decision {
+            Decision::Equal => {
+                // Preserve different acknowledged projections (summaries).
+                if replica.is_none()
+                    || local
+                        .as_ref()
+                        .zip(r.as_ref())
+                        .is_some_and(|(l, r)| l.equivalent(&r.item))
+                {
+                    store::save_replica(
+                        conn,
+                        c.id,
+                        &key,
+                        r.as_ref().map(|r| r.id.as_str()),
+                        local.as_ref(),
+                        r.as_ref().map(|r| &r.item),
+                        "synced",
+                        None,
+                    )?;
+                }
+            }
+            Decision::Import => {
+                if let Some(r) = &r {
+                    fetch_item(app, conn, c, client, dir, &key, r)?;
+                }
+                let applied = conn.transaction::<bool,Error,_>(|conn|{
+                    if github_status { crate::protection::lock(conn,repo.id)?; }
+                    lock_native(conn,repo.id,&key)?;
+                    let (_,latest_repo)=local::load_repo(conn,repo.id)?;
+                    let latest=local::current(conn,&latest_repo,&key)?;
+                    if skip_native_status(conn, latest.as_ref())? {
+                        return Ok(false);
+                    }
+                    if latest.as_ref().map(|i|&i.data)!=local.as_ref().map(|i|&i.data){return Err(Error::new(Code::Conflict,"local item changed during sync"));}
+                    if local.as_ref().is_some_and(|i|i.kind=="history") && r.as_ref().is_some_and(|r|r.item.kind=="summary") {
+                        return Err(Error::new(Code::Conflict,"status history is an audit record; change the status at its source and keep the local history record"));
+                    }
+                    let expanded = match (&local,&r) {
+                        (Some(original),Some(r)) => Some(remote::import_projection(original,&r.item,rb.as_ref()).ok_or_else(||Error::new(Code::Conflict,"the remote summary no longer contains a complete record; keep or edit the local record"))?),
+                        _=>r.as_ref().map(|r|r.item.clone()),
+                    };
+                    let incoming=expanded.as_ref();
+                    local::apply(app,conn,&org,&latest_repo,&key,incoming,c)?;
+                    local::emit_collaboration_change(conn,&org,&latest_repo,c,&key,latest.as_ref(),incoming)?;
+                    store::save_replica(conn,c.id,&key,r.as_ref().map(|r|r.id.as_str()),incoming,r.as_ref().map(|r| &r.item),"synced",None)?;
+                    Ok(true)
+                })?;
+                if !applied {
+                    return Ok(());
+                }
+            }
+            Decision::Export => {
+                let parent = local
+                    .as_ref()
+                    .and_then(|i| i.data.get("parent"))
+                    .and_then(Value::as_str);
+                let parent_remote = parent.and_then(|key| {
+                    remote
+                        .get(key)
+                        .map(|r| r.id.clone())
+                        .or_else(|| replicas.get(key).and_then(|p| p.remote_id.clone()))
+                });
+                if c.provider == "github"
+                    && parent.is_some_and(|p| p.starts_with("pr:"))
+                    && parent_remote
+                        .as_deref()
+                        .is_some_and(|id| id.starts_with("summary:"))
+                {
+                    return Err(Error::new(
+                        Code::PreconditionFailed,
+                        "waiting for parent GitHub pull request",
+                    ));
+                }
+                if parent.is_some_and(|parent| {
+                    replicas
+                        .get(parent)
+                        .is_some_and(|p| p.outcome == "skipped" && p.remote_id.is_none())
+                }) {
+                    store::save_replica(
+                        conn,
+                        c.id,
+                        &key,
+                        None,
+                        local.as_ref(),
+                        None,
+                        "skipped",
+                        None,
+                    )?;
+                    store::save_object(conn, c.repo_id, &key, local.as_ref(), "local")?;
+                    return Ok(());
+                }
+                let actor = local.as_ref().and_then(|i| i.actor);
+                let purpose = if key.starts_with("ref:") {
+                    "mirror_git_push"
+                } else {
+                    "mirror_api"
+                };
+                let mut acting = remote::client_for(app, conn, c, actor, purpose)?;
+                let mut outbound = local.as_ref().map(std::borrow::Cow::Borrowed);
+                if c.provider == "github"
+                    && key.starts_with("pr:")
+                    && r.as_ref().is_none_or(|r| r.item.kind == "summary")
+                {
+                    if let Some(pr) = outbound
+                        .as_mut()
+                        .filter(|pr| text(&pr.data, "head_remote").is_empty())
+                    {
+                        if let Some(project) = github_fork_project(conn, c, &key)? {
+                            pr.to_mut().data["head_remote"] = json!(format!("github:{project}"));
+                        }
+                    }
+                }
+                let mut written = remote::write(
+                    app,
+                    c,
+                    &acting,
+                    dir,
+                    &key,
+                    outbound.as_deref(),
+                    r.as_ref(),
+                    parent_remote.as_deref(),
+                );
+                if acting.user
+                    && written.as_ref().is_err_and(|e| {
+                        e.code == Code::Forbidden
+                            || e.code == Code::Unauthenticated
+                            || (key.starts_with("ref:") && e.code == Code::PreconditionFailed)
+                    })
+                {
+                    if let Some(actor) = actor.filter(|_| {
+                        written
+                            .as_ref()
+                            .is_err_and(|e| e.code == Code::Unauthenticated)
+                    }) {
+                        if c.provider == "github" {
+                            crate::github_link::mark_broken(
+                                conn,
+                                actor,
+                                "destination refused the linked token; reconnect this account",
+                            );
+                        }
+                        diesel::sql_query("UPDATE sync_links SET broken_reason=$4 WHERE identity_id=$1 AND provider=$2 AND host=$3").bind::<SqlUuid,_>(actor).bind::<Text,_>(&c.provider).bind::<Text,_>(&c.host).bind::<Text,_>("destination refused the linked token; reconnect this account").execute(conn)?;
+                    }
+                    acting = remote::client_for(app, conn, c, None, purpose)?;
+                    written = remote::write(
+                        app,
+                        c,
+                        &acting,
+                        dir,
+                        &key,
+                        outbound.as_deref(),
+                        r.as_ref(),
+                        parent_remote.as_deref(),
+                    );
+                }
+                let written = written?;
+                store::save_replica(
+                    conn,
+                    c.id,
+                    &key,
+                    written.id.as_deref(),
+                    local.as_ref(),
+                    written.remote.as_ref(),
+                    if written.skipped { "skipped" } else { "synced" },
+                    None,
+                )?;
+                if let (Some(id), Some(item)) = (written.id, written.remote) {
+                    remote.insert(
+                        key.clone(),
+                        remote::RemoteItem {
+                            id,
+                            key: Some(key.clone()),
+                            item,
+                            raw: Value::Null,
+                        },
+                    );
+                }
+                if let Some(updated) = store::replica(conn, c.id, &key)? {
+                    replicas.insert(key.clone(), updated);
+                }
+            }
+            Decision::Conflict => unreachable!(),
+        }
+        if let Some(conflict) = own_conflict {
+            conn.transaction::<(), Error, _>(|conn| {
+                diesel::sql_query("UPDATE sync_conflicts SET resolved_at=now() WHERE id=$1")
+                    .bind::<SqlUuid, _>(conflict.id)
+                    .execute(conn)?;
+                local::emit(conn, &org, &repo, "sync_resolved", &key, None)
+            })?;
+        }
+        // Keep complete native records, including those exported as a summary.
+        let (_, repo) = local::load_repo(conn, c.repo_id)?;
+        let fresh = local::current(conn, &repo, &key)?;
+        let source = if decision == Decision::Import
+            || preferred.as_deref() == Some(c.id.to_string().as_str())
+        {
+            c.id.to_string()
+        } else {
+            store::object(conn, c.repo_id, &key)?
+                .filter(|o| {
+                    serde_json::from_value::<Item>(o.payload.clone())
+                        .is_ok_and(|old| fresh.as_ref().is_some_and(|f| old.equivalent(f)))
+                })
+                .map(|o| o.source)
+                .unwrap_or_else(|| "local".into())
+        };
+        store::save_object(conn, c.repo_id, &key, fresh.as_ref(), &source)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        if error.code == Code::Conflict {
+            store::save_replica(
+                conn,
+                c.id,
+                &key,
+                r.as_ref().map(|r| r.id.as_str()),
+                lb.as_ref(),
+                rb.as_ref(),
+                "conflict",
+                Some(&error.message),
+            )?;
+            store::record_conflict(conn, c, &key, local.as_ref(), r.as_ref().map(|r| &r.item))?;
+        } else {
+            store::save_replica(
+                conn,
+                c.id,
+                &key,
+                r.as_ref()
+                    .map(|r| r.id.as_str())
+                    .or_else(|| replica.as_ref().and_then(|p| p.remote_id.as_deref())),
+                lb.as_ref(),
+                rb.as_ref(),
+                "blocked",
+                Some(&error.message),
+            )?;
+        }
+        problems.push(format!("{key}: {}", error.message));
+    }
+    Ok(Step::Next)
+}
+
 fn run_locked(
     app: &App,
     conn: &mut vcsstar_db::DbConn,
     c: &store::Connection,
-) -> Result<(), Error> {
+) -> Result<PassSummary, Error> {
     if c.provision_pending {
         if !c.outbound_enabled {
             return Err(Error::new(
@@ -462,17 +1091,41 @@ fn run_locked(
     if !c.setup_done && c.outbound_enabled {
         remote::setup(app, conn, c, &client)?;
     }
+    // The pass start orders this pass against per-object work (see the key
+    // loop) and becomes the watermark of the next partial pass.
+    let started = store::db_now(conn)?;
+    let since = c
+        .pulls_watermark
+        .filter(|_| c.full_pass_after.is_some_and(|due| due > started));
     let (_, repo) = local::load_repo(conn, c.repo_id)?;
     let dir = vcs::hydrate(app, conn, &repo)?;
     let known = local::snapshot(conn, &repo)?;
-    let replicas = store::replicas(conn, c.id)?;
+    // A placeholder belongs to the per-object worker: an export that it
+    // started and did not confirm. The pass recovers it through markers.
+    let replicas: Vec<_> = store::replicas(conn, c.id)?
+        .into_iter()
+        .filter(|r| !r.placeholder())
+        .collect();
     let mut marker_objects = known.clone();
     for saved in store::objects(conn, c.repo_id)? {
         marker_objects
             .entry(saved.object_key)
             .or_insert(serde_json::from_value(saved.payload).map_err(Error::internal)?);
     }
-    let mut remote = read_remote(app, conn, c, &client, &dir, &marker_objects, &replicas)?;
+    let extra = match since {
+        Some(_) => unsynced(&known, &replicas)?,
+        None => remote::Extra::default(),
+    };
+    let (remote, scope) = read_remote(
+        app,
+        conn,
+        c,
+        &client,
+        &dir,
+        &marker_objects,
+        &replicas,
+        since.map(|since| (since, &extra)),
+    )?;
     // Import refs before requests and requests before their comments/reviews.
     let keys: BTreeSet<_> = known
         .keys()
@@ -481,6 +1134,19 @@ fn run_locked(
         .cloned()
         .collect();
     let mut keys: Vec<_> = keys.into_iter().collect();
+    let replicas: BTreeMap<_, _> = replicas
+        .into_iter()
+        .map(|r| (r.object_key.clone(), r))
+        .collect();
+    if let Some(scope) = &scope {
+        let mut scoped = Vec::with_capacity(keys.len());
+        for key in keys {
+            if in_scope(&key, scope, &remote, &known, &replicas)? {
+                scoped.push(key);
+            }
+        }
+        keys = scoped;
+    }
     // Publish new branches first. Preserve an existing comparison long
     // enough to create its PR if the merge also advanced or deleted a ref.
     let deferred = if c.provider == "github" && c.outbound_enabled {
@@ -501,464 +1167,59 @@ fn run_locked(
             4
         }
     });
-    let mut replicas: BTreeMap<_, _> = replicas
-        .into_iter()
-        .map(|r| (r.object_key.clone(), r))
-        .collect();
-    let mut problems = Vec::new();
+    let mut cx = Cx {
+        app,
+        c,
+        client: &client,
+        dir: &dir,
+        remote,
+        replicas,
+        problems: Vec::new(),
+    };
     for key in keys {
-        let current = store::connection(conn, c.id)?;
-        if current.paused || (!current.inbound_enabled && !current.outbound_enabled) {
-            break;
-        }
-        // Reload local rows: another API request may have changed them while
-        // the remote was read, or the preceding ref import changed a PR.
-        let (org, repo) = local::load_repo(conn, c.repo_id)?;
-        let local = local::current(conn, &repo, &key)?;
-        let r = remote.get(&key).cloned();
-        if !replicas.contains_key(&key) {
-            if let (Some(local), Some(r)) = (&local, &r) {
-                if r.key.as_deref() == Some(key.as_str())
-                    && remote::expand_projection(local, &r.item)
-                        .is_some_and(|expanded| expanded.equivalent(local))
-                {
-                    store::save_replica(
-                        conn,
-                        c.id,
-                        &key,
-                        Some(&r.id),
-                        Some(local),
-                        Some(&r.item),
-                        "synced",
-                        None,
-                    )?;
-                    if let Some(updated) = store::replica(conn, c.id, &key)? {
-                        replicas.insert(key.clone(), updated);
-                    }
-                }
-            }
-        }
-        let replica = replicas.get(&key).cloned();
-        let lb = replica
-            .as_ref()
-            .map(|p| store::item(&p.local_base))
-            .transpose()?
-            .flatten();
-        let rb = replica
-            .as_ref()
-            .map(|p| store::item(&p.remote_base))
-            .transpose()?
-            .flatten();
-        if r.as_ref().is_some_and(|r| r.item.kind == "collision") {
-            store::record_conflict(conn, c, &key, local.as_ref(), r.as_ref().map(|r| &r.item))?;
-            problems.push(format!(
-                "{key}: duplicate remote markers; repair the affected records"
-            ));
+        // The per-object worker can change a key while this pass runs. It
+        // holds the key lock while it works; a replica it wrote after this
+        // pass read the destination makes the pass's copy stale. The next
+        // pass reads that key again.
+        if !try_key_lock(conn, c.id, &key)? {
             continue;
         }
-        let mut decision = decide(
-            local.as_ref(),
-            r.as_ref().map(|r| &r.item),
-            lb.as_ref(),
-            rb.as_ref(),
-        );
-        if c.provider == "github" && c.outbound_enabled && key.starts_with("pr:") {
-            let retry_omitted = decision == Decision::Equal
-                && local.is_some()
-                && r.is_none()
-                && lb.is_some()
-                && rb.is_none();
-            let repair = local.as_ref().zip(r.as_ref()).is_some_and(|(pr, copy)| {
-                copy.key.as_deref() == Some(&key)
-                    && ((decision == Decision::Equal && copy.item.kind == "summary")
-                        || remote::resume_github_pr(
-                            pr,
-                            copy,
-                            rb.as_ref(),
-                            replica.as_ref().and_then(|p| p.remote_id.as_deref()),
-                        ))
-            });
-            if retry_omitted || repair {
-                decision = Decision::Export;
-            } else if rb.as_ref().is_some_and(|old| old.kind == "summary")
-                && r.as_ref().is_some_and(|copy| copy.item.kind == "pr")
-            {
-                decision = Decision::Conflict;
+        let step = (|| -> Result<Step, Error> {
+            let fresh = store::replica(conn, c.id, &key)?;
+            if fresh.as_ref().is_some_and(|r| r.updated_at > started) {
+                return Ok(Step::Next);
             }
-        }
-        // Importing a target ref updates base_sha on its open PRs before
-        // the worker reads their metadata. That derived change belongs to
-        // the same merge as the remote PR transition.
-        let merged_base_move = decision == Decision::Conflict
-            && local.as_ref().zip(lb.as_ref()).zip(r.as_ref()).is_some_and(
-                |((now, old), remote)| {
-                    if now.kind != "pr"
-                        || old.kind != "pr"
-                        || remote.item.kind != "pr"
-                        || now.data["state"] != "open"
-                        || remote.item.data["state"] != "merged"
-                        || now.data["base_ref"] != remote.item.data["base_ref"]
-                        || now.data["base_sha"] != remote.item.data["merge_sha"]
-                    {
-                        return false;
-                    }
-                    let mut prior = now.data.clone();
-                    prior["base_sha"] = old.data["base_sha"].clone();
-                    prior == old.data
-                },
-            );
-        if merged_base_move {
-            decision = Decision::Import;
-        }
-        // A GitHub echo can differ from both baselines. Acknowledge only the
-        // remote side so a pending local status can still be exported.
-        let github_status = c.provider == "github" && key.starts_with("status:");
-        let skip_native_status =
-            |conn: &mut PgConnection, observed: Option<&Item>| -> Result<bool, Error> {
-                if !github_status
-                    || !crate::github_sync::native_reporter(conn, observed.and_then(|i| i.actor))?
-                {
-                    return Ok(false);
-                }
-                store::save_replica(
-                    conn,
-                    c.id,
-                    &key,
-                    r.as_ref().map(|r| r.id.as_str()),
-                    lb.as_ref(),
-                    r.as_ref().map(|r| &r.item),
-                    "skipped",
-                    Some("ignored status set by a local reporter"),
-                )?;
-                Ok(true)
-            };
-        if c.inbound_enabled
-            && matches!(decision, Decision::Import | Decision::Conflict)
-            && skip_native_status(conn, local.as_ref())?
-        {
-            continue;
-        }
-        let existing = store::object_conflicts(conn, c.repo_id, &key)?;
-        let preferred = store::policy(conn, c.repo_id)?.and_then(|p| p.preferred_source);
-        if existing.iter().any(|f| f.connection_id != c.id)
-            && preferred.as_deref() != Some(c.id.to_string().as_str())
-        {
-            continue;
-        }
-        let own_conflict = existing.iter().find(|f| f.connection_id == c.id);
-        if let Some(conflict) = own_conflict.filter(|f| f.resolution.is_some()) {
-            let unchanged = store::item(&conflict.local_value)?
-                .as_ref()
-                .map(|i| &i.data)
-                == local.as_ref().map(|i| &i.data)
-                && store::item(&conflict.remote_value)?
-                    .as_ref()
-                    .map(|i| &i.data)
-                    == r.as_ref().map(|r| &r.item.data);
-            if unchanged {
-                decision = if conflict.resolution.as_deref() == Some("remote") {
-                    Decision::Import
-                } else {
-                    Decision::Export
-                };
-            } else {
-                diesel::sql_query(
-                    "UPDATE sync_conflicts SET resolution=NULL,resolved_by=NULL WHERE id=$1",
-                )
-                .bind::<SqlUuid, _>(conflict.id)
-                .execute(conn)?;
-                decision = Decision::Conflict;
-            }
-        } else if decision == Decision::Conflict || (own_conflict.is_some() && !merged_base_move) {
-            decision = match preferred.as_deref() {
-                Some("local") => Decision::Export,
-                Some(id) if id == c.id.to_string() => Decision::Import,
-                Some(id)
-                    if store::object(conn, c.repo_id, &key)?.is_some_and(|o| o.source == id) =>
-                {
-                    Decision::Export
-                }
-                _ => Decision::Conflict,
-            };
-        }
-        if decision == Decision::Conflict {
-            conn.transaction::<(), Error, _>(|conn| {
-                store::save_replica(
-                    conn,
-                    c.id,
-                    &key,
-                    r.as_ref().map(|r| r.id.as_str()),
-                    lb.as_ref(),
-                    rb.as_ref(),
-                    "conflict",
-                    None,
-                )?;
-                store::record_conflict(conn, c, &key, local.as_ref(), r.as_ref().map(|r| &r.item))?;
-                if own_conflict.is_none() {
-                    local::emit(conn, &org, &repo, "sync_conflict", &key, None)?;
-                }
-                Ok(())
-            })?;
-            continue;
-        }
-        // Recheck after conflict policy selects a direction. Keep the old
-        // baselines for deferred work so that enabling it catches up. An item
-        // already in progress can finish; the next item uses current settings.
-        let current = store::connection(conn, c.id)?;
-        if current.paused || (!current.inbound_enabled && !current.outbound_enabled) {
-            break;
-        }
-        if (decision == Decision::Import && !current.inbound_enabled)
-            || (decision == Decision::Export && !current.outbound_enabled)
-        {
-            continue;
-        }
-        let result = (|| -> Result<(), Error> {
-            match decision {
-                Decision::Equal => {
-                    // Preserve different acknowledged projections (summaries).
-                    if replica.is_none()
-                        || local
-                            .as_ref()
-                            .zip(r.as_ref())
-                            .is_some_and(|(l, r)| l.equivalent(&r.item))
-                    {
-                        store::save_replica(
-                            conn,
-                            c.id,
-                            &key,
-                            r.as_ref().map(|r| r.id.as_str()),
-                            local.as_ref(),
-                            r.as_ref().map(|r| &r.item),
-                            "synced",
-                            None,
-                        )?;
-                    }
-                }
-                Decision::Import => {
-                    if let Some(r) = &r {
-                        fetch_item(app, conn, c, &client, &dir, &key, r)?;
-                    }
-                    let applied = conn.transaction::<bool,Error,_>(|conn|{
-                        if github_status { crate::protection::lock(conn,repo.id)?; }
-                        lock_native(conn,repo.id,&key)?;
-                        let (_,latest_repo)=local::load_repo(conn,repo.id)?;
-                        let latest=local::current(conn,&latest_repo,&key)?;
-                        if skip_native_status(conn, latest.as_ref())? {
-                            return Ok(false);
-                        }
-                        if latest.as_ref().map(|i|&i.data)!=local.as_ref().map(|i|&i.data){return Err(Error::new(Code::Conflict,"local item changed during sync"));}
-                        if local.as_ref().is_some_and(|i|i.kind=="history") && r.as_ref().is_some_and(|r|r.item.kind=="summary") {
-                            return Err(Error::new(Code::Conflict,"status history is an audit record; change the status at its source and keep the local history record"));
-                        }
-                        let expanded = match (&local,&r) {
-                            (Some(original),Some(r)) => Some(remote::import_projection(original,&r.item,rb.as_ref()).ok_or_else(||Error::new(Code::Conflict,"the remote summary no longer contains a complete record; keep or edit the local record"))?),
-                            _=>r.as_ref().map(|r|r.item.clone()),
-                        };
-                        let incoming=expanded.as_ref();
-                        local::apply(app,conn,&org,&latest_repo,&key,incoming,c)?;
-                        local::emit_collaboration_change(conn,&org,&latest_repo,c,&key,latest.as_ref(),incoming)?;
-                        store::save_replica(conn,c.id,&key,r.as_ref().map(|r|r.id.as_str()),incoming,r.as_ref().map(|r| &r.item),"synced",None)?;
-                        Ok(true)
-                    })?;
-                    if !applied {
-                        return Ok(());
-                    }
-                }
-                Decision::Export => {
-                    let parent = local
-                        .as_ref()
-                        .and_then(|i| i.data.get("parent"))
-                        .and_then(Value::as_str);
-                    let parent_remote = parent.and_then(|key| {
-                        remote
-                            .get(key)
-                            .map(|r| r.id.clone())
-                            .or_else(|| replicas.get(key).and_then(|p| p.remote_id.clone()))
-                    });
-                    if c.provider == "github"
-                        && parent.is_some_and(|p| p.starts_with("pr:"))
-                        && parent_remote
-                            .as_deref()
-                            .is_some_and(|id| id.starts_with("summary:"))
-                    {
-                        return Err(Error::new(
-                            Code::PreconditionFailed,
-                            "waiting for parent GitHub pull request",
-                        ));
-                    }
-                    if parent.is_some_and(|parent| {
-                        replicas
-                            .get(parent)
-                            .is_some_and(|p| p.outcome == "skipped" && p.remote_id.is_none())
-                    }) {
-                        store::save_replica(
-                            conn,
-                            c.id,
-                            &key,
-                            None,
-                            local.as_ref(),
-                            None,
-                            "skipped",
-                            None,
-                        )?;
-                        store::save_object(conn, c.repo_id, &key, local.as_ref(), "local")?;
-                        return Ok(());
-                    }
-                    let actor = local.as_ref().and_then(|i| i.actor);
-                    let purpose = if key.starts_with("ref:") {
-                        "mirror_git_push"
-                    } else {
-                        "mirror_api"
-                    };
-                    let mut acting = remote::client_for(app, conn, c, actor, purpose)?;
-                    let mut outbound = local.as_ref().map(std::borrow::Cow::Borrowed);
-                    if c.provider == "github"
-                        && key.starts_with("pr:")
-                        && r.as_ref().is_none_or(|r| r.item.kind == "summary")
-                    {
-                        if let Some(pr) = outbound
-                            .as_mut()
-                            .filter(|pr| text(&pr.data, "head_remote").is_empty())
-                        {
-                            if let Some(project) = github_fork_project(conn, c, &key)? {
-                                pr.to_mut().data["head_remote"] =
-                                    json!(format!("github:{project}"));
-                            }
-                        }
-                    }
-                    let mut written = remote::write(
-                        app,
-                        c,
-                        &acting,
-                        &dir,
-                        &key,
-                        outbound.as_deref(),
-                        r.as_ref(),
-                        parent_remote.as_deref(),
-                    );
-                    if acting.user
-                        && written.as_ref().is_err_and(|e| {
-                            e.code == Code::Forbidden
-                                || e.code == Code::Unauthenticated
-                                || (key.starts_with("ref:") && e.code == Code::PreconditionFailed)
-                        })
-                    {
-                        if let Some(actor) = actor.filter(|_| {
-                            written
-                                .as_ref()
-                                .is_err_and(|e| e.code == Code::Unauthenticated)
-                        }) {
-                            if c.provider == "github" {
-                                crate::github_link::mark_broken(
-                                    conn,
-                                    actor,
-                                    "destination refused the linked token; reconnect this account",
-                                );
-                            }
-                            diesel::sql_query("UPDATE sync_links SET broken_reason=$4 WHERE identity_id=$1 AND provider=$2 AND host=$3").bind::<SqlUuid,_>(actor).bind::<Text,_>(&c.provider).bind::<Text,_>(&c.host).bind::<Text,_>("destination refused the linked token; reconnect this account").execute(conn)?;
-                        }
-                        acting = remote::client_for(app, conn, c, None, purpose)?;
-                        written = remote::write(
-                            app,
-                            c,
-                            &acting,
-                            &dir,
-                            &key,
-                            outbound.as_deref(),
-                            r.as_ref(),
-                            parent_remote.as_deref(),
-                        );
-                    }
-                    let written = written?;
-                    store::save_replica(
-                        conn,
-                        c.id,
-                        &key,
-                        written.id.as_deref(),
-                        local.as_ref(),
-                        written.remote.as_ref(),
-                        if written.skipped { "skipped" } else { "synced" },
-                        None,
-                    )?;
-                    if let (Some(id), Some(item)) = (written.id, written.remote) {
-                        remote.insert(
-                            key.clone(),
-                            remote::RemoteItem {
-                                id,
-                                key: Some(key.clone()),
-                                item,
-                                raw: Value::Null,
-                            },
-                        );
-                    }
-                    if let Some(updated) = store::replica(conn, c.id, &key)? {
-                        replicas.insert(key.clone(), updated);
-                    }
-                }
-                Decision::Conflict => unreachable!(),
-            }
-            if let Some(conflict) = own_conflict {
-                conn.transaction::<(), Error, _>(|conn| {
-                    diesel::sql_query("UPDATE sync_conflicts SET resolved_at=now() WHERE id=$1")
-                        .bind::<SqlUuid, _>(conflict.id)
-                        .execute(conn)?;
-                    local::emit(conn, &org, &repo, "sync_resolved", &key, None)
-                })?;
-            }
-            // Keep complete native records, including those exported as a summary.
-            let (_, repo) = local::load_repo(conn, c.repo_id)?;
-            let fresh = local::current(conn, &repo, &key)?;
-            let source = if decision == Decision::Import
-                || preferred.as_deref() == Some(c.id.to_string().as_str())
-            {
-                c.id.to_string()
-            } else {
-                store::object(conn, c.repo_id, &key)?
-                    .filter(|o| {
-                        serde_json::from_value::<Item>(o.payload.clone())
-                            .is_ok_and(|old| fresh.as_ref().is_some_and(|f| old.equivalent(f)))
-                    })
-                    .map(|o| o.source)
-                    .unwrap_or_else(|| "local".into())
-            };
-            store::save_object(conn, c.repo_id, &key, fresh.as_ref(), &source)?;
-            Ok(())
+            process_key(&mut cx, conn, &key)
         })();
-        if let Err(error) = result {
-            if error.code == Code::Conflict {
-                store::save_replica(
-                    conn,
-                    c.id,
-                    &key,
-                    r.as_ref().map(|r| r.id.as_str()),
-                    lb.as_ref(),
-                    rb.as_ref(),
-                    "conflict",
-                    Some(&error.message),
-                )?;
-                store::record_conflict(conn, c, &key, local.as_ref(), r.as_ref().map(|r| &r.item))?;
-            } else {
-                store::save_replica(
-                    conn,
-                    c.id,
-                    &key,
-                    r.as_ref()
-                        .map(|r| r.id.as_str())
-                        .or_else(|| replica.as_ref().and_then(|p| p.remote_id.as_deref())),
-                    lb.as_ref(),
-                    rb.as_ref(),
-                    "blocked",
-                    Some(&error.message),
-                )?;
-            }
-            problems.push(format!("{key}: {}", error.message));
+        key_unlock(conn, c.id, &key)?;
+        match step? {
+            Step::Next => {}
+            Step::Stop => break,
         }
     }
+    let problems = cx.problems;
     let error = (!problems.is_empty()).then(|| problems.join("; "));
-    diesel::sql_query("UPDATE sync_connections SET completed=GREATEST(completed,$2),poll_after=CASE WHEN requested>$2 THEN now() ELSE now()+interval '60 seconds' END,last_success_at=CASE WHEN $3::text IS NULL THEN now() ELSE last_success_at END,last_error=$3 WHERE id=$1")
-        .bind::<SqlUuid,_>(c.id).bind::<BigInt,_>(c.requested).bind::<diesel::sql_types::Nullable<Text>,_>(error).execute(conn)?;
-    Ok(())
+    store::finish_pass(
+        conn,
+        c,
+        started,
+        scope.is_none(),
+        error.as_deref(),
+        app.config.sync_poll_interval,
+        app.config.sync_full_interval,
+    )?;
+    Ok(PassSummary {
+        full: scope.is_none(),
+        calls: client.calls(),
+        problems: !problems.is_empty(),
+    })
+}
+
+/// What one pass did, for its log line and metrics.
+pub(super) struct PassSummary {
+    pub full: bool,
+    pub calls: u64,
+    pub problems: bool,
 }
 
 /// Authenticate before recording the notification and waking its connection.
@@ -1011,6 +1272,33 @@ pub fn accept_webhook(
         return Err(Error::invalid(
             "webhook project does not match this connection",
         ));
+    }
+    // A webhook that names its records becomes one per-record task. The
+    // body is stored first; without the task, a pass reads the change.
+    if app.config.sync_item_workers > 0
+        && c.inbound_enabled
+        && !c.paused
+        && super::item::webhook_targets(&c, &value).is_some()
+    {
+        let digest = store::archive_webhook(&mut conn, c.id, &value)?;
+        let task = super::item::Task {
+            connection_id: c.id,
+            key: None,
+            webhook: Some(digest.clone()),
+            attempt: 0,
+        };
+        match app.submit_task(
+            super::item::WEBHOOK_QUEUE,
+            &super::item::webhook_submission_key(c.id, &digest),
+            super::item::encode(&task),
+            super::item::WEBHOOK_PRIORITY,
+        ) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.code == Code::AlreadyExists => return Ok(()),
+            Err(e) => {
+                tracing::warn!(connection=%c.id, error=%e.message, "webhook task submission failed; requesting a pass");
+            }
+        }
     }
     store::receive_webhook(&mut conn, c.id, &value)
 }

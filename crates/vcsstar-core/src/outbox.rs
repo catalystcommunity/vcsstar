@@ -86,7 +86,17 @@ pub fn emit(conn: &mut PgConnection, e: Emit<'_>) -> Result<i64, Error> {
         .values(&row)
         .execute(conn)?;
     if let Some(repo_id) = e.repo_id {
-        crate::star::store::wake(conn, repo_id)?;
+        // A change that a connection imported must not wake that same
+        // connection: its pass already holds the result. Other connections
+        // still receive the change. The dispatcher sends a change that
+        // `star::item` can export as per-object tasks, so such an event
+        // does not request a full pass.
+        let source = origin
+            .as_deref()
+            .and_then(|o| uuid::Uuid::parse_str(o).ok());
+        if !crate::star::item::covered(e.kind) {
+            crate::star::store::wake_except(conn, repo_id, source)?;
+        }
     }
     Ok(seq)
 }

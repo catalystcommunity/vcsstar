@@ -29,3 +29,6 @@ temp_*
 
 # requests
 request*.md
+
+# Core dumps
+Core.*

@@ -26,6 +26,12 @@ use crate::queue::{Claimed, Queue};
 
 pub const QUEUE: &str = "ingest:github";
 
+thread_local! {
+    /// Webhook bodies stored for connections in this attempt. They are
+    /// submitted as per-record tasks after the database commit.
+    static STORED: std::cell::RefCell<Vec<(uuid::Uuid, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// What the receiver captured: the raw body plus the headers that matter.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GithubInbound {
@@ -94,7 +100,30 @@ fn handle(app: &App, q: &Queue, claimed: &Claimed) -> anyhow::Result<()> {
         return Ok(());
     };
     let mut conn = app.conn()?;
-    let retry = conn.transaction::<_, anyhow::Error, _>(|conn| apply_attempt(app, conn, &item))?;
+    STORED.with(|s| s.borrow_mut().clear());
+    let retry = conn.transaction::<_, anyhow::Error, _>(|conn| apply_attempt(app, conn, &item));
+    let stored = STORED.with(|s| std::mem::take(&mut *s.borrow_mut()));
+    let retry = retry?;
+    // After the commit: a task names a stored body. A failed submission
+    // requests a pass instead, which reads the same change.
+    for (connection, digest) in stored {
+        let task = vcsstar_core::star::item::Task {
+            connection_id: connection,
+            key: None,
+            webhook: Some(digest.clone()),
+            attempt: 0,
+        };
+        let submitted = q.submit(
+            vcsstar_core::star::item::WEBHOOK_QUEUE,
+            &vcsstar_core::star::item::webhook_submission_key(connection, &digest),
+            vcsstar_core::star::item::encode(&task),
+            vcsstar_core::star::item::WEBHOOK_PRIORITY,
+        );
+        if let Err(e) = submitted {
+            tracing::warn!(error=%e, %connection, "webhook task submission failed; requesting a pass");
+            vcsstar_core::star::store::wake_connection(&mut conn, connection)?;
+        }
+    }
     let held = if retry {
         q.park(
             &current,
@@ -238,10 +267,25 @@ fn process(
     .bind::<Text, _>(full)
     .load::<vcsstar_core::star::store::Connection>(conn)?;
     if !connections.is_empty() {
+        let mut fast = false;
         for c in connections {
-            vcsstar_core::star::store::receive_webhook(conn, c.id, body)?;
+            if app.config.sync_item_workers > 0
+                && c.inbound_enabled
+                && !c.paused
+                && vcsstar_core::star::item::webhook_targets(&c, body).is_some()
+            {
+                let digest = vcsstar_core::star::store::archive_webhook(conn, c.id, body)?;
+                STORED.with(|s| s.borrow_mut().push((c.id, digest)));
+                fast = true;
+            } else {
+                vcsstar_core::star::store::receive_webhook(conn, c.id, body)?;
+            }
         }
-        return Ok("connection sync requested".into());
+        return Ok(if fast {
+            "connection record sync queued".into()
+        } else {
+            "connection sync requested".into()
+        });
     }
     let Some(state) = mirror::state_for(conn, repo_id)?
         .filter(|s| s.provider == "github" && s.github_repo.eq_ignore_ascii_case(full))

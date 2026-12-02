@@ -22,6 +22,9 @@ Each destination keeps control of its own access rules.
 - GitHub and GitLab imports include closed and merged requests, comments,
   reviews, and statuses. Each connection has separate mappings and sync
   progress. API limits can use attributed summaries.
+- A comment, status, request, or ref change syncs as one record task, in
+  seconds. Most connection passes read only changed requests; a full pass
+  runs every six hours.
 - Conflict policies select a preferred source or an assigned resolver.
   Conflicts stop only the affected item. See [GitLab and sync setup](docs/gitlab.md)
   for setup, API operations, and prototype limits.

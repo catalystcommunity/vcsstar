@@ -73,6 +73,20 @@ pub struct Config {
     /// repacked into one by the `repack-worker` role
     /// (`VCSSTAR__REPACK_MIN_SEGMENTS`, default 20).
     pub repack_min_segments: i64,
+    /// Connection pass threads per `mirror-worker` node
+    /// (`VCSSTAR__SYNC_PASS_WORKERS`, default 2, at least 1). The first
+    /// takes the oldest due connection; the others take requested ones first.
+    pub sync_pass_workers: usize,
+    /// Per-object sync threads per `mirror-worker` node
+    /// (`VCSSTAR__SYNC_ITEM_WORKERS`, default 2; 0 disables the fast path).
+    pub sync_item_workers: usize,
+    /// Wait after a pass before the next scheduled pass of the same
+    /// connection (`VCSSTAR__SYNC_POLL_INTERVAL_S`, default 120).
+    pub sync_poll_interval: std::time::Duration,
+    /// Interval between full passes, which read every remote record and
+    /// detect deletions (`VCSSTAR__SYNC_FULL_INTERVAL_S`, default 21600).
+    /// The other passes read only the requests that changed.
+    pub sync_full_interval: std::time::Duration,
     /// GitHub REST base (`VCSSTAR__GITHUB_API_BASE`), for tests.
     pub github_api_base: String,
     /// Base of GitHub git URLs (`VCSSTAR__GITHUB_GIT_BASE`, default
@@ -292,6 +306,25 @@ impl Config {
             repack_min_segments: var("REPACK_MIN_SEGMENTS")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(20),
+            sync_pass_workers: var("SYNC_PASS_WORKERS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(2usize)
+                .max(1),
+            sync_item_workers: var("SYNC_ITEM_WORKERS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(2),
+            sync_poll_interval: std::time::Duration::from_secs(
+                var("SYNC_POLL_INTERVAL_S")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(120u64)
+                    .max(10),
+            ),
+            sync_full_interval: std::time::Duration::from_secs(
+                var("SYNC_FULL_INTERVAL_S")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(21600u64)
+                    .max(60),
+            ),
             github_api_base: var("GITHUB_API_BASE")
                 .unwrap_or_else(|| "https://api.github.com".into()),
             github_git_base: var("GITHUB_GIT_BASE")

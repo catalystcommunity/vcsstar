@@ -47,3 +47,17 @@ data:
   VCSSTAR__OBJECT_STORE_BUCKET: {{ $.Values.objectStore.bucket | quote }}
   VCSSTAR__OBJECT_STORE_REGION: {{ $.Values.objectStore.region | quote }}
   {{- end }}
+  {{- with .Values.sync }}
+  {{- if .passWorkers }}
+  VCSSTAR__SYNC_PASS_WORKERS: {{ .passWorkers | quote }}
+  {{- end }}
+  {{- if not (kindIs "invalid" .itemWorkers) }}
+  VCSSTAR__SYNC_ITEM_WORKERS: {{ .itemWorkers | quote }}
+  {{- end }}
+  {{- if .pollIntervalS }}
+  VCSSTAR__SYNC_POLL_INTERVAL_S: {{ .pollIntervalS | quote }}
+  {{- end }}
+  {{- if .fullIntervalS }}
+  VCSSTAR__SYNC_FULL_INTERVAL_S: {{ .fullIntervalS | quote }}
+  {{- end }}
+  {{- end }}

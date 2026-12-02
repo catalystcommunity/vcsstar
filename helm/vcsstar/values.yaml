@@ -165,3 +165,17 @@ otlp:
   endpoint: ""
   # Defaults to the release name.
   serviceName: ""
+
+# Repository connection sync, for each pod. Empty values use the server
+# defaults.
+sync:
+  # Threads that run connection passes (default 2, at least 1).
+  passWorkers:
+  # Threads that sync one record from the sync:item and sync:webhook
+  # queues (default 2). 0 disables them; passes then do all work.
+  itemWorkers:
+  # Seconds between passes of an idle connection (default 120).
+  pollIntervalS:
+  # Seconds between full passes (default 21600). Other passes read only
+  # changed requests.
+  fullIntervalS:

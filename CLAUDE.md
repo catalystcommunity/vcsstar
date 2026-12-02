@@ -191,7 +191,7 @@ helm/                    chart for the catalyst cluster
   The cache directory is ephemeral (emptyDir) by default; the object store
   is the truth and the warm pass rebuilds the cache after a restart.
   Metrics `vcsstar_cache_warm_total{outcome}`, `vcsstar_repack_total{outcome}`.
-- Queues: `hooks:{endpoint_id}`, `mirror:{org}/{repo}`, `ingest:github`.
+- Queues: `hooks:{endpoint_id}`, `mirror:{org}/{repo}`, `ingest:github`, `sync:item`, `sync:webhook`.
   Task payloads are CBOR pointers; the desired state is read from Postgres
   when the task runs.
 - Mirror credentials: `secret_ref` is `env:<VAR>` or `stored` (sealed with
@@ -261,14 +261,54 @@ helm/                    chart for the catalyst cluster
 - Sync description, default branch, and archive state only. Do not sync
   visibility, membership, permissions, or protection rules. Local ref
   imports must obey local protections too.
-- Two sync workers per pod read due connections from Postgres. One worker
-  takes the oldest due connection. The other gives priority to requested
-  changes. Both skip repositories with active passes. A wake increments
-  the requested generation and preserves the position of a due connection.
-  A pass acknowledges the generation that it read under the repository
-  lock. Pending changes get another turn after the pass.
+- Pass workers (`VCSSTAR__SYNC_PASS_WORKERS`, default 2) read due
+  connections from Postgres. Even-numbered ones take the oldest due
+  connection; odd-numbered ones give priority to requested changes. All
+  skip repositories with active passes. A wake increments the requested
+  generation and preserves the position of a due connection. A pass
+  acknowledges the generation that it read under the repository lock.
+  Pending changes get another turn after the pass. An idle connection is
+  due every `VCSSTAR__SYNC_POLL_INTERVAL_S` (120).
+- Object workers (`VCSSTAR__SYNC_ITEM_WORKERS`, default 2; 0 disables)
+  run `star::item`. Queues: `sync:item` (dispatcher, one task per record,
+  connection, and event seq; priority 100) and `sync:webhook` (stored body
+  digest; priority 50). Retries park at priority 10, six attempts, then
+  the connection is woken. Keys are per event because corndogs keeps a
+  keyed receipt for its retention time (1 h in production) after
+  completion.
+- `outbox::emit` wakes connections only for kinds that
+  `item::covered` does not cover, and never the connection named by the
+  event origin (an import does not wake its own connection).
+- A task takes the per-record advisory lock (`pg_try_advisory_lock(int4,
+  int4)`, a keyspace apart from the repository lock), reads one remote
+  record (`remote::read_one`), and runs `engine::process_key`. Before a
+  create it writes a placeholder replica (`outcome='exporting'`, no
+  remote id); passes ignore placeholders and recover by marker. A task
+  defers (wakes the connection, sets `full_pass_after` now) for new
+  remote records, conflicts, legacy-owned records, placeholders, a 404,
+  and unsupported keys. A pass skips a key whose replica changed after
+  the pass started.
+- Passes are partial unless `full_pass_after` is due (every
+  `VCSSTAR__SYNC_FULL_INTERVAL_S`, 21600; policy changes, resolutions,
+  `sync-now`, and deferred tasks make it due). A partial pass reads all
+  refs, requests updated since `pulls_watermark` minus five minutes, the
+  requests and shas of unsynced local changes (not conflicts), and statuses of changed
+  tips and open requests. It decides only keys in that scope. A pass with
+  problems keeps the old watermark. Migration 30 adds both columns.
+- The REST client sends `If-None-Match` from a per-process ETag cache;
+  a `304` does not count against the GitHub rate limit. Metrics:
+  `vcsstar_sync_wakes_total{kind}`, `vcsstar_sync_passes_total{mode,
+  outcome}`, `vcsstar_sync_pass_milliseconds_total{mode}`,
+  `vcsstar_sync_pass_api_calls_total{mode}`, `vcsstar_sync_items_total{
+  queue,outcome}`, `vcsstar_sync_pending_connections`,
+  `vcsstar_sync_oldest_due_seconds`. Chart: `sync.*` values.
+- `github_health` takes its own pooled connection on each GitHub call, so
+  a sync thread uses two connections at once. Size `VCSSTAR__DB_POOL_SIZE`
+  (default 8) for the thread count.
 - Connection webhooks use `/hooks/sync/<connection-id>`. Authenticate the
-  request, then save the body and wake the connection in one transaction.
+  request. A body that `item::webhook_targets` maps to records is stored
+  and submitted to `sync:webhook`; other bodies are saved and wake the
+  connection in one transaction. A failed submission wakes the connection.
   A separate worker drains the old Corndogs queue. It saves webhook bodies
   and acknowledges obsolete polls. Manual setup is the default.
 - GitLab uses API v4, HTTPS, and provider/host-scoped PAT credentials.

@@ -145,11 +145,48 @@ team. Only that item stops. The worker applies each native change with its
 outbox event in one transaction. It retains original provider responses
 and records of deleted items. Permission failures remain visible errors.
 
-The `mirror-worker` role runs `sync:connections` tasks. A PostgreSQL advisory
-lock permits one connection pass per repository. Polling retries failed
-work. Incoming webhooks authenticate and enter corndogs before the HTTP
-receiver acknowledges them. The worker stores the raw body and reads the
-remote API. A failed page cannot appear as a set of deleted records.
+The `mirror-worker` role has two types of sync threads in each pod:
+
+- Pass workers (`VCSSTAR__SYNC_PASS_WORKERS`, default 2) read due
+  connections from PostgreSQL. A PostgreSQL advisory lock permits one
+  connection pass per repository. Even-numbered workers take the oldest
+  due connection. Odd-numbered workers take requested connections first.
+- Object workers (`VCSSTAR__SYNC_ITEM_WORKERS`, default 2) sync one record
+  at a time. They claim the corndogs queues `sync:item` (local changes,
+  priority 100) and `sync:webhook` (remote changes, priority 50). A retry
+  goes back at priority 10. `0` disables them; passes then do all work.
+
+A local change that an object task can export does not request a pass.
+The dispatcher submits one task for each record and each connection, with
+a key per outbox event. A change that a connection imported does not go
+back to that connection. Other local changes request a pass as before.
+
+An authenticated webhook that names its records is stored, and one
+`sync:webhook` task names the stored body. Other webhooks request a pass.
+If the submission fails, the receiver requests a pass.
+
+An object task locks its record (a two-key advisory lock) and reads only
+that record at the destination. It applies the same decision as a pass.
+Before it creates a remote record, it writes a placeholder mapping. If the
+answer is lost, the task does not write the record again; the next pass
+finds the marker. A task defers to a pass when the record is new at the
+remote, has a conflict, belongs to a legacy mirror, or has an unclear
+state. A pass skips a record that a task changed after the pass started.
+
+Most passes are partial. A partial pass reads all refs and the requests
+that changed after the last pass (`pulls_watermark`, with a five-minute
+margin). It also reads the statuses of changed tips and open requests, and
+the remote records of local changes that are not synced and have no
+conflict. It does not decide deletions of records that it did not read. A full pass reads all
+records and runs every `VCSSTAR__SYNC_FULL_INTERVAL_S` (default 6 hours),
+after a policy change, a resolution, or a deferred object task. An idle
+connection gets a pass every `VCSSTAR__SYNC_POLL_INTERVAL_S` (default
+120 s). GitHub reads send `If-None-Match`; a `304` answer does not use
+the rate limit.
+
+Incoming webhooks authenticate and enter corndogs or PostgreSQL before the
+HTTP receiver acknowledges them. A failed page cannot appear as a set of
+deleted records.
 
 Enabled legacy mirrors become connections after import. The old GitHub
 executors no longer process those repositories. Legacy tables remain for

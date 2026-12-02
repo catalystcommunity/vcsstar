@@ -181,6 +181,33 @@ impl Queue {
         }
     }
 
+    /// Park the task with a new payload and priority; a retried task can
+    /// wait below new work.
+    pub fn park_with(
+        &self,
+        c: &Claimed,
+        delay: Duration,
+        payload: Vec<u8>,
+        priority: i64,
+    ) -> Result<bool, QueueError> {
+        match self.client.update_guarded_task(UpdateGuardedTaskRequest {
+            operation_id: uuid::Uuid::now_v7().to_string(),
+            uuid: c.uuid.clone(),
+            queue: c.queue.clone(),
+            expected_revision: c.revision,
+            expected_state: Some(c.current_state.clone()),
+            new_state: STATE_BACKOFF.into(),
+            auto_target_state: STATE_PENDING.into(),
+            timeout: delay.as_secs().max(1) as i64,
+            payload: Some(payload),
+            priority: Some(priority),
+        }) {
+            Ok(_) => Ok(true),
+            Err(e) if not_mine(&e) => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     pub fn queues(&self) -> Result<Vec<String>, QueueError> {
         Ok(self.client.get_queues(GetQueuesRequest {})?.queues)
     }
