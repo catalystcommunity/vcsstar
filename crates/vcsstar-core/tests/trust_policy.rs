@@ -181,17 +181,11 @@ fn git(dir: &std::path::Path, args: &[&str]) -> String {
     );
     String::from_utf8(out.stdout).unwrap().trim().into()
 }
-#[test]
-fn protected_refs_need_the_authority_and_current_approval_and_status() {
-    let Some((app, _tmp, admin)) = setup() else {
-        eprintln!("DATABASE_URL unset; skipping");
-        return;
-    };
-    let a = ctx(Some(&admin));
+fn create_repo(app: &App, actor: &ReqCtx) -> t::RepoRef {
     let name = format!("trust{}", uuid::Uuid::now_v7().simple());
     orgs::create(
-        &app,
-        &a,
+        app,
+        actor,
         t::CreateOrgRequest {
             ctx: wire(),
             name: name.clone(),
@@ -201,8 +195,8 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
     )
     .unwrap();
     repos::create(
-        &app,
-        &a,
+        app,
+        actor,
         t::CreateRepoRequest {
             sync_to_github: None,
             ctx: wire(),
@@ -215,11 +209,21 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
         },
     )
     .unwrap();
-    let r = t::RepoRef {
+    t::RepoRef {
         instance: None,
         org: name,
         name: "r".into(),
+    }
+}
+
+#[test]
+fn protected_refs_need_the_authority_and_current_approval_and_status() {
+    let Some((app, _tmp, admin)) = setup() else {
+        eprintln!("DATABASE_URL unset; skipping");
+        return;
     };
+    let a = ctx(Some(&admin));
+    let r = create_repo(&app, &a);
     let mut conn = app.conn().unwrap();
     let (org, repo, _) =
         vcsstar_core::authz::load_repo_visible(&app, &mut conn, &a, &r.org, &r.name).unwrap();
@@ -462,6 +466,134 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
         Source::Connection("other")
     )
     .is_err());
+}
+
+#[test]
+fn merging_one_pr_refreshes_the_open_siblings_base_before_ci_reads_it() {
+    let Some((app, _tmp, admin)) = setup() else {
+        return;
+    };
+    let actor = ctx(Some(&admin));
+    let r = create_repo(&app, &actor);
+    let mut conn = app.conn().unwrap();
+    let (_, repo, _) =
+        vcsstar_core::authz::load_repo_visible(&app, &mut conn, &actor, &r.org, &r.name).unwrap();
+    let dir = vcsstar_core::vcs::hydrate(&app, &mut conn, &repo).unwrap();
+    let tree = git(&dir, &["mktree"]);
+    let base = git(&dir, &["commit-tree", &tree, "-m", "main"]);
+    let first = git(&dir, &["commit-tree", &tree, "-p", &base, "-m", "first"]);
+    let second = git(&dir, &["commit-tree", &tree, "-p", &first, "-m", "second"]);
+    let updates: Vec<_> = [("main", &base), ("first", &first), ("second", &second)]
+        .into_iter()
+        .map(|(branch, sha)| RefUpdate {
+            name: format!("refs/heads/{branch}"),
+            old: None,
+            new: Some(RevId(sha.clone())),
+        })
+        .collect();
+    refs::apply(&mut conn, repo.id, &updates, Some(admin.identity.id)).unwrap();
+    diesel::update(branch_protections::table.filter(branch_protections::repo_id.eq(repo.id)))
+        .set((
+            branch_protections::required_approvals.eq(0),
+            branch_protections::require_base_approval.eq(true),
+            branch_protections::required_checks.eq(vec![Some("Reactorcide Checks".to_owned())]),
+            branch_protections::required_check_reporters.eq(vec![Some(admin.key())]),
+        ))
+        .execute(&mut conn)
+        .unwrap();
+    drop(conn);
+    let open = |branch: &str| {
+        prs::open(
+            &app,
+            &actor,
+            t::OpenPrRequest {
+                ctx: wire(),
+                repo: r.clone(),
+                title: branch.into(),
+                body: None,
+                base_ref: "main".into(),
+                head: t::PrHead {
+                    repo: r.clone(),
+                    r#ref: branch.into(),
+                },
+            },
+        )
+        .unwrap()
+    };
+    let merge = |pr: &t::PullRequest| {
+        prs::merge(
+            &app,
+            &actor,
+            t::MergeRequest {
+                ctx: wire(),
+                repo: r.clone(),
+                number: pr.number,
+                merge_kind: "merge".into(),
+                expected_head_sha: pr.head_sha.clone(),
+                message: None,
+            },
+        )
+    };
+    let report = |head: &str, tested_base: &str| {
+        statuses::set(
+            &app,
+            &actor,
+            t::SetStatusRequest {
+                ctx: wire(),
+                repo: r.clone(),
+                sha: head.into(),
+                context: "Reactorcide Checks".into(),
+                state: "success".into(),
+                base_sha: Some(tested_base.into()),
+                description: None,
+                target_url: None,
+            },
+        )
+        .unwrap()
+    };
+
+    let first_pr = open("first");
+    let second_pr = open("second");
+    report(&first, &base);
+    report(&second, &base);
+    let merged = merge(&first_pr).unwrap();
+    assert_eq!(merged.pull_request.base_sha, base);
+    let open_prs = prs::list(
+        &app,
+        &actor,
+        t::ListPrRequest {
+            ctx: wire(),
+            repo: r.clone(),
+            state: Some("open".into()),
+            page: None,
+        },
+    )
+    .unwrap()
+    .pull_requests;
+    assert_eq!(open_prs.len(), 1);
+    let sibling = &open_prs[0];
+    assert_eq!(sibling.number, second_pr.number);
+    assert_eq!(sibling.head_sha, second);
+    assert_eq!(sibling.base_sha, merged.merged_commit);
+    assert_eq!(sibling.mergeable, "unknown");
+    let refreshed = prs::get(
+        &app,
+        &actor,
+        t::PrRef {
+            ctx: wire(),
+            repo: r.clone(),
+            number: second_pr.number,
+        },
+    )
+    .unwrap();
+    assert_eq!(refreshed.merge_base_sha.as_deref(), Some(first.as_str()));
+    let refused = merge(&second_pr).unwrap_err();
+    assert_eq!(refused.code, Code::PreconditionFailed);
+    assert!(refused
+        .message
+        .contains("Reactorcide Checks has no trusted result for the current base"));
+    report(&second, &merged.merged_commit);
+    merge(&second_pr).unwrap();
 }
 
 #[test]

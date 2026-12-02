@@ -449,9 +449,19 @@ pub fn get(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<PullRequest, Error> {
     let (mut conn, org, repo, mut pr, _) =
         open_pr(app, ctx, &req.repo, req.number, RepoRole::Read)?;
     if pr.state == "open" && pr.mergeable == "unknown" {
-        let dir = vcs::hydrate(app, &mut conn, &repo)?;
-        pr =
-            conn.transaction::<PrRow, Error, _>(|conn| trial_merge(app, conn, &repo, &dir, &pr))?;
+        pr = conn.transaction::<PrRow, Error, _>(|conn| {
+            // A sibling can merge between the first read and the trial merge.
+            let current = pull_requests::table
+                .find(pr.id)
+                .for_update()
+                .select(PrRow::as_select())
+                .first(conn)?;
+            if current.state != "open" || current.mergeable != "unknown" {
+                return Ok(current);
+            }
+            let dir = vcs::hydrate(app, conn, &repo)?;
+            trial_merge(app, conn, &repo, &dir, &current)
+        })?;
     } else if pr.state != "open" && pr.merge_base_sha.is_none() {
         let dir = vcs::hydrate(app, &mut conn, &repo)?;
         pr = settle_history_base(app, &mut conn, &dir, &pr)?;
@@ -1305,6 +1315,7 @@ pub fn merge(app: &App, ctx: &ReqCtx, req: MergeRequest) -> Result<MergeResult, 
             ))
             .returning(PrRow::as_returning())
             .get_result(conn)?;
+        refresh_open_bases(conn, &repo, &pr.base_ref, &merged)?;
         drop_internal_refs(conn, repo.id, pr.number)?;
         outbox::emit(conn, pr_event(&org, &repo, Some(p), "pr_merged", &u))?;
         Ok(u)
@@ -1313,6 +1324,30 @@ pub fn merge(app: &App, ctx: &ReqCtx, req: MergeRequest) -> Result<MergeResult, 
         pull_request: to_wire(&mut conn, &org, &repo, &updated)?,
         merged_commit: merged.0,
     })
+}
+
+// Keep the PR snapshot consistent with the base ref seen by subscribers
+// to the push event. A GET computes the merge base for the new pair.
+fn refresh_open_bases(
+    conn: &mut PgConnection,
+    repo: &RepoRow,
+    base_ref: &str,
+    tip: &RevId,
+) -> Result<(), Error> {
+    diesel::update(
+        pull_requests::table
+            .filter(pull_requests::repo_id.eq(repo.id))
+            .filter(pull_requests::state.eq("open"))
+            .filter(pull_requests::base_ref.eq(base_ref))
+            .filter(pull_requests::base_sha.ne(&tip.0)),
+    )
+    .set((
+        pull_requests::base_sha.eq(&tip.0),
+        pull_requests::merge_base_sha.eq(None::<String>),
+        pull_requests::mergeable.eq("unknown"),
+    ))
+    .execute(conn)?;
+    Ok(())
 }
 
 /// Called after a push transaction: move head snapshots of open PRs whose
@@ -1396,19 +1431,7 @@ pub fn on_push(
         }
         // Bases: PRs targeting this ref in this repo.
         match &u.new {
-            Some(new) => {
-                diesel::update(
-                    pull_requests::table
-                        .filter(pull_requests::repo_id.eq(repo.id))
-                        .filter(pull_requests::state.eq("open"))
-                        .filter(pull_requests::base_ref.eq(&u.name)),
-                )
-                .set((
-                    pull_requests::base_sha.eq(&new.0),
-                    pull_requests::mergeable.eq("unknown"),
-                ))
-                .execute(conn)?;
-            }
+            Some(new) => refresh_open_bases(conn, repo, &u.name, new)?,
             None => retarget_on_base_delete(app, conn, org, repo, actor, &u.name)?,
         }
     }
