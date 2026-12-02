@@ -85,6 +85,12 @@ updates in one transaction. After Git moves the objects out of quarantine,
 the post-receive hook updates each affected pull request and records its
 event. If the hook fails, the sweeper retries the pending update.
 
+When VCSStar merges a pull request, it updates the base SHA of each other
+open pull request that targets that branch in the same transaction. A CI
+reporter can read the new base as soon as it receives the push event. If
+branch protection requires the current base, a status for the previous base
+cannot authorize the next merge.
+
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#f4f6fb", "primaryBorderColor": "#5b6b8c", "primaryTextColor": "#1f2a44", "lineColor": "#5b6b8c", "actorBkg": "#e8f1ff", "actorBorder": "#2f66b3", "signalColor": "#1f2a44", "noteBkgColor": "#fff4e5", "noteBorderColor": "#c77d12"}}}%%
 sequenceDiagram
