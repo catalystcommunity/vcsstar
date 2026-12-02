@@ -813,49 +813,61 @@ fn fake_api_with_methods(
     asked: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     methods: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
 ) -> String {
-    use std::io::{Read, Write};
+    fake_api_responder(move |method, target, _| {
+        methods.lock().unwrap().push(method.into());
+        asked.lock().unwrap().push(target.into());
+        let path = target.split('?').next().unwrap();
+        routes
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, j)| (200, j.clone()))
+            .unwrap_or_else(|| (404, json!({"message":"Not Found"})))
+    })
+}
+
+fn fake_api_responder(
+    respond: impl Fn(&str, &str, Json) -> (u16, Json) + Send + 'static,
+) -> String {
+    use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut s) = stream else { break };
-            let mut buf = Vec::new();
-            let mut chunk = [0u8; 4096];
-            while let Ok(n) = s.read(&mut chunk) {
-                if n == 0 {
+            let mut reader = BufReader::new(&mut s);
+            let mut line = String::new();
+            if reader.read_line(&mut line).unwrap() == 0 {
+                continue;
+            }
+            let mut request = line.split_whitespace();
+            let method = request.next().unwrap();
+            let target = request.next().unwrap();
+            let mut length = 0;
+            for header in reader.by_ref().lines() {
+                let header = header.unwrap();
+                if header.is_empty() {
                     break;
                 }
-                buf.extend_from_slice(&chunk[..n]);
-                if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-                    break;
+                if let Some((name, value)) = header.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse().unwrap();
+                    }
                 }
             }
-            let head = String::from_utf8_lossy(&buf);
-            methods
-                .lock()
-                .unwrap()
-                .push(head.split_whitespace().next().unwrap_or("").into());
-            let target = head
-                .lines()
-                .next()
-                .and_then(|l| l.split_whitespace().nth(1))
-                .unwrap_or("/")
-                .to_string();
-            let path = target.split('?').next().unwrap_or("/").to_string();
-            asked.lock().unwrap().push(target.clone());
-            let found = routes
-                .lock()
-                .unwrap()
-                .iter()
-                .find(|(p, _)| *p == path)
-                .map(|(_, j)| j.clone());
-            let (status, body) = match found {
-                Some(j) => ("200 OK", j.to_string()),
-                None => ("404 Not Found", json!({"message": "Not Found"}).to_string()),
+            let mut bytes = vec![0; length];
+            reader.read_exact(&mut bytes).unwrap();
+            let payload = if bytes.is_empty() {
+                Json::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap()
             };
+            let (status, body) = respond(method, target, payload);
+            let body = body.to_string();
             let reset = time::OffsetDateTime::now_utc().unix_timestamp() + 3600;
             let resp = format!(
-                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nX-RateLimit-Limit: 5000\r\nX-RateLimit-Remaining: 4321\r\nX-RateLimit-Reset: {reset}\r\n\r\n{body}",
+                "HTTP/1.1 {status} Mock\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nX-RateLimit-Limit: 5000\r\nX-RateLimit-Remaining: 4321\r\nX-RateLimit-Reset: {reset}\r\n\r\n{body}",
                 body.len()
             );
             let _ = s.write_all(resp.as_bytes());
@@ -863,6 +875,123 @@ fn fake_api_with_methods(
         }
     });
     base
+}
+
+#[test]
+fn github_exports_real_prs_and_converts_old_issues_in_place() {
+    use uuid::Uuid;
+    use vcsstar_core::star::{remote, store, Item};
+    if std::env::var("DATABASE_URL").is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let captured = requests.clone();
+    let base = fake_api_responder(move |method, path, data| {
+        captured
+            .lock()
+            .unwrap()
+            .push((method.to_owned(), path.to_owned(), data.clone()));
+        match (method, path) {
+            ("GET", "/repos/acme/repo/branches/topic") => (200, json!({"commit":{"sha":"abc"}})),
+            ("POST", "/repos/acme/repo/pulls") if data["head"] == "bad" => (422, json!({})),
+            ("POST", "/repos/acme/repo/pulls") => (
+                201,
+                json!({"number":data["issue"].as_u64().unwrap_or(15),"state":"open"}),
+            ),
+            ("PATCH", "/repos/acme/repo/pulls/12" | "/repos/acme/repo/pulls/15") => (
+                200,
+                json!({"state":data["state"],"title":data["title"],"body":data["body"]}),
+            ),
+            _ => (404, json!({})),
+        }
+    });
+    let app = app_with_api(tmp.path(), &base).unwrap();
+    let now = time::OffsetDateTime::now_utc();
+    let c = store::Connection {
+        id: Uuid::now_v7(),
+        repo_id: Uuid::now_v7(),
+        provider: "github".into(),
+        host: "github.com".into(),
+        project: "acme/repo".into(),
+        paused: false,
+        inbound_enabled: true,
+        outbound_enabled: true,
+        create_remote: false,
+        provision_pending: false,
+        created_at: now,
+        automatic_webhook: false,
+        setup_done: true,
+        webhook_secret: vec![],
+        requested: 0,
+        completed: 0,
+        poll_after: now,
+        last_success_at: None,
+        last_error: None,
+    };
+    let client = remote::Client::new(&app, &c, String::new(), false);
+    let key = format!("pr:{}", Uuid::now_v7());
+    let mut pr = Item {
+        kind: "pr".into(),
+        data: json!({"title":"Review","body":"Discussion","state":"open","head_ref":"refs/heads/topic","base_ref":"refs/heads/main","head_sha":"abc","base_sha":"base","head_remote":"github:contributor/fork","merge_sha":""}),
+        actor: None,
+        author: "author".into(),
+        created_at: 0,
+        url: None,
+    };
+    let write = |pr: &Item, current: Option<&remote::RemoteItem>| {
+        remote::write(&app, &c, &client, tmp.path(), &key, Some(pr), current, None)
+    };
+    assert_eq!(write(&pr, None).unwrap().id.as_deref(), Some("pr:15"));
+    let take = || std::mem::take(&mut *requests.lock().unwrap());
+    let calls = take();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].2["head"], "contributor:topic");
+    assert_eq!(calls[0].2["head_repo"], "fork");
+    pr.data["head_remote"] = json!("");
+    pr.data["state"] = json!("merged");
+    pr.data["merge_sha"] = json!("merged-sha");
+    for legacy in [false, true] {
+        let mut issue = pr.clone();
+        issue.kind = "summary".into();
+        let old = remote::RemoteItem {
+            id: "summary:12".into(),
+            key: Some(key.clone()),
+            item: issue,
+            raw: Json::Null,
+        };
+        let result = write(&pr, legacy.then_some(&old)).unwrap();
+        let number = if legacy { 12 } else { 15 };
+        assert_eq!(result.id.unwrap(), format!("pr:{number}"));
+        assert_eq!(result.remote.unwrap().data["state"], "closed");
+        let calls = take();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[1].0, "POST");
+        assert_eq!(calls[1].1, "/repos/acme/repo/pulls");
+        if legacy {
+            assert_eq!(calls[1].2, json!({"issue":12,"base":"main","head":"topic"}));
+        }
+        assert_eq!(calls[2].0, "PATCH");
+        assert_eq!(calls[2].1, format!("/repos/acme/repo/pulls/{number}"));
+        assert_eq!(calls[2].2["title"], "Review");
+        assert_eq!(calls[2].2["state"], "closed");
+        assert!(calls[2].2["body"].as_str().unwrap().contains("merged-sha"));
+    }
+    pr.data["head_sha"] = json!("unrelated");
+    assert_eq!(
+        write(&pr, None).err().unwrap().code,
+        vcsstar_core::Code::PreconditionFailed
+    );
+    assert_eq!(take().len(), 1);
+    pr.data["head_ref"] = json!("refs/heads/bad");
+    pr.data["state"] = json!("open");
+    assert_eq!(
+        write(&pr, None).err().unwrap().code,
+        vcsstar_core::Code::PreconditionFailed
+    );
+    let calls = take();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1, "/repos/acme/repo/pulls");
 }
 
 #[test]

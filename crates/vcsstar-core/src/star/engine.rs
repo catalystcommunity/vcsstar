@@ -85,6 +85,20 @@ fn key_for(
     if let Some(mapped) = remote_keys.get(r.id.as_str()) {
         return (*mapped).into();
     }
+    // Issue conversion preserves GitHub's number and comment IDs, including
+    // comments written directly on GitHub without a Vcsstar marker.
+    if c.provider == "github" {
+        let old =
+            r.id.strip_prefix("pr:")
+                .map(|n| format!("summary:{n}"))
+                .or_else(|| {
+                    r.id.strip_prefix("comment:")
+                        .map(|id| format!("history-comment:{id}"))
+                });
+        if let Some(mapped) = old.as_deref().and_then(|id| remote_keys.get(id)) {
+            return (*mapped).into();
+        }
+    }
     if let Some(key) = legacy.get(&r.id) {
         return key.clone();
     }
@@ -367,6 +381,68 @@ fn fetch_item(
         Err(e) => Err(e.into()),
     }
 }
+/// A Vcsstar fork can use the same branch name as its parent. Resolve the
+/// fork's own mirror before sending the branch name to GitHub.
+fn github_fork_project(
+    conn: &mut PgConnection,
+    c: &store::Connection,
+    key: &str,
+) -> Result<Option<String>, Error> {
+    use vcsstar_db::schema::pull_requests as pr;
+    let id = key
+        .strip_prefix("pr:")
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| Error::invalid("invalid PR key"))?;
+    let head = pr::table
+        .find(id)
+        .filter(pr::repo_id.eq(c.repo_id))
+        .select(pr::head_repo_id)
+        .first::<Option<Uuid>>(conn)?;
+    let Some(fork) = head.filter(|id| *id != c.repo_id) else {
+        return Ok(None);
+    };
+    let mut candidates = store::connections(conn, fork)?
+        .into_iter()
+        .filter(|other| other.provider == "github" && other.host == c.host);
+    let first = candidates.next();
+    match (first, candidates.next()) {
+        (Some(mirror), None) => Ok(Some(mirror.project)),
+        _ => Err(Error::new(
+            Code::PreconditionFailed,
+            "PR head fork needs an unambiguous GitHub connection",
+        )),
+    }
+}
+
+fn refs_after_github_prs(
+    known: &BTreeMap<String, Item>,
+    remote: &BTreeMap<String, remote::RemoteItem>,
+) -> BTreeSet<String> {
+    let mut deferred = BTreeSet::new();
+    for (key, pr) in known {
+        if pr.kind != "pr"
+            || text(&pr.data, "state") == "open"
+            || remote.get(key).is_some_and(|r| r.item.kind == "pr")
+        {
+            continue;
+        }
+        for (branch, commit) in [("base_ref", "base_sha"), ("head_ref", "head_sha")] {
+            if branch == "head_ref" && !text(&pr.data, "head_remote").is_empty() {
+                continue;
+            }
+            let key = format!("ref:{}", text(&pr.data, branch));
+            let sha = text(&pr.data, commit);
+            if !sha.is_empty()
+                && remote.get(&key).is_some_and(|r| r.item.data["sha"] == sha)
+                && known.get(&key).is_none_or(|r| r.data["sha"] != sha)
+            {
+                deferred.insert(key);
+            }
+        }
+    }
+    deferred
+}
+
 fn run_locked(
     app: &App,
     conn: &mut vcsstar_db::DbConn,
@@ -405,19 +481,25 @@ fn run_locked(
         .cloned()
         .collect();
     let mut keys: Vec<_> = keys.into_iter().collect();
+    // Publish new branches first. Preserve an existing comparison long
+    // enough to create its PR if the merge also advanced or deleted a ref.
+    let deferred = if c.provider == "github" && c.outbound_enabled {
+        refs_after_github_prs(&known, &remote)
+    } else {
+        BTreeSet::new()
+    };
     keys.sort_by_key(|k| {
-        (
-            if k.starts_with("ref:") {
-                0
-            } else if k == "settings" {
-                1
-            } else if k.starts_with("pr:") {
-                2
-            } else {
-                3
-            },
-            k.clone(),
-        )
+        if deferred.contains(k) {
+            3
+        } else if k.starts_with("ref:") {
+            0
+        } else if k == "settings" {
+            1
+        } else if k.starts_with("pr:") {
+            2
+        } else {
+            4
+        }
     });
     let mut replicas: BTreeMap<_, _> = replicas
         .into_iter()
@@ -480,6 +562,30 @@ fn run_locked(
             lb.as_ref(),
             rb.as_ref(),
         );
+        if c.provider == "github" && c.outbound_enabled && key.starts_with("pr:") {
+            let retry_omitted = decision == Decision::Equal
+                && local.is_some()
+                && r.is_none()
+                && lb.is_some()
+                && rb.is_none();
+            let repair = local.as_ref().zip(r.as_ref()).is_some_and(|(pr, copy)| {
+                copy.key.as_deref() == Some(&key)
+                    && ((decision == Decision::Equal && copy.item.kind == "summary")
+                        || remote::resume_github_pr(
+                            pr,
+                            copy,
+                            rb.as_ref(),
+                            replica.as_ref().and_then(|p| p.remote_id.as_deref()),
+                        ))
+            });
+            if retry_omitted || repair {
+                decision = Decision::Export;
+            } else if rb.as_ref().is_some_and(|old| old.kind == "summary")
+                && r.as_ref().is_some_and(|copy| copy.item.kind == "pr")
+            {
+                decision = Decision::Conflict;
+            }
+        }
         // Importing a target ref updates base_sha on its open PRs before
         // the worker reads their metadata. That derived change belongs to
         // the same merge as the remote PR transition.
@@ -670,6 +776,17 @@ fn run_locked(
                             .map(|r| r.id.clone())
                             .or_else(|| replicas.get(key).and_then(|p| p.remote_id.clone()))
                     });
+                    if c.provider == "github"
+                        && parent.is_some_and(|p| p.starts_with("pr:"))
+                        && parent_remote
+                            .as_deref()
+                            .is_some_and(|id| id.starts_with("summary:"))
+                    {
+                        return Err(Error::new(
+                            Code::PreconditionFailed,
+                            "waiting for parent GitHub pull request",
+                        ));
+                    }
                     if parent.is_some_and(|parent| {
                         replicas
                             .get(parent)
@@ -695,13 +812,28 @@ fn run_locked(
                         "mirror_api"
                     };
                     let mut acting = remote::client_for(app, conn, c, actor, purpose)?;
+                    let mut outbound = local.as_ref().map(std::borrow::Cow::Borrowed);
+                    if c.provider == "github"
+                        && key.starts_with("pr:")
+                        && r.as_ref().is_none_or(|r| r.item.kind == "summary")
+                    {
+                        if let Some(pr) = outbound
+                            .as_mut()
+                            .filter(|pr| text(&pr.data, "head_remote").is_empty())
+                        {
+                            if let Some(project) = github_fork_project(conn, c, &key)? {
+                                pr.to_mut().data["head_remote"] =
+                                    json!(format!("github:{project}"));
+                            }
+                        }
+                    }
                     let mut written = remote::write(
                         app,
                         c,
                         &acting,
                         &dir,
                         &key,
-                        local.as_ref(),
+                        outbound.as_deref(),
                         r.as_ref(),
                         parent_remote.as_deref(),
                     );
@@ -733,7 +865,7 @@ fn run_locked(
                             &acting,
                             &dir,
                             &key,
-                            local.as_ref(),
+                            outbound.as_deref(),
                             r.as_ref(),
                             parent_remote.as_deref(),
                         );
@@ -881,4 +1013,94 @@ pub fn accept_webhook(
         ));
     }
     store::receive_webhook(&mut conn, c.id, &value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(kind: &str, data: Value) -> Item {
+        Item {
+            kind: kind.into(),
+            data,
+            actor: None,
+            author: String::new(),
+            created_at: 0,
+            url: None,
+        }
+    }
+
+    fn observed(id: &str, item: Item) -> remote::RemoteItem {
+        remote::RemoteItem {
+            id: id.into(),
+            key: None,
+            item,
+            raw: Value::Null,
+        }
+    }
+
+    #[test]
+    fn preserve_the_branch_comparison_until_a_merged_pr_is_created() {
+        let pr = item(
+            "pr",
+            json!({"state":"merged","head_ref":"refs/heads/topic","base_ref":"refs/heads/main","head_sha":"head","base_sha":"base"}),
+        );
+        let main = "ref:refs/heads/main".to_owned();
+        let topic = "ref:refs/heads/topic".to_owned();
+        let known = BTreeMap::from([
+            ("pr:local".into(), pr.clone()),
+            (main.clone(), item("ref", json!({"sha":"head"}))),
+        ]);
+        // The local merge fast-forwarded main and deleted topic. Both refs
+        // on GitHub still describe the original comparison.
+        let mut remote = BTreeMap::from([
+            (
+                main.clone(),
+                observed(&main, item("ref", json!({"sha":"base"}))),
+            ),
+            (
+                topic.clone(),
+                observed(&topic, item("ref", json!({"sha":"head"}))),
+            ),
+        ]);
+        assert_eq!(
+            refs_after_github_prs(&known, &remote),
+            BTreeSet::from([main, topic])
+        );
+        remote.insert("pr:local".into(), observed("pr:12", pr));
+        assert!(refs_after_github_prs(&known, &remote).is_empty());
+    }
+
+    #[test]
+    fn recover_a_partially_written_pr_without_reopening_the_native_merge() {
+        let pr = item(
+            "pr",
+            json!({"state":"merged","title":"A change","body":"Original body","head_ref":"refs/heads/topic","base_ref":"refs/heads/main","head_sha":"head","merge_sha":"merge"}),
+        );
+        let mut copy = observed("pr:12", pr.clone());
+        copy.item.data["state"] = json!("open");
+        assert!(remote::resume_github_pr(&pr, &copy, None, None));
+        copy.item.data["body"] = json!("An independent edit");
+        assert!(!remote::resume_github_pr(&pr, &copy, None, None));
+        let summary = item("summary", json!({"body":"Historical issue record"}));
+        assert!(!remote::resume_github_pr(
+            &pr,
+            &copy,
+            Some(&summary),
+            Some("summary:12")
+        ));
+        copy.item.data["body"] = summary.data["body"].clone();
+        assert!(remote::resume_github_pr(
+            &pr,
+            &copy,
+            Some(&summary),
+            Some("summary:12")
+        ));
+        assert!(!remote::resume_github_pr(
+            &pr,
+            &copy,
+            Some(&summary),
+            Some("summary:13")
+        ));
+    }
 }

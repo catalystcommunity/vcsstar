@@ -1226,6 +1226,9 @@ pub fn write(
             skipped: false,
         });
     }
+    if c.provider == "github" && kind == "pr" {
+        return write_github_pr(client, c, key, item, current);
+    }
     if current.is_some_and(|r| r.item.kind == "summary") {
         let old = current.expect("present");
         let mut summary = item.clone();
@@ -1288,39 +1291,16 @@ pub fn write(
             ));
         }
         let body = content(c, key, &described, client.user);
-        let endpoint = if c.provider == "github" {
-            format!("{path}/pulls")
-        } else {
-            format!("{path}/merge_requests")
-        };
-        let mut payload = if c.provider == "github" {
-            github_pr_fields(
-                &item.data,
-                body,
-                current.map(|r| text(&r.item.data, "base_ref")),
-            )
-        } else {
-            json!({"title":item.data["title"],"description":body,"source_branch":text(&item.data,"head_ref").trim_start_matches("refs/heads/"),"target_branch":text(&item.data,"base_ref").trim_start_matches("refs/heads/")})
-        };
+        let endpoint = format!("{path}/merge_requests");
+        let mut payload = json!({"title":item.data["title"],"description":body,"source_branch":text(&item.data,"head_ref").trim_start_matches("refs/heads/"),"target_branch":text(&item.data,"base_ref").trim_start_matches("refs/heads/")});
         let (method, endpoint) = if let Some(current) = current {
-            let state = if text(&item.data, "state") == "open" {
-                "open"
-            } else {
-                "closed"
-            };
-            if text(&current.item.data, "state") == "merged" {
-                // A merged request remains merged; its history cannot be reopened.
-            } else if c.provider == "github" {
-                payload["state"] = json!(state);
-            } else if text(&current.item.data, "state") != state {
-                payload["state_event"] = json!(if state == "open" { "reopen" } else { "close" });
+            let old = text(&current.item.data, "state");
+            let open = text(&item.data, "state") == "open";
+            if old != "merged" && (old == "open") != open {
+                payload["state_event"] = json!(if open { "reopen" } else { "close" });
             }
             (
-                if c.provider == "github" {
-                    "PATCH"
-                } else {
-                    "PUT"
-                },
+                "PUT",
                 format!("{endpoint}/{}", number(&current.id).unwrap_or("")),
             )
         } else {
@@ -1328,14 +1308,7 @@ pub fn write(
         };
         match client.call(method, &endpoint, Some(&payload)) {
             Ok(response) => {
-                let id = format!(
-                    "pr:{}",
-                    response[if c.provider == "github" {
-                        "number"
-                    } else {
-                        "iid"
-                    }]
-                );
+                let id = format!("pr:{}", response["iid"]);
                 let mut remote = item.clone();
                 remote.data = request_data(c, &response);
                 return Ok(Written {
@@ -1480,6 +1453,157 @@ fn comment_endpoint(client: &Client, c: &Connection, id: &str) -> Result<String,
         _ => Err(Error::invalid("unsupported remote comment id")),
     }
 }
+fn github_pr_body(item: &Item) -> String {
+    let body = text(&item.data, "body");
+    if text(&item.data, "state") == "merged" {
+        format!(
+            "{body}\n\nVCSStar records this request as merged at commit {}.",
+            text(&item.data, "merge_sha")
+        )
+    } else {
+        body.to_owned()
+    }
+}
+
+/// A successful POST can outlive a failed PATCH or database write. Recognize
+/// our marked PR before reconciliation can import its temporary open state.
+pub(super) fn resume_github_pr(
+    local: &Item,
+    remote: &RemoteItem,
+    old_remote: Option<&Item>,
+    saved_id: Option<&str>,
+) -> bool {
+    if local.kind != "pr" || remote.item.kind != "pr" {
+        return false;
+    }
+    if remote.item.data["head_ref"] != local.data["head_ref"]
+        || remote.item.data["base_ref"] != local.data["base_ref"]
+    {
+        return false;
+    }
+    let body = text(&remote.item.data, "body");
+    if let Some(old) = old_remote {
+        if old.kind != "summary" || saved_id.and_then(number) != remote.id.strip_prefix("pr:") {
+            return false;
+        }
+        // GitHub initially copies the issue body verbatim. A completed
+        // PATCH with a lost response already has the normal PR body below.
+        if body == clean(text(&old.data, "body")) {
+            return true;
+        }
+    }
+    remote.item.data["head_sha"] == local.data["head_sha"]
+        && (remote.item.data["state"] == "open" || local.data["state"] != "open")
+        && remote.item.data["title"] == local.data["title"]
+        && (body == github_pr_body(local).trim_end()
+            || (remote.item.data["state"] == "open"
+                && body == text(&local.data, "body").trim_end()))
+}
+
+/// GitHub PRs and issues share numbers and conversation comments. Convert
+/// an old history issue in place so both the number and discussion survive.
+fn write_github_pr(
+    client: &Client,
+    c: &Connection,
+    key: &str,
+    item: &Item,
+    current: Option<&RemoteItem>,
+) -> Result<Written, Error> {
+    let path = format!("{}/pulls", client.project_path(c));
+    let mut described = item.clone();
+    described.data["body"] = json!(github_pr_body(item));
+    let body = content(c, key, &described, client.user);
+    let open = text(&item.data, "state") == "open";
+    let existing = current.filter(|r| r.item.kind == "pr");
+    let mut pull = if let Some(pr) = existing {
+        pr.raw.clone()
+    } else {
+        let mut payload = github_pr_fields(&item.data, body.clone(), None);
+        let branch = text(&item.data, "head_ref")
+            .strip_prefix("refs/heads/")
+            .ok_or_else(|| Error::invalid("GitHub pull requests require a head branch"))?;
+        let head = text(&item.data, "head_remote");
+        let project = if head.is_empty() {
+            c.project.as_str()
+        } else {
+            head.strip_prefix("github:").ok_or_else(|| {
+                Error::new(Code::PreconditionFailed, "PR head has no GitHub repository")
+            })?
+        };
+        mirror::check_project("github", project)?;
+        if !project.eq_ignore_ascii_case(&c.project) {
+            let (owner, repo) = project.split_once('/').expect("validated GitHub project");
+            payload["head"] = json!(format!("{owner}:{branch}"));
+            payload["head_repo"] = json!(repo);
+        }
+        if !open {
+            // A branch can be reused after a merge. Do not open a historical
+            // PR against unrelated work that now has the same branch name.
+            let tip = client.call(
+                "GET",
+                &format!("/repos/{project}/branches/{}", encoded(branch)),
+                None,
+            )?;
+            let sha = text(&item.data, "head_sha");
+            if sha.is_empty() || tip.pointer("/commit/sha").and_then(Value::as_str) != Some(sha) {
+                return Err(Error::new(
+                    Code::PreconditionFailed,
+                    "GitHub head branch no longer points at the recorded PR head",
+                ));
+            }
+        }
+        if let Some(issue) = current {
+            let id = issue
+                .id
+                .strip_prefix("summary:")
+                .and_then(|n| n.parse::<u64>().ok())
+                .filter(|_| issue.item.kind == "summary" && issue.key.as_deref() == Some(key))
+                .ok_or_else(|| Error::invalid("expected a marked GitHub PR history issue"))?;
+            let fields = payload.as_object_mut().expect("PR fields are an object");
+            fields.remove("title");
+            fields.remove("body");
+            fields.insert("issue".into(), json!(id));
+        }
+        client
+            .call("POST", &path, Some(&payload))
+            .map_err(|mut e| {
+                if e.status == Some(422) {
+                    e.message.push_str(&format!(
+                        "; GitHub rejected the pull request from {} to {}",
+                        text(&payload, "head"),
+                        text(&payload, "base")
+                    ));
+                }
+                e
+            })?
+    };
+    let n = match existing {
+        Some(r) => r.id.strip_prefix("pr:").and_then(|s| s.parse::<u64>().ok()),
+        None => pull["number"].as_u64(),
+    }
+    .ok_or_else(|| Error::invalid("missing GitHub pull request number"))?;
+    if current.is_some() || !open {
+        let previous = existing
+            .map(|r| text(&r.item.data, "base_ref"))
+            .unwrap_or(text(&item.data, "base_ref"));
+        let mut payload = github_pr_fields(&item.data, body, Some(previous));
+        if !existing.is_some_and(|r| text(&r.item.data, "state") == "merged")
+            && pull["merged_at"].is_null()
+            && pull["merged"] != true
+        {
+            payload["state"] = json!(if open { "open" } else { "closed" });
+        }
+        pull = client.call("PATCH", &format!("{path}/{n}"), Some(&payload))?;
+    }
+    let mut remote = item.clone();
+    remote.data = request_data(c, &pull);
+    Ok(Written {
+        id: Some(format!("pr:{n}")),
+        remote: Some(remote),
+        skipped: false,
+    })
+}
+
 fn github_pr_fields(data: &Value, body: String, previous_base: Option<&str>) -> Value {
     let mut payload = json!({"title":data["title"], "body":body});
     if previous_base.is_none() {
@@ -1524,7 +1648,7 @@ fn request_data(c: &Connection, pull: &Value) -> Value {
     let head_remote = if github {
         pull.pointer("/head/repo/full_name")
             .and_then(Value::as_str)
-            .filter(|s| *s != c.project)
+            .filter(|s| !s.eq_ignore_ascii_case(&c.project))
             .map(|s| format!("github:{s}"))
             .unwrap_or_default()
     } else if pull["source_project_id"] != pull["target_project_id"] {
