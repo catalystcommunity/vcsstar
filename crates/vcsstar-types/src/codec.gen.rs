@@ -3649,7 +3649,7 @@ pub fn decode_list_teams_response(csil_data: &[u8]) -> Result<ListTeamsResponse,
 
 /// Build the canonical CBOR value tree for a Repo.
 fn csil_enc_repo(csil_v: &Repo) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(14);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(15);
     csil_entries.push((cbor_text("org"), cbor_text(&csil_v.org)));
     csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
     if let Some(csil_inner) = &csil_v.fork_of {
@@ -3680,6 +3680,9 @@ fn csil_enc_repo(csil_v: &Repo) -> Result<CsilCborValue, CsilCborError> {
         cbor_text("mirror_enabled"),
         cbor_bool(csil_v.mirror_enabled),
     ));
+    if let Some(csil_inner) = &csil_v.pr_base_follows_branch {
+        csil_entries.push((cbor_text("pr_base_follows_branch"), cbor_bool(*csil_inner)));
+    }
     Ok(CsilCborValue::Map(csil_entries))
 }
 
@@ -3766,6 +3769,13 @@ fn csil_dec_repo(csil_root: &CsilCborValue) -> Result<Repo, CsilCborError> {
         }
         None => None,
     };
+    let pr_base_follows_branch = match cbor_map_get(csil_root, "pr_base_follows_branch") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_bool;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(Repo {
         org,
         name,
@@ -3781,6 +3791,7 @@ fn csil_dec_repo(csil_root: &CsilCborValue) -> Result<Repo, CsilCborError> {
         https_url,
         ssh_url,
         viewer_role,
+        pr_base_follows_branch,
     })
 }
 
@@ -4036,7 +4047,7 @@ pub fn decode_repo_page(csil_data: &[u8]) -> Result<RepoPage, CsilCborError> {
 fn csil_enc_update_repo_request(
     csil_v: &UpdateRepoRequest,
 ) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(8);
     csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
     csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
     if let Some(csil_inner) = &csil_v.archived {
@@ -4053,6 +4064,9 @@ fn csil_enc_update_repo_request(
     }
     if let Some(csil_inner) = &csil_v.default_branch {
         csil_entries.push((cbor_text("default_branch"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.pr_base_follows_branch {
+        csil_entries.push((cbor_text("pr_base_follows_branch"), cbor_bool(*csil_inner)));
     }
     Ok(CsilCborValue::Map(csil_entries))
 }
@@ -4107,6 +4121,13 @@ fn csil_dec_update_repo_request(
         }
         None => None,
     };
+    let pr_base_follows_branch = match cbor_map_get(csil_root, "pr_base_follows_branch") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_bool;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(UpdateRepoRequest {
         ctx,
         repo,
@@ -4115,6 +4136,7 @@ fn csil_dec_update_repo_request(
         visibility,
         archived,
         new_name,
+        pr_base_follows_branch,
     })
 }
 

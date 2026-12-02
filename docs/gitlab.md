@@ -244,8 +244,10 @@ Hosts can include a port. HTTP, SSH credentials, URL path prefixes, IPv6
 host literals, GitLab OAuth, project discovery, and bulk GitLab import are
 not implemented. Federation is not part of this change.
 
-A full pass scans all history. Large repositories can need many API
-calls. Full passes run every six hours by default. Other passes read only
+The first pass of a connection scans all history. Large repositories can
+need many API calls. Later full passes read the statuses of branch tips,
+open request heads, and unsynced local statuses only. Full passes run every
+six hours by default. Other passes read only
 the requests that GitLab returns for `updated_after`. Pagination errors
 stop deletion detection and the pass retries. Object tasks do not read
 GitLab inline discussions or approvals one at a time; those changes wait

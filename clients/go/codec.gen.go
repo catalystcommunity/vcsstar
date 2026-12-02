@@ -4656,7 +4656,7 @@ func csilEncRepo(csilV Repo, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 14)
+	csilEntries := make(cborMap, 0, 15)
 	csilEntries = append(csilEntries, cborEntry{cborText("org"), cborText(csilV.Org)})
 	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
 	if csilV.ForkOf != nil {
@@ -4681,6 +4681,9 @@ func csilEncRepo(csilV Repo, csilDepth int) (cborValue, error) {
 	}
 	csilEntries = append(csilEntries, cborEntry{cborText("default_branch"), cborText(csilV.DefaultBranch)})
 	csilEntries = append(csilEntries, cborEntry{cborText("mirror_enabled"), cborBool(csilV.MirrorEnabled)})
+	if csilV.PrBaseFollowsBranch != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("pr_base_follows_branch"), cborBool((*csilV.PrBaseFollowsBranch))})
+	}
 	return csilE.result(csilEntries)
 }
 
@@ -4826,6 +4829,13 @@ func csilDecRepo(csilRoot cborValue) (Repo, error) {
 			return csilOut, csilErr
 		}
 		csilOut.ViewerRole = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "pr_base_follows_branch"); csilOk {
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.PrBaseFollowsBranch = &csilVal
 	}
 	return csilOut, nil
 }
@@ -5139,7 +5149,7 @@ func csilEncUpdateRepoRequest(csilV UpdateRepoRequest, csilDepth int) (cborValue
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 7)
+	csilEntries := make(cborMap, 0, 8)
 	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
 	if csilV.Archived != nil {
@@ -5156,6 +5166,9 @@ func csilEncUpdateRepoRequest(csilV UpdateRepoRequest, csilDepth int) (cborValue
 	}
 	if csilV.DefaultBranch != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("default_branch"), cborText((*csilV.DefaultBranch))})
+	}
+	if csilV.PrBaseFollowsBranch != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("pr_base_follows_branch"), cborBool((*csilV.PrBaseFollowsBranch))})
 	}
 	return csilE.result(csilEntries)
 }
@@ -5219,6 +5232,13 @@ func csilDecUpdateRepoRequest(csilRoot cborValue) (UpdateRepoRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.NewName = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "pr_base_follows_branch"); csilOk {
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.PrBaseFollowsBranch = &csilVal
 	}
 	return csilOut, nil
 }

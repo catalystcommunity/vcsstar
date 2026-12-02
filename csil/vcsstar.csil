@@ -394,7 +394,12 @@ Repo = {
     ? ssh_url: text,
     ;;; The caller's effective role on the repository: "admin" |
     ;;; "maintain" | "write" | "read". Set by `get` and `list`.
-    ? viewer_role: text
+    ? viewer_role: text,
+    ;;; When true, a change to a base branch also moves the base SHA of
+    ;;; each open pull request that targets it. When false (the default),
+    ;;; the base SHA moves only when the head branch of the pull request
+    ;;; changes, as on GitHub.
+    ? pr_base_follows_branch: bool
 }
 CreateRepoRequest = {
     ctx: Ctx,
@@ -417,7 +422,9 @@ UpdateRepoRequest = {
     ? default_branch: text,
     ? visibility: text,
     ? archived: bool,
-    ? new_name: text
+    ? new_name: text,
+    ;;; See `Repo.pr_base_follows_branch`.
+    ? pr_base_follows_branch: bool
 }
 DeleteRepoRequest = { ctx: Ctx, repo: RepoRef, confirm_name: text }
 ForkRequest = { ctx: Ctx, source: RepoRef, org: text, ? name: text }

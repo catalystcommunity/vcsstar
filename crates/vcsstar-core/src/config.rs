@@ -87,6 +87,15 @@ pub struct Config {
     /// detect deletions (`VCSSTAR__SYNC_FULL_INTERVAL_S`, default 21600).
     /// The other passes read only the requests that changed.
     pub sync_full_interval: std::time::Duration,
+    /// Provider API calls that sync may have in flight at one time on a
+    /// node (`VCSSTAR__SYNC_HTTP_TOTAL`, default 16, at least 1).
+    pub sync_http_total: usize,
+    /// Provider API calls that sync may have in flight at one time with
+    /// one GitHub App, or one other credential, on a node
+    /// (`VCSSTAR__SYNC_HTTP_PER_APP`, default 8, at least 1). It is also the
+    /// number of threads one pass uses for its reads. A value that is too
+    /// high only reaches the provider's rate limits sooner.
+    pub sync_http_per_app: usize,
     /// GitHub REST base (`VCSSTAR__GITHUB_API_BASE`), for tests.
     pub github_api_base: String,
     /// Base of GitHub git URLs (`VCSSTAR__GITHUB_GIT_BASE`, default
@@ -325,6 +334,14 @@ impl Config {
                     .unwrap_or(21600u64)
                     .max(60),
             ),
+            sync_http_total: var("SYNC_HTTP_TOTAL")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(16usize)
+                .max(1),
+            sync_http_per_app: var("SYNC_HTTP_PER_APP")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(8usize)
+                .max(1),
             github_api_base: var("GITHUB_API_BASE")
                 .unwrap_or_else(|| "https://api.github.com".into()),
             github_git_base: var("GITHUB_GIT_BASE")

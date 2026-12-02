@@ -262,7 +262,11 @@ pub(crate) fn trial_merge(
     pr: &PrRow,
 ) -> Result<PrRow, Error> {
     let backend = app.store.backend();
-    let base = RevId(pr.base_sha.clone());
+    // Mergeability is against the current base tip, as on GitHub. The
+    // recorded base SHA can be older (it moves with the head by default).
+    let base = refs::get(conn, repo.id, &pr.base_ref)?
+        .filter(|tip| backend.resolve(dir, &tip.0, &Env::new()).is_ok())
+        .unwrap_or_else(|| RevId(pr.base_sha.clone()));
     let head = RevId(pr.head_sha.clone());
     let merge_base = backend.common_ancestor(dir, &base, &head)?;
     let msg = CommitMsg {
@@ -1326,14 +1330,30 @@ pub fn merge(app: &App, ctx: &ReqCtx, req: MergeRequest) -> Result<MergeResult, 
     })
 }
 
-// Keep the PR snapshot consistent with the base ref seen by subscribers
-// to the push event. A GET computes the merge base for the new pair.
+// A moved base branch makes the mergeability of its open PRs unknown. By
+// default their base SHA stays until the head changes, as on GitHub. With
+// `pr_base_follows_branch` the base SHA follows the branch, so a CI
+// reporter reads the new base as soon as it receives the push event. A GET
+// computes the merge base for the new pair.
 fn refresh_open_bases(
     conn: &mut PgConnection,
     repo: &RepoRow,
     base_ref: &str,
     tip: &RevId,
 ) -> Result<(), Error> {
+    if !repo.pr_base_follows_branch {
+        diesel::update(
+            pull_requests::table
+                .filter(pull_requests::repo_id.eq(repo.id))
+                .filter(pull_requests::state.eq("open"))
+                .filter(pull_requests::base_ref.eq(base_ref))
+                .filter(pull_requests::base_sha.ne(&tip.0))
+                .filter(pull_requests::mergeable.ne("unknown")),
+        )
+        .set(pull_requests::mergeable.eq("unknown"))
+        .execute(conn)?;
+        return Ok(());
+    }
     diesel::update(
         pull_requests::table
             .filter(pull_requests::repo_id.eq(repo.id))
@@ -1414,9 +1434,17 @@ pub fn on_push(
                         }],
                         None,
                     )?;
+                    // A head change also takes the current base tip, as on
+                    // GitHub. Without `pr_base_follows_branch` it is the only
+                    // change that moves the base SHA of an open PR.
+                    let base_tip = refs::get(conn, base_repo.id, &pr.base_ref)?
+                        .map(|r| r.0)
+                        .unwrap_or_else(|| pr.base_sha.clone());
                     let moved: PrRow = diesel::update(pull_requests::table.find(pr.id))
                         .set((
                             pull_requests::head_sha.eq(&new.0),
+                            pull_requests::base_sha.eq(&base_tip),
+                            pull_requests::merge_base_sha.eq(None::<String>),
                             pull_requests::mergeable.eq("unknown"),
                             pull_requests::updated_at.eq(OffsetDateTime::now_utc()),
                         ))

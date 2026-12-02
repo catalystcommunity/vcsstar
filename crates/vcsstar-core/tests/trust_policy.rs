@@ -470,13 +470,38 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
 
 #[test]
 fn merging_one_pr_refreshes_the_open_siblings_base_before_ci_reads_it() {
+    sibling_base_after_merge(true);
+}
+
+#[test]
+fn by_default_a_merge_leaves_the_open_siblings_base_until_its_head_moves() {
+    sibling_base_after_merge(false);
+}
+
+fn sibling_base_after_merge(follow: bool) {
     let Some((app, _tmp, admin)) = setup() else {
         return;
     };
     let actor = ctx(Some(&admin));
     let r = create_repo(&app, &actor);
+    let settings = repos::update(
+        &app,
+        &actor,
+        t::UpdateRepoRequest {
+            ctx: wire(),
+            repo: r.clone(),
+            description: None,
+            default_branch: None,
+            visibility: None,
+            archived: None,
+            new_name: None,
+            pr_base_follows_branch: Some(follow),
+        },
+    )
+    .unwrap();
+    assert_eq!(settings.pr_base_follows_branch, Some(follow));
     let mut conn = app.conn().unwrap();
-    let (_, repo, _) =
+    let (org, repo, _) =
         vcsstar_core::authz::load_repo_visible(&app, &mut conn, &actor, &r.org, &r.name).unwrap();
     let dir = vcsstar_core::vcs::hydrate(&app, &mut conn, &repo).unwrap();
     let tree = git(&dir, &["mktree"]);
@@ -574,7 +599,11 @@ fn merging_one_pr_refreshes_the_open_siblings_base_before_ci_reads_it() {
     let sibling = &open_prs[0];
     assert_eq!(sibling.number, second_pr.number);
     assert_eq!(sibling.head_sha, second);
-    assert_eq!(sibling.base_sha, merged.merged_commit);
+    if follow {
+        assert_eq!(sibling.base_sha, merged.merged_commit);
+    } else {
+        assert_eq!(sibling.base_sha, base);
+    }
     assert_eq!(sibling.mergeable, "unknown");
     let refreshed = prs::get(
         &app,
@@ -587,6 +616,38 @@ fn merging_one_pr_refreshes_the_open_siblings_base_before_ci_reads_it() {
     )
     .unwrap();
     assert_eq!(refreshed.merge_base_sha.as_deref(), Some(first.as_str()));
+    if !follow {
+        // A head push takes the current base tip, as on GitHub.
+        let third = git(&dir, &["commit-tree", &tree, "-p", &second, "-m", "third"]);
+        let update = RefUpdate {
+            name: "refs/heads/second".into(),
+            old: Some(RevId(second.clone())),
+            new: Some(RevId(third.clone())),
+        };
+        let mut conn = app.conn().unwrap();
+        refs::apply(
+            &mut conn,
+            repo.id,
+            std::slice::from_ref(&update),
+            Some(admin.identity.id),
+        )
+        .unwrap();
+        prs::on_push(&app, &mut conn, &org, &repo, Some(&admin), &[update]).unwrap();
+        drop(conn);
+        let moved = prs::get(
+            &app,
+            &actor,
+            t::PrRef {
+                ctx: wire(),
+                repo: r.clone(),
+                number: second_pr.number,
+            },
+        )
+        .unwrap();
+        assert_eq!(moved.head_sha, third);
+        assert_eq!(moved.base_sha, merged.merged_commit);
+        return;
+    }
     let refused = merge(&second_pr).unwrap_err();
     assert_eq!(refused.code, Code::PreconditionFailed);
     assert!(refused

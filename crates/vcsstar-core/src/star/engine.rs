@@ -178,9 +178,9 @@ pub fn read_remote(
     dir: &std::path::Path,
     known: &BTreeMap<String, Item>,
     replicas: &[store::Replica],
-    partial: Option<(time::OffsetDateTime, &remote::Extra)>,
+    mode: remote::Mode<'_>,
 ) -> Result<(BTreeMap<String, remote::RemoteItem>, Option<remote::Scope>), Error> {
-    let (raw, scope) = remote::snapshot(app, conn, c, client, dir, partial)?;
+    let (raw, scope) = remote::snapshot(app, conn, c, client, dir, mode)?;
     let remote_keys = replicas
         .iter()
         .filter_map(|r| Some((r.remote_id.as_deref()?, r.object_key.as_str())))
@@ -278,6 +278,15 @@ fn in_scope(
 ) -> Result<bool, Error> {
     if remote.contains_key(key) || key == "settings" || key.starts_with("ref:") {
         return Ok(true);
+    }
+    // A full pass read every request and summary; it read the statuses of
+    // `scope.shas` only. Status histories come with the statuses read.
+    if scope.all_pulls {
+        if let Some(rest) = key.strip_prefix("status:") {
+            let sha = rest.split(':').next().unwrap_or("");
+            return Ok(scope.shas.contains(sha));
+        }
+        return Ok(!key.starts_with("history:"));
     }
     // Requests read in full, by their remote id.
     let scoped_pr = |pr: &str| -> bool {
@@ -764,6 +773,11 @@ pub(super) fn process_key(
         return Ok(Step::Next);
     }
     let own_conflict = existing.iter().find(|f| f.connection_id == c.id);
+    // An open conflict whose two sides now agree closes as Equal.
+    let sides_agree = local
+        .as_ref()
+        .zip(r.as_ref())
+        .is_some_and(|(l, r)| l.equivalent(&r.item));
     if let Some(conflict) = own_conflict.filter(|f| f.resolution.is_some()) {
         let unchanged = store::item(&conflict.local_value)?
             .as_ref()
@@ -787,7 +801,9 @@ pub(super) fn process_key(
             .execute(conn)?;
             decision = Decision::Conflict;
         }
-    } else if decision == Decision::Conflict || (own_conflict.is_some() && !merged_base_move) {
+    } else if decision == Decision::Conflict
+        || (own_conflict.is_some() && !merged_base_move && !sides_agree)
+    {
         decision = match preferred.as_deref() {
             Some("local") => Decision::Export,
             Some(id) if id == c.id.to_string() => Decision::Import,
@@ -1112,9 +1128,13 @@ fn run_locked(
             .entry(saved.object_key)
             .or_insert(serde_json::from_value(saved.payload).map_err(Error::internal)?);
     }
-    let extra = match since {
-        Some(_) => unsynced(&known, &replicas)?,
-        None => remote::Extra::default(),
+    let extra = unsynced(&known, &replicas)?;
+    // A connection without any replica has never synced: its first pass
+    // reads the statuses of the whole history.
+    let mode = match since {
+        Some(since) => remote::Mode::Partial(since, &extra),
+        None if replicas.is_empty() => remote::Mode::Deep,
+        None => remote::Mode::Full(&extra),
     };
     let (remote, scope) = read_remote(
         app,
@@ -1124,8 +1144,9 @@ fn run_locked(
         &dir,
         &marker_objects,
         &replicas,
-        since.map(|since| (since, &extra)),
+        mode,
     )?;
+    let full = scope.as_ref().is_none_or(|s| s.all_pulls);
     // Import refs before requests and requests before their comments/reviews.
     let keys: BTreeSet<_> = known
         .keys()
@@ -1203,13 +1224,13 @@ fn run_locked(
         conn,
         c,
         started,
-        scope.is_none(),
+        full,
         error.as_deref(),
         app.config.sync_poll_interval,
         app.config.sync_full_interval,
     )?;
     Ok(PassSummary {
-        full: scope.is_none(),
+        full,
         calls: client.calls(),
         problems: !problems.is_empty(),
     })

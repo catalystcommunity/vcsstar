@@ -283,14 +283,32 @@ helm/                    chart for the catalyst cluster
   int4)`, a keyspace apart from the repository lock), reads one remote
   record (`remote::read_one`), and runs `engine::process_key`. Before a
   create it writes a placeholder replica (`outcome='exporting'`, no
-  remote id); passes ignore placeholders and recover by marker. A task
-  defers (wakes the connection, sets `full_pass_after` now) for new
-  remote records, conflicts, legacy-owned records, placeholders, a 404,
-  and unsupported keys. A pass skips a key whose replica changed after
-  the pass started.
-- Passes are partial unless `full_pass_after` is due (every
-  `VCSSTAR__SYNC_FULL_INTERVAL_S`, 21600; policy changes, resolutions,
-  `sync-now`, and deferred tasks make it due). A partial pass reads all
+  remote id); passes ignore placeholders and recover by marker. Outcomes:
+  `Deferred` (`store::request_pass`, partial: new remote records, a
+  webhook without a single record), `DeferredFull` (`wake_connection`,
+  sets `full_pass_after` now: legacy-owned records, placeholders, a 404,
+  unsupported keys, exhausted retries), `Waiting` (no pass: an open
+  conflict; its resolution requests a full pass). A pass skips a key whose
+  replica changed after the pass started.
+- `Item::equivalent` ignores derived fields (`star::DERIVED`: a PR's
+  `base_sha`, which each system records for itself). An import keeps the
+  local `base_sha` of an open PR unless the import moves its head. An
+  open conflict whose sides become equivalent closes as Equal.
+- PR base SHA: by default it moves only when the head moves
+  (`prs::on_push` sets it to the base tip), as on GitHub. A base branch
+  change only sets `mergeable` to unknown; `trial_merge` uses the current
+  base tip. `repos.pr_base_follows_branch` (migration 31,
+  `Repo.pr_base_follows_branch`, Settings) restores the old behavior:
+  `refresh_open_bases` moves the base SHA of open PRs with the branch.
+- Pass modes (`remote::Mode`): `Deep` for a connection with no replicas
+  (statuses of every revision in history), `Full` (all requests and
+  summaries; GitHub comments from the repository-wide
+  `issues/comments` and `pulls/comments` lists; statuses of tips, open
+  heads, and unsynced local statuses only; `Scope.all_pulls`, so statuses
+  that were not read are not decided), and `Partial`. Full is due by
+  `full_pass_after` (every `VCSSTAR__SYNC_FULL_INTERVAL_S`, 21600, plus
+  random 0-25 %; policy changes, resolutions, `sync-now`, and
+  `DeferredFull` tasks make it due). A partial pass reads all
   refs, requests updated since `pulls_watermark` minus five minutes, the
   requests and shas of unsynced local changes (not conflicts), and statuses of changed
   tips and open requests. It decides only keys in that scope. A pass with
@@ -302,9 +320,15 @@ helm/                    chart for the catalyst cluster
   `vcsstar_sync_pass_api_calls_total{mode}`, `vcsstar_sync_items_total{
   queue,outcome}`, `vcsstar_sync_pending_connections`,
   `vcsstar_sync_oldest_due_seconds`. Chart: `sync.*` values.
+- `Client::list_many` reads paths on up to `VCSSTAR__SYNC_HTTP_PER_APP`
+  (8) threads. Calls in flight are limited per node by
+  `VCSSTAR__SYNC_HTTP_TOTAL` (16) and per GitHub App or other token label
+  by `VCSSTAR__SYNC_HTTP_PER_APP`. Chart: `sync.httpTotal`,
+  `sync.httpPerApp`. Fake APIs in tests serve one request at a time.
 - `github_health` takes its own pooled connection on each GitHub call, so
-  a sync thread uses two connections at once. Size `VCSSTAR__DB_POOL_SIZE`
-  (default 8) for the thread count.
+  a sync thread uses two connections at once, and a pass's read threads
+  take one each for a short time. Size `VCSSTAR__DB_POOL_SIZE` (default
+  8) for the thread count.
 - Connection webhooks use `/hooks/sync/<connection-id>`. Authenticate the
   request. A body that `item::webhook_targets` maps to records is stored
   and submitted to `sync:webhook`; other bodies are saved and wake the

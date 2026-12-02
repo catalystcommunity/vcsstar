@@ -437,6 +437,7 @@ pub struct Repo {
     pub https_url: String,
     pub ssh_url: Option<String>,
     pub viewer_role: Option<String>,
+    pub pr_base_follows_branch: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -479,6 +480,7 @@ pub struct UpdateRepoRequest {
     pub visibility: Option<String>,
     pub archived: Option<bool>,
     pub new_name: Option<String>,
+    pub pr_base_follows_branch: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

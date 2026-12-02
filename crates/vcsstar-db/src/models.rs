@@ -116,6 +116,7 @@ pub struct Repo {
     pub mirror_enabled: bool,
     pub refs_version: i64,
     pub created_at: OffsetDateTime,
+    pub pr_base_follows_branch: bool,
 }
 
 #[derive(Debug, Insertable)]

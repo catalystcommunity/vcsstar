@@ -425,20 +425,21 @@ type ListTeamsResponse struct {
 
 // Repo represents a structured data type
 type Repo struct {
-	Org           string     `json:"org" yaml:"org"`
-	Name          string     `json:"name" yaml:"name"`
-	VcsType       string     `json:"vcs_type" yaml:"vcs_type"`
-	Visibility    string     `json:"visibility" yaml:"visibility"`
-	DefaultBranch string     `json:"default_branch" yaml:"default_branch"`
-	Description   *string    `json:"description,omitempty" yaml:"description,omitempty"`
-	ForkOf        *RepoRef   `json:"fork_of,omitempty" yaml:"fork_of,omitempty"`
-	MirrorEnabled bool       `json:"mirror_enabled" yaml:"mirror_enabled"`
-	Archived      bool       `json:"archived" yaml:"archived"`
-	CreatedAt     Timestamp  `json:"created_at" yaml:"created_at"`
-	PushedAt      *Timestamp `json:"pushed_at,omitempty" yaml:"pushed_at,omitempty"`
-	HttpsUrl      string     `json:"https_url" yaml:"https_url"`
-	SshUrl        *string    `json:"ssh_url,omitempty" yaml:"ssh_url,omitempty"`
-	ViewerRole    *string    `json:"viewer_role,omitempty" yaml:"viewer_role,omitempty"`
+	Org                 string     `json:"org" yaml:"org"`
+	Name                string     `json:"name" yaml:"name"`
+	VcsType             string     `json:"vcs_type" yaml:"vcs_type"`
+	Visibility          string     `json:"visibility" yaml:"visibility"`
+	DefaultBranch       string     `json:"default_branch" yaml:"default_branch"`
+	Description         *string    `json:"description,omitempty" yaml:"description,omitempty"`
+	ForkOf              *RepoRef   `json:"fork_of,omitempty" yaml:"fork_of,omitempty"`
+	MirrorEnabled       bool       `json:"mirror_enabled" yaml:"mirror_enabled"`
+	Archived            bool       `json:"archived" yaml:"archived"`
+	CreatedAt           Timestamp  `json:"created_at" yaml:"created_at"`
+	PushedAt            *Timestamp `json:"pushed_at,omitempty" yaml:"pushed_at,omitempty"`
+	HttpsUrl            string     `json:"https_url" yaml:"https_url"`
+	SshUrl              *string    `json:"ssh_url,omitempty" yaml:"ssh_url,omitempty"`
+	ViewerRole          *string    `json:"viewer_role,omitempty" yaml:"viewer_role,omitempty"`
+	PrBaseFollowsBranch *bool      `json:"pr_base_follows_branch,omitempty" yaml:"pr_base_follows_branch,omitempty"`
 }
 
 // CreateRepoRequest represents a structured data type
@@ -474,13 +475,14 @@ type RepoPage struct {
 
 // UpdateRepoRequest represents a structured data type
 type UpdateRepoRequest struct {
-	Ctx           Ctx     `json:"ctx" yaml:"ctx"`
-	Repo          RepoRef `json:"repo" yaml:"repo"`
-	Description   *string `json:"description,omitempty" yaml:"description,omitempty"`
-	DefaultBranch *string `json:"default_branch,omitempty" yaml:"default_branch,omitempty"`
-	Visibility    *string `json:"visibility,omitempty" yaml:"visibility,omitempty"`
-	Archived      *bool   `json:"archived,omitempty" yaml:"archived,omitempty"`
-	NewName       *string `json:"new_name,omitempty" yaml:"new_name,omitempty"`
+	Ctx                 Ctx     `json:"ctx" yaml:"ctx"`
+	Repo                RepoRef `json:"repo" yaml:"repo"`
+	Description         *string `json:"description,omitempty" yaml:"description,omitempty"`
+	DefaultBranch       *string `json:"default_branch,omitempty" yaml:"default_branch,omitempty"`
+	Visibility          *string `json:"visibility,omitempty" yaml:"visibility,omitempty"`
+	Archived            *bool   `json:"archived,omitempty" yaml:"archived,omitempty"`
+	NewName             *string `json:"new_name,omitempty" yaml:"new_name,omitempty"`
+	PrBaseFollowsBranch *bool   `json:"pr_base_follows_branch,omitempty" yaml:"pr_base_follows_branch,omitempty"`
 }
 
 // DeleteRepoRequest represents a structured data type

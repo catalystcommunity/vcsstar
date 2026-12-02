@@ -35,6 +35,71 @@ pub struct Client {
     label: String,
     agent: ureq::Agent,
     calls: std::sync::atomic::AtomicU64,
+    /// Read threads for `list_many` (`sync_http_per_app`).
+    parallel: usize,
+    total: std::sync::Arc<Gate>,
+    per_app: std::sync::Arc<Gate>,
+}
+
+/// One result of `Client::list_many`, filled by a read thread.
+type Slot = std::sync::Mutex<Option<Result<Vec<Value>, Error>>>;
+
+/// A counting semaphore for calls in flight.
+struct Gate {
+    limit: usize,
+    used: std::sync::Mutex<usize>,
+    freed: std::sync::Condvar,
+}
+impl Gate {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit: limit.max(1),
+            used: std::sync::Mutex::new(0),
+            freed: std::sync::Condvar::new(),
+        }
+    }
+    fn enter(&self) -> GatePass<'_> {
+        let mut used = self.used.lock().unwrap_or_else(|p| p.into_inner());
+        while *used >= self.limit {
+            used = self.freed.wait(used).unwrap_or_else(|p| p.into_inner());
+        }
+        *used += 1;
+        GatePass(self)
+    }
+}
+struct GatePass<'a>(&'a Gate);
+impl Drop for GatePass<'_> {
+    fn drop(&mut self) {
+        let mut used = self.0.used.lock().unwrap_or_else(|p| p.into_inner());
+        *used -= 1;
+        self.0.freed.notify_one();
+    }
+}
+
+/// The node's limits on provider calls in flight: one for all sync calls
+/// (`sync_http_total`) and one per GitHub App or other credential
+/// (`sync_http_per_app`). The first `App` sets the limits.
+fn gates(app: &App, label: &str) -> (std::sync::Arc<Gate>, std::sync::Arc<Gate>) {
+    use std::sync::{Arc, Mutex, OnceLock};
+    static TOTAL: OnceLock<Arc<Gate>> = OnceLock::new();
+    static PER_APP: OnceLock<Mutex<std::collections::HashMap<String, Arc<Gate>>>> = OnceLock::new();
+    let total = TOTAL
+        .get_or_init(|| Arc::new(Gate::new(app.config.sync_http_total)))
+        .clone();
+    // `app:<app id>/<installation>`: every installation of an App counts
+    // against the same App.
+    let key = match label.strip_prefix("app:") {
+        Some(rest) => format!("app:{}", rest.split('/').next().unwrap_or(rest)),
+        None => label.to_owned(),
+    };
+    let per_app = PER_APP
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .entry(key)
+        .or_insert_with(|| Arc::new(Gate::new(app.config.sync_http_per_app)))
+        .clone();
+    (total, per_app)
 }
 
 /// Conditional GET cache: an unchanged answer costs GitHub no rate limit.
@@ -48,14 +113,23 @@ fn etags() -> &'static std::sync::Mutex<std::collections::HashMap<String, (Strin
 const ETAG_ENTRIES: usize = 8192;
 impl Client {
     pub fn new(app: &App, c: &Connection, token: String, user: bool) -> Self {
+        let label = crate::github_health::token_label(&token);
+        let (total, per_app) = gates(app, &label);
         Self {
+            parallel: app
+                .config
+                .sync_http_per_app
+                .min(app.config.sync_http_total)
+                .max(1),
+            total,
+            per_app,
             provider: c.provider.clone(),
             base: if c.provider == "github" {
                 app.config.github_api_base.trim_end_matches('/').into()
             } else {
                 format!("https://{}/api/v4", c.host)
             },
-            label: crate::github_health::token_label(&token),
+            label,
             token,
             user,
             agent: ureq::AgentBuilder::new()
@@ -102,11 +176,15 @@ impl Client {
                 request.set("PRIVATE-TOKEN", &self.token)
             };
         }
-        let response = match body {
-            Some(b) => request
-                .set("Content-Type", "application/json")
-                .send_string(&b.to_string()),
-            None => request.call(),
+        let response = {
+            let _per_app = self.per_app.enter();
+            let _total = self.total.enter();
+            match body {
+                Some(b) => request
+                    .set("Content-Type", "application/json")
+                    .send_string(&b.to_string()),
+                None => request.call(),
+            }
         };
         if self.provider == "github" {
             match &response {
@@ -215,6 +293,37 @@ impl Client {
             }
         }
         unreachable!()
+    }
+    /// `list` for each path, on up to `sync_http_per_app` threads. The
+    /// results keep the order of `paths`.
+    pub fn list_many(&self, paths: &[String]) -> Vec<Result<Vec<Value>, Error>> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let threads = self.parallel.min(paths.len());
+        if threads <= 1 {
+            return paths.iter().map(|p| self.list(p)).collect();
+        }
+        let next = AtomicUsize::new(0);
+        let results: Vec<Slot> = paths.iter().map(|_| std::sync::Mutex::new(None)).collect();
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(path) = paths.get(i) else {
+                        break;
+                    };
+                    let result = self.list(path);
+                    *results[i].lock().unwrap_or_else(|p| p.into_inner()) = Some(result);
+                });
+            }
+        });
+        results
+            .into_iter()
+            .map(|r| {
+                r.into_inner()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .unwrap_or_else(|| Err(Error::internal("provider read did not run")))
+            })
+            .collect()
     }
     pub fn project_path(&self, c: &Connection) -> String {
         if self.provider == "github" {
@@ -549,6 +658,9 @@ pub fn setup(
 /// their absence is not a deletion.
 #[derive(Debug, Default, Clone)]
 pub struct Scope {
+    /// A full pass: every request was read with all its children. Only
+    /// statuses are limited to `shas`.
+    pub all_pulls: bool,
     /// Remote request ids (`pr:<number>`) read with all their children.
     pub pulls: BTreeSet<String>,
     /// Revisions whose statuses were read.
@@ -563,6 +675,21 @@ pub struct Extra {
     pub shas: BTreeSet<String>,
 }
 
+/// How much of the destination a pass reads.
+#[derive(Clone, Copy)]
+pub enum Mode<'a> {
+    /// Everything, with the statuses of every revision in the history of
+    /// each branch and request. The first pass of a connection.
+    Deep,
+    /// Every request with its children, every summary, and the statuses
+    /// of branch tips, open request heads, and the revisions in `Extra`.
+    /// Older statuses do not change; the pass decides only those it read.
+    Full(&'a Extra),
+    /// Requests changed after the time or named in `Extra`, and the
+    /// statuses of changed tips, open requests, and `Extra`.
+    Partial(time::OffsetDateTime, &'a Extra),
+}
+
 /// Read the destination. With `since`, read only the requests that
 /// changed after it or that `extra` names, the statuses of changed tips,
 /// open requests, and `extra` revisions, and all refs; the returned scope
@@ -573,10 +700,10 @@ pub fn snapshot(
     c: &Connection,
     client: &Client,
     dir: &std::path::Path,
-    since: Option<(time::OffsetDateTime, &Extra)>,
+    mode: Mode<'_>,
 ) -> Result<(Vec<RemoteItem>, Option<Scope>), Error> {
     let refs = ls_remote(app, conn, c, dir)?;
-    snapshot_scoped(conn, c, client, refs, since)
+    snapshot_scoped(conn, c, client, refs, mode)
 }
 
 /// All branches and tags of the destination, from one `git ls-remote`.
@@ -603,7 +730,7 @@ pub fn snapshot_records(
     client: &Client,
     refs: Vec<(String, String)>,
 ) -> Result<Vec<RemoteItem>, Error> {
-    Ok(snapshot_scoped(conn, c, client, refs, None)?.0)
+    Ok(snapshot_scoped(conn, c, client, refs, Mode::Deep)?.0)
 }
 
 /// Requests changed after `since`, newest first (GitHub) or filtered by
@@ -649,15 +776,98 @@ fn changed_pulls(
     Ok(result)
 }
 
+/// The children of each GitHub pull request, by number.
+#[derive(Default)]
+struct Children {
+    commits: Vec<Value>,
+    comments: Vec<Value>,
+    reviews: Vec<Value>,
+    inline: Vec<Value>,
+}
+
+/// The number at the end of a GitHub API URL (`.../issues/12`).
+fn url_number(v: &Value, key: &str) -> Option<u64> {
+    text(v, key).rsplit('/').next()?.parse().ok()
+}
+
+/// Read the children of `pulls` on parallel threads. A full or deep pass
+/// reads the conversation and inline comments of the whole repository in
+/// two lists; the conversation list also holds the comments of summary
+/// issues. A partial pass reads the comments of each request.
+fn github_children(
+    client: &Client,
+    path: &str,
+    pulls: &[Value],
+    mode: Mode<'_>,
+) -> Result<std::collections::HashMap<u64, Children>, Error> {
+    let numbers: Vec<u64> = pulls.iter().filter_map(|p| p["number"].as_u64()).collect();
+    let mut out: std::collections::HashMap<u64, Children> = Default::default();
+    let mut paths = Vec::new();
+    let partial = matches!(mode, Mode::Partial(..));
+    for n in &numbers {
+        paths.push(format!("{path}/pulls/{n}/reviews"));
+        if partial {
+            paths.push(format!("{path}/issues/{n}/comments"));
+            paths.push(format!("{path}/pulls/{n}/comments"));
+        }
+        if matches!(mode, Mode::Deep) {
+            paths.push(format!("{path}/pulls/{n}/commits"));
+        }
+    }
+    if !partial {
+        paths.push(format!("{path}/issues/comments?sort=created&direction=asc"));
+        paths.push(format!("{path}/pulls/comments?sort=created&direction=asc"));
+    }
+    let mut results = client.list_many(&paths).into_iter();
+    for n in &numbers {
+        let entry = out.entry(*n).or_default();
+        entry.reviews = results.next().transpose()?.unwrap_or_default();
+        if partial {
+            entry.comments = results.next().transpose()?.unwrap_or_default();
+            entry.inline = results.next().transpose()?.unwrap_or_default();
+        }
+        if matches!(mode, Mode::Deep) {
+            entry.commits = results.next().transpose()?.unwrap_or_default();
+        }
+    }
+    if !partial {
+        for comment in results.next().transpose()?.unwrap_or_default() {
+            if let Some(n) = url_number(&comment, "issue_url") {
+                out.entry(n).or_default().comments.push(comment);
+            }
+        }
+        for comment in results.next().transpose()?.unwrap_or_default() {
+            if let Some(n) = url_number(&comment, "pull_request_url") {
+                out.entry(n).or_default().inline.push(comment);
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub fn snapshot_scoped(
     conn: &mut PgConnection,
     c: &Connection,
     client: &Client,
     refs: Vec<(String, String)>,
-    partial: Option<(time::OffsetDateTime, &Extra)>,
+    mode: Mode<'_>,
 ) -> Result<(Vec<RemoteItem>, Option<Scope>), Error> {
-    let since = partial.map(|(since, _)| since);
-    let mut scope = since.map(|_| Scope::default());
+    let (since, extra) = match mode {
+        Mode::Deep => (None, None),
+        Mode::Full(extra) => (None, Some(extra)),
+        Mode::Partial(since, extra) => (Some(since), Some(extra)),
+    };
+    let deep = matches!(mode, Mode::Deep);
+    let full = matches!(mode, Mode::Full(_));
+    let github = c.provider == "github";
+    let mut scope = match mode {
+        Mode::Deep => None,
+        Mode::Full(_) => Some(Scope {
+            all_pulls: true,
+            ..Scope::default()
+        }),
+        Mode::Partial(..) => Some(Scope::default()),
+    };
     let mut out = vec![];
     let path = client.project_path(c);
     let info = client.call("GET", &path, None)?;
@@ -690,8 +900,8 @@ pub fn snapshot_scoped(
             "",
         )?);
     }
-    let pulls = match partial {
-        Some((since, extra)) => {
+    let pulls = match mode {
+        Mode::Partial(since, extra) => {
             let mut pulls = changed_pulls(client, c, &path, since)?;
             let key = if c.provider == "github" {
                 "number"
@@ -714,14 +924,21 @@ pub fn snapshot_scoped(
             }
             pulls
         }
-        None => client.list(&format!(
+        Mode::Deep | Mode::Full(_) => client.list(&format!(
             "{path}/{}",
-            if c.provider == "github" {
+            if github {
                 "pulls?state=all&sort=created&direction=asc"
             } else {
                 "merge_requests?scope=all&state=all&order_by=created_at&sort=asc"
             }
         ))?,
+    };
+    // GitHub children, read before the loop: on parallel threads, and in a
+    // full pass the comments of the whole repository in two lists.
+    let mut children = if github {
+        github_children(client, &path, &pulls, mode)?
+    } else {
+        Default::default()
     };
     for mut pull in pulls {
         let number = pull[if c.provider == "github" {
@@ -747,20 +964,19 @@ pub fn snapshot_scoped(
         .unwrap_or("");
         let data = request_data(c, &pull);
         let head_sha = text(&data, "head_sha").to_string();
-        if !head_sha.is_empty() {
+        // A full pass reads the statuses of open heads only.
+        if !head_sha.is_empty() && (!full || text(&data, "state") == "open") {
             shas.insert(head_sha.clone());
         }
         out.push(make(conn, c, pr_id.clone(), "pr", data, &pull, body)?);
-        let commits_path = if c.provider == "github" {
-            format!("{path}/pulls/{number}/commits")
-        } else {
-            format!("{path}/merge_requests/{number}/commits")
-        };
-        // A partial pass reads statuses for the head only.
-        let commits = if since.is_some() {
+        let mut mine = children.remove(&number).unwrap_or_default();
+        // Only a deep pass reads the statuses of every revision.
+        let commits = if !deep {
             vec![]
+        } else if github {
+            std::mem::take(&mut mine.commits)
         } else {
-            client.list(&commits_path)?
+            client.list(&format!("{path}/merge_requests/{number}/commits"))?
         };
         for commit in commits {
             if let Some(sha) = commit
@@ -771,20 +987,20 @@ pub fn snapshot_scoped(
                 shas.insert(sha.to_string());
             }
         }
-        let comments_path = if c.provider == "github" {
-            format!("{path}/issues/{number}/comments")
+        let notes = if github {
+            std::mem::take(&mut mine.comments)
         } else {
-            format!("{path}/merge_requests/{number}/notes")
+            client.list(&format!("{path}/merge_requests/{number}/notes"))?
         };
-        for note in client.list(&comments_path)? {
+        for note in notes {
             if note["system"].as_bool() == Some(true) {
                 continue;
             }
             let body = text(&note, "body");
             out.push(make(conn,c,format!("comment:{number}:{}",note["id"]),"comment",json!({"parent":pr_id,"body":clean(body),"path":null,"line":null,"commit_sha":null}),&note,body)?);
         }
-        if c.provider == "github" {
-            for review in client.list(&format!("{path}/pulls/{number}/reviews"))? {
+        if github {
+            for review in std::mem::take(&mut mine.reviews) {
                 if text(&review, "state") == "PENDING" {
                     continue;
                 }
@@ -796,7 +1012,7 @@ pub fn snapshot_scoped(
                 };
                 out.push(make(conn,c,format!("review:{number}:{}",review["id"]),"review",json!({"parent":pr_id,"body":clean(body),"state":state,"head_sha":text(&review,"commit_id")}),&review,body)?);
             }
-            for note in client.list(&format!("{path}/pulls/{number}/comments"))? {
+            for note in std::mem::take(&mut mine.inline) {
                 let body = text(&note, "body");
                 out.push(make(conn,c,format!("inline:{number}:{}",note["id"]),"comment",json!({"parent":pr_id,"body":clean(body),"path":note["path"],"line":note.get("line").or_else(||note.get("original_line")),"commit_sha":note["commit_id"]}),&note,body)?);
             }
@@ -872,12 +1088,16 @@ pub fn snapshot_scoped(
             }]
             .as_u64()
             .ok_or_else(|| Error::invalid("summary number missing"))?;
-            let children = if c.provider == "github" {
-                format!("{path}/issues/{n}/comments")
-            } else {
-                format!("{path}/issues/{n}/notes")
+            let notes = match children.remove(&n) {
+                Some(mine) => mine.comments,
+                None if github => vec![],
+                None => client.list(&if github {
+                    format!("{path}/issues/{n}/comments")
+                } else {
+                    format!("{path}/issues/{n}/notes")
+                })?,
             };
-            for note in client.list(&children)? {
+            for note in notes {
                 if note["system"].as_bool() == Some(true) {
                     continue;
                 }
@@ -934,7 +1154,21 @@ pub fn snapshot_scoped(
             }
         }
     }
-    for branch in branches.into_iter().filter(|_| since.is_none()) {
+    if full {
+        // Open requests that the destination may not list yet.
+        use vcsstar_db::schema::pull_requests as pr;
+        for head in pr::table
+            .filter(pr::repo_id.eq(c.repo_id))
+            .filter(pr::state.eq("open"))
+            .select(pr::head_sha)
+            .load::<String>(conn)?
+        {
+            if !head.is_empty() {
+                shas.insert(head);
+            }
+        }
+    }
+    for branch in branches.into_iter().filter(|_| deep) {
         let endpoint = if c.provider == "github" {
             format!("{path}/commits?sha={}", encoded(&branch))
         } else {
@@ -954,7 +1188,7 @@ pub fn snapshot_scoped(
     // A partial pass reads only the revisions in its scope.
     for replica in super::store::replicas(conn, c.id)?
         .into_iter()
-        .filter(|_| since.is_none())
+        .filter(|_| deep)
     {
         if replica.object_key.starts_with("status:") {
             if let Some(sha) = replica.object_key.split(':').nth(1) {
@@ -962,19 +1196,25 @@ pub fn snapshot_scoped(
             }
         }
     }
-    if let Some((_, extra)) = partial {
+    if let Some(extra) = extra {
         shas.extend(extra.shas.iter().cloned());
     }
     if let Some(scope) = scope.as_mut() {
         scope.shas = shas.clone();
     }
-    for sha in shas {
-        let path = if c.provider == "github" {
-            format!("{path}/commits/{sha}/statuses")
-        } else {
-            format!("{path}/repository/commits/{sha}/statuses?all=true")
-        };
-        let records = client.list(&path)?;
+    let shas: Vec<String> = shas.into_iter().collect();
+    let paths: Vec<String> = shas
+        .iter()
+        .map(|sha| {
+            if github {
+                format!("{path}/commits/{sha}/statuses")
+            } else {
+                format!("{path}/repository/commits/{sha}/statuses?all=true")
+            }
+        })
+        .collect();
+    for (sha, records) in shas.into_iter().zip(client.list_many(&paths)) {
+        let records = records?;
         let mut histories: std::collections::BTreeMap<String, Vec<Value>> = Default::default();
         for status in &records {
             let context = status
@@ -1908,6 +2148,18 @@ pub fn expand_projection(original: &Item, projection: &Item) -> Option<Item> {
 
 /// Apply changes to a destination copy without losing full local fields
 /// which that copy could not represent (for example an inline location).
+/// An open pull request keeps its own base SHA unless the import moves
+/// its head: each system records the base tip at a head change.
+fn keep_local_base(original: &Item, full: &mut Item) {
+    if original.kind == "pr"
+        && full.data["state"] == "open"
+        && full.data["head_sha"] == original.data["head_sha"]
+        && !original.data["base_sha"].is_null()
+    {
+        full.data["base_sha"] = original.data["base_sha"].clone();
+    }
+}
+
 pub fn import_projection(
     original: &Item,
     projection: &Item,
@@ -1917,7 +2169,9 @@ pub fn import_projection(
         return expand_projection(original, projection);
     }
     let Some(baseline) = baseline else {
-        return Some(projection.clone());
+        let mut full = projection.clone();
+        keep_local_base(original, &mut full);
+        return Some(full);
     };
     if baseline.kind != original.kind {
         return expand_projection(original, projection);
@@ -1935,6 +2189,8 @@ pub fn import_projection(
         // Keep the base reviewed before the merge. The target ref can have
         // moved to the merge commit during this very reconciliation.
         full.data["base_sha"] = projection.data["base_sha"].clone();
+    } else {
+        keep_local_base(original, &mut full);
     }
     if original.kind == "comment"
         && !original.data["path"].is_null()

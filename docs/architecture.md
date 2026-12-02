@@ -85,11 +85,18 @@ updates in one transaction. After Git moves the objects out of quarantine,
 the post-receive hook updates each affected pull request and records its
 event. If the hook fails, the sweeper retries the pending update.
 
-When VCSStar merges a pull request, it updates the base SHA of each other
-open pull request that targets that branch in the same transaction. A CI
-reporter can read the new base as soon as it receives the push event. If
-branch protection requires the current base, a status for the previous base
-cannot authorize the next merge.
+The base SHA of an open pull request is the base branch tip at the last
+change of its head branch, as on GitHub. A change to the base branch sets
+mergeability to unknown. The next read does a trial merge with the current
+base tip. A merge also uses the current base tip. If branch protection
+requires the current base, a status for the previous base cannot authorize
+the merge. Push to the head branch to update the request.
+
+The repository setting `pr_base_follows_branch` (Settings, "Open pull
+requests follow their base branch") changes this. Each change to a base
+branch then also updates the base SHA of each open pull request that
+targets it, in the same transaction. A CI reporter can read the new base as
+soon as it receives the push event. The setting is off by default.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#f4f6fb", "primaryBorderColor": "#5b6b8c", "primaryTextColor": "#1f2a44", "lineColor": "#5b6b8c", "actorBkg": "#e8f1ff", "actorBorder": "#2f66b3", "signalColor": "#1f2a44", "noteBkgColor": "#fff4e5", "noteBorderColor": "#c77d12"}}}%%
@@ -170,19 +177,41 @@ that record at the destination. It applies the same decision as a pass.
 Before it creates a remote record, it writes a placeholder mapping. If the
 answer is lost, the task does not write the record again; the next pass
 finds the marker. A task defers to a pass when the record is new at the
-remote, has a conflict, belongs to a legacy mirror, or has an unclear
-state. A pass skips a record that a task changed after the pass started.
+remote or the webhook names no single record. It defers to a full pass when
+the record belongs to a legacy mirror or has an unclear state. A task for a
+record with an open conflict stops and requests no pass; the resolution
+requests a full pass. A pass skips a record that a task changed after the
+pass started.
+
+Each system records the base SHA of a pull request for itself, and no
+provider API can set it. Sync does not compare it. An import keeps the
+local base SHA of an open request unless the import also moves its head.
+An open conflict closes when its two sides become equal.
 
 Most passes are partial. A partial pass reads all refs and the requests
 that changed after the last pass (`pulls_watermark`, with a five-minute
 margin). It also reads the statuses of changed tips and open requests, and
 the remote records of local changes that are not synced and have no
-conflict. It does not decide deletions of records that it did not read. A full pass reads all
-records and runs every `VCSSTAR__SYNC_FULL_INTERVAL_S` (default 6 hours),
-after a policy change, a resolution, or a deferred object task. An idle
-connection gets a pass every `VCSSTAR__SYNC_POLL_INTERVAL_S` (default
+conflict. It does not decide deletions of records that it did not read.
+
+A full pass reads all requests, reviews, comments, and summaries. On GitHub
+it reads the comments of the whole repository in two paged lists. It reads
+the statuses of branch tips, open request heads, and revisions with local
+statuses that are not synced. It decides only the statuses that it read,
+because older statuses do not change. The first pass of a connection (no
+replicas) is deep: it also reads the statuses of each revision in the
+history of each branch and request. A full pass runs every
+`VCSSTAR__SYNC_FULL_INTERVAL_S` (default 6 hours, plus a random 0 to 25 %),
+after a policy change, a resolution, or an object task that needs one. An
+idle connection gets a pass every `VCSSTAR__SYNC_POLL_INTERVAL_S` (default
 120 s). GitHub reads send `If-None-Match`; a `304` answer does not use
 the rate limit.
+
+A pass reads requests and statuses on parallel threads. At most
+`VCSSTAR__SYNC_HTTP_PER_APP` (default 8) provider calls are in flight for
+one GitHub App or other credential on a node, and at most
+`VCSSTAR__SYNC_HTTP_TOTAL` (default 16) for all sync on a node. A value
+that is too high only reaches the provider rate limits sooner.
 
 Incoming webhooks authenticate and enter corndogs or PostgreSQL before the
 HTTP receiver acknowledges them. A failed page cannot appear as a set of

@@ -325,6 +325,16 @@ pub fn wake_connection(conn: &mut PgConnection, id: Uuid) -> Result<(), Error> {
     crate::metrics::sync_wake("deferred_item");
     Ok(())
 }
+/// Request a pass (partial unless a full one is due) for one connection.
+pub fn request_pass(conn: &mut PgConnection, id: Uuid) -> Result<(), Error> {
+    diesel::sql_query(
+        "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE id=$1",
+    )
+    .bind::<SqlUuid, _>(id)
+    .execute(conn)?;
+    crate::metrics::sync_wake("deferred_item");
+    Ok(())
+}
 /// Make the next pass of every connection of `repo` a full pass. Conflict
 /// resolutions and policy changes can concern any object.
 pub fn request_full(conn: &mut PgConnection, repo: Uuid) -> Result<(), Error> {
@@ -383,7 +393,9 @@ pub fn key_for_remote(
     .map(|k| k.object_key))
 }
 /// Record the end of a pass: the generation it served, the next due time,
-/// and, for a pass without problems, the new watermark.
+/// and, for a pass without problems, the new watermark. The next full pass
+/// is due after the full interval plus a random 0 to 25 %, so connections
+/// that ran together do not all come due together again.
 pub fn finish_pass(
     conn: &mut PgConnection,
     c: &Connection,
@@ -397,7 +409,7 @@ pub fn finish_pass(
         poll_after=CASE WHEN requested>$2 THEN now() ELSE now()+make_interval(secs=>$5) END,
         last_success_at=CASE WHEN $3::text IS NULL THEN now() ELSE last_success_at END,last_error=$3,
         pulls_watermark=CASE WHEN $3::text IS NULL OR $4 THEN $6 ELSE pulls_watermark END,
-        full_pass_after=CASE WHEN $4 THEN now()+make_interval(secs=>$7) ELSE full_pass_after END
+        full_pass_after=CASE WHEN $4 THEN now()+make_interval(secs=>$7*(1+random()*0.25)) ELSE full_pass_after END
         WHERE id=$1")
         .bind::<SqlUuid,_>(c.id).bind::<BigInt,_>(c.requested).bind::<Nullable<Text>,_>(error)
         .bind::<Bool,_>(full).bind::<diesel::sql_types::Double,_>(poll.as_secs_f64())
