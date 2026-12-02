@@ -253,6 +253,11 @@ helm/                    chart for the catalyst cluster
 - Keep native records and raw provider data. Use an attributed summary
   when the remote cannot represent the record. Treat API capability limits
   separately from permission errors and outages.
+- Export each GitHub pull request through the pull request API. If GitHub
+  rejects the branch comparison, record the error and retry. Convert an
+  existing PR history issue in place to keep its number and comments.
+  For a merge made in Vcsstar, close the GitHub PR and record the merge
+  commit in its description.
 - Sync description, default branch, and archive state only. Do not sync
   visibility, membership, permissions, or protection rules. Local ref
   imports must obey local protections too.
