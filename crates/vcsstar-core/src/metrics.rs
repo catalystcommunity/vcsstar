@@ -29,6 +29,13 @@ struct Metrics {
     mirror_pending: prometheus::IntGauge,
     mirror_blocked: prometheus::IntGauge,
     mirror_lag: prometheus::IntGauge,
+    sync_wakes: IntCounterVec,
+    sync_passes: IntCounterVec,
+    sync_pass_ms: IntCounterVec,
+    sync_pass_calls: IntCounterVec,
+    sync_items: IntCounterVec,
+    sync_pending: prometheus::IntGauge,
+    sync_wait: prometheus::IntGauge,
 }
 
 fn plain_gauge(registry: &Registry, name: &str, help: &str) -> prometheus::IntGauge {
@@ -182,7 +189,54 @@ fn metrics() -> &'static Metrics {
             "vcsstar_mirror_lag_seconds",
             "Age of the oldest pending mirror action in seconds; 0 when nothing is pending (read at scrape time)",
         );
+        let sync_wakes = counter(
+            &registry,
+            "vcsstar_sync_wakes_total",
+            "Connection pass requests, by kind (woken, skipped_origin, deferred_item)",
+            &["kind"],
+        );
+        let sync_passes = counter(
+            &registry,
+            "vcsstar_sync_passes_total",
+            "Connection passes finished, by mode (full, partial) and outcome (ok, problems, error)",
+            &["mode", "outcome"],
+        );
+        let sync_pass_ms = counter(
+            &registry,
+            "vcsstar_sync_pass_milliseconds_total",
+            "Time spent in connection passes, by mode",
+            &["mode"],
+        );
+        let sync_pass_calls = counter(
+            &registry,
+            "vcsstar_sync_pass_api_calls_total",
+            "Provider API calls made by connection passes, by mode",
+            &["mode"],
+        );
+        let sync_items = counter(
+            &registry,
+            "vcsstar_sync_items_total",
+            "Per-object sync tasks, by queue (item, webhook) and outcome (synced, unchanged, retry, deferred, failed)",
+            &["queue", "outcome"],
+        );
+        let sync_pending = plain_gauge(
+            &registry,
+            "vcsstar_sync_pending_connections",
+            "Connections with a requested pass that has not run (read at scrape time)",
+        );
+        let sync_wait = plain_gauge(
+            &registry,
+            "vcsstar_sync_oldest_due_seconds",
+            "Seconds the longest-waiting due connection has waited; 0 when none waits (read at scrape time)",
+        );
         Metrics {
+            sync_wakes,
+            sync_passes,
+            sync_pass_ms,
+            sync_pass_calls,
+            sync_items,
+            sync_pending,
+            sync_wait,
             registry,
             rate_limited,
             mirror_actions,
@@ -333,6 +387,24 @@ pub fn cache_warm(outcome: &str) {
     metrics().cache_warm.with_label_values(&[outcome]).inc();
 }
 
+pub fn sync_wake(kind: &str) {
+    metrics().sync_wakes.with_label_values(&[kind]).inc();
+}
+
+pub fn sync_pass(mode: &str, outcome: &str, ms: u64, calls: u64) {
+    let m = metrics();
+    m.sync_passes.with_label_values(&[mode, outcome]).inc();
+    m.sync_pass_ms.with_label_values(&[mode]).inc_by(ms);
+    m.sync_pass_calls.with_label_values(&[mode]).inc_by(calls);
+}
+
+pub fn sync_item(queue: &str, outcome: &str) {
+    metrics()
+        .sync_items
+        .with_label_values(&[queue, outcome])
+        .inc();
+}
+
 /// Backlog gauges from the database, for the scrape handler. Any node
 /// can answer, since the backlog lives in Postgres and not in a worker.
 pub fn refresh_backlog(conn: &mut diesel::PgConnection) -> Result<(), diesel::result::Error> {
@@ -358,6 +430,22 @@ pub fn refresh_backlog(conn: &mut diesel::PgConnection) -> Result<(), diesel::re
             .map(|t| (time::OffsetDateTime::now_utc() - t).whole_seconds().max(0))
             .unwrap_or(0),
     );
+    #[derive(QueryableByName)]
+    struct Sync {
+        #[diesel(sql_type = diesel::sql_types::BigInt)]
+        pending: i64,
+        #[diesel(sql_type = diesel::sql_types::BigInt)]
+        waited: i64,
+    }
+    let sync: Sync = diesel::sql_query(
+        "SELECT count(*) FILTER (WHERE requested > completed) AS pending,
+            COALESCE(EXTRACT(EPOCH FROM now() - min(poll_after))::bigint, 0) AS waited
+         FROM sync_connections
+         WHERE NOT paused AND (inbound_enabled OR outbound_enabled) AND poll_after <= now()",
+    )
+    .get_result(conn)?;
+    m.sync_pending.set(sync.pending);
+    m.sync_wait.set(sync.waited.max(0));
     Ok(())
 }
 

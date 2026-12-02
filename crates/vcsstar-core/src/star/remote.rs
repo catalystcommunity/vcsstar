@@ -34,7 +34,18 @@ pub struct Client {
     pub user: bool,
     label: String,
     agent: ureq::Agent,
+    calls: std::sync::atomic::AtomicU64,
 }
+
+/// Conditional GET cache: an unchanged answer costs GitHub no rate limit.
+/// Keyed by token label and path, so one token never reads another's copy.
+fn etags() -> &'static std::sync::Mutex<std::collections::HashMap<String, (String, String)>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, (String, String)>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+const ETAG_ENTRIES: usize = 8192;
 impl Client {
     pub fn new(app: &App, c: &Connection, token: String, user: bool) -> Self {
         Self {
@@ -51,7 +62,12 @@ impl Client {
                 .timeout(Duration::from_secs(30))
                 .redirects(0)
                 .build(),
+            calls: Default::default(),
         }
+    }
+    /// Provider calls made through this client.
+    pub fn calls(&self) -> u64 {
+        self.calls.load(std::sync::atomic::Ordering::Relaxed)
     }
     pub fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, ApiError> {
         use crate::github_health::{self as health, Lane};
@@ -64,11 +80,21 @@ impl Client {
                     .into(),
             });
         }
+        self.calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut request = self
             .agent
             .request(method, &format!("{}{}", self.base, path))
             .set("Accept", "application/json")
             .set("User-Agent", "vcsstar");
+        let cache_key =
+            (method == "GET" && body.is_none()).then(|| format!("{}|{path}", self.label));
+        let cached = cache_key
+            .as_ref()
+            .and_then(|k| etags().lock().ok()?.get(k).cloned());
+        if let Some((etag, _)) = &cached {
+            request = request.set("If-None-Match", etag);
+        }
         if !self.token.is_empty() {
             request = if self.provider == "github" {
                 request.set("Authorization", &format!("Bearer {}", self.token))
@@ -127,10 +153,27 @@ impl Client {
                 if r.status() == 204 {
                     return Ok(Value::Null);
                 }
+                if r.status() == 304 {
+                    if let Some((_, body)) = cached {
+                        return serde_json::from_str(&body).map_err(|_| ApiError {
+                            status: None,
+                            message: "invalid cached provider response".into(),
+                        });
+                    }
+                }
+                let etag = r.header("etag").map(str::to_owned);
                 let body = r.into_string().map_err(|_| ApiError {
                     status: None,
                     message: "could not read provider response".into(),
                 })?;
+                if let (Some(key), Some(etag)) = (cache_key, etag) {
+                    if let Ok(mut cache) = etags().lock() {
+                        if cache.len() >= ETAG_ENTRIES {
+                            cache.clear();
+                        }
+                        cache.insert(key, (etag, body.clone()));
+                    }
+                }
                 if body.is_empty() {
                     Ok(Value::Null)
                 } else {
@@ -502,17 +545,55 @@ pub fn setup(
 
 /// Complete reads precede deletion detection. An error on any page aborts
 /// the pass; a partial list must never be interpreted as remote deletion.
+/// What a partial snapshot read. Records outside it were not read, so
+/// their absence is not a deletion.
+#[derive(Debug, Default, Clone)]
+pub struct Scope {
+    /// Remote request ids (`pr:<number>`) read with all their children.
+    pub pulls: BTreeSet<String>,
+    /// Revisions whose statuses were read.
+    pub shas: BTreeSet<String>,
+}
+
+/// Records that a partial pass reads although they did not change at the
+/// destination: the requests and revisions behind unsynced local changes.
+#[derive(Debug, Default, Clone)]
+pub struct Extra {
+    pub pulls: BTreeSet<u64>,
+    pub shas: BTreeSet<String>,
+}
+
+/// Read the destination. With `since`, read only the requests that
+/// changed after it or that `extra` names, the statuses of changed tips,
+/// open requests, and `extra` revisions, and all refs; the returned scope
+/// names what was read.
 pub fn snapshot(
     app: &App,
     conn: &mut PgConnection,
     c: &Connection,
     client: &Client,
     dir: &std::path::Path,
-) -> Result<Vec<RemoteItem>, Error> {
+    since: Option<(time::OffsetDateTime, &Extra)>,
+) -> Result<(Vec<RemoteItem>, Option<Scope>), Error> {
+    let refs = ls_remote(app, conn, c, dir)?;
+    snapshot_scoped(conn, c, client, refs, since)
+}
+
+/// All branches and tags of the destination, from one `git ls-remote`.
+pub fn ls_remote(
+    app: &App,
+    conn: &mut PgConnection,
+    c: &Connection,
+    dir: &std::path::Path,
+) -> Result<Vec<(String, String)>, Error> {
     let git_client = client_for(app, conn, c, None, "import_fetch")?;
     let token = (!git_client.token.is_empty()).then_some(git_client.token.as_str());
-    let refs = mirror::ls_remote_for(dir, &c.git_url(app), token, c.provider == "github")?;
-    snapshot_records(conn, c, client, refs)
+    Ok(mirror::ls_remote_for(
+        dir,
+        &c.git_url(app),
+        token,
+        c.provider == "github",
+    )?)
 }
 
 /// Read provider records for a complete set of branches and tags.
@@ -522,6 +603,61 @@ pub fn snapshot_records(
     client: &Client,
     refs: Vec<(String, String)>,
 ) -> Result<Vec<RemoteItem>, Error> {
+    Ok(snapshot_scoped(conn, c, client, refs, None)?.0)
+}
+
+/// Requests changed after `since`, newest first (GitHub) or filtered by
+/// the provider (GitLab).
+fn changed_pulls(
+    client: &Client,
+    c: &Connection,
+    path: &str,
+    since: time::OffsetDateTime,
+) -> Result<Vec<Value>, Error> {
+    // Clock skew and GitHub's eventual consistency: read a margin.
+    let since = since - time::Duration::minutes(5);
+    if c.provider == "gitlab" {
+        let after = since
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(Error::internal)?;
+        return client.list(&format!(
+            "{path}/merge_requests?scope=all&state=all&order_by=updated_at&sort=desc&updated_after={}",
+            encoded(&after)
+        ));
+    }
+    let limit = crate::to_ms(since);
+    let mut result = vec![];
+    for page in 1.. {
+        let value = client.call(
+            "GET",
+            &format!("{path}/pulls?state=all&sort=updated&direction=desc&per_page=100&page={page}"),
+            None,
+        )?;
+        let batch = value
+            .as_array()
+            .ok_or_else(|| Error::invalid("provider list response is not an array"))?;
+        for pull in batch {
+            if time(pull, "updated_at") < limit {
+                return Ok(result);
+            }
+            result.push(pull.clone());
+        }
+        if batch.len() < 100 {
+            break;
+        }
+    }
+    Ok(result)
+}
+
+pub fn snapshot_scoped(
+    conn: &mut PgConnection,
+    c: &Connection,
+    client: &Client,
+    refs: Vec<(String, String)>,
+    partial: Option<(time::OffsetDateTime, &Extra)>,
+) -> Result<(Vec<RemoteItem>, Option<Scope>), Error> {
+    let since = partial.map(|(since, _)| since);
+    let mut scope = since.map(|_| Scope::default());
     let mut out = vec![];
     let path = client.project_path(c);
     let info = client.call("GET", &path, None)?;
@@ -541,7 +677,9 @@ pub fn snapshot_records(
     let mut branches = Vec::new();
     for (name, sha) in refs {
         branches.push(name.clone());
-        shas.insert(sha.clone());
+        if since.is_none() {
+            shas.insert(sha.clone());
+        }
         out.push(make(
             conn,
             c,
@@ -552,14 +690,39 @@ pub fn snapshot_records(
             "",
         )?);
     }
-    let pulls = client.list(&format!(
-        "{path}/{}",
-        if c.provider == "github" {
-            "pulls?state=all&sort=created&direction=asc"
-        } else {
-            "merge_requests?scope=all&state=all&order_by=created_at&sort=asc"
+    let pulls = match partial {
+        Some((since, extra)) => {
+            let mut pulls = changed_pulls(client, c, &path, since)?;
+            let key = if c.provider == "github" {
+                "number"
+            } else {
+                "iid"
+            };
+            let listed: BTreeSet<u64> = pulls.iter().filter_map(|p| p[key].as_u64()).collect();
+            for n in extra.pulls.difference(&listed) {
+                let endpoint = if c.provider == "github" {
+                    format!("{path}/pulls/{n}")
+                } else {
+                    format!("{path}/merge_requests/{n}")
+                };
+                match client.call("GET", &endpoint, None) {
+                    Ok(pull) => pulls.push(pull),
+                    // Absent here: the next full pass decides about it.
+                    Err(e) if e.status == Some(404) => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            pulls
         }
-    ))?;
+        None => client.list(&format!(
+            "{path}/{}",
+            if c.provider == "github" {
+                "pulls?state=all&sort=created&direction=asc"
+            } else {
+                "merge_requests?scope=all&state=all&order_by=created_at&sort=asc"
+            }
+        ))?,
+    };
     for mut pull in pulls {
         let number = pull[if c.provider == "github" {
             "number"
@@ -572,6 +735,9 @@ pub fn snapshot_records(
             pull = client.call("GET", &format!("{path}/merge_requests/{number}"), None)?;
         }
         let pr_id = format!("pr:{number}");
+        if let Some(scope) = scope.as_mut() {
+            scope.pulls.insert(pr_id.clone());
+        }
         let body = pull[if c.provider == "github" {
             "body"
         } else {
@@ -590,7 +756,13 @@ pub fn snapshot_records(
         } else {
             format!("{path}/merge_requests/{number}/commits")
         };
-        for commit in client.list(&commits_path)? {
+        // A partial pass reads statuses for the head only.
+        let commits = if since.is_some() {
+            vec![]
+        } else {
+            client.list(&commits_path)?
+        };
+        for commit in commits {
             if let Some(sha) = commit
                 .get("sha")
                 .or_else(|| commit.get("id"))
@@ -675,7 +847,13 @@ pub fn snapshot_records(
         }
     }
     // Include API-created history summaries so a retry can find its marker.
-    for issue in client.list(&format!("{path}/issues?state=all"))? {
+    // A partial pass leaves summaries to the next full pass.
+    let issues = if since.is_some() {
+        vec![]
+    } else {
+        client.list(&format!("{path}/issues?state=all"))?
+    };
+    for issue in issues {
         if issue.get("pull_request").is_some() {
             continue;
         }
@@ -724,7 +902,39 @@ pub fn snapshot_records(
             )?);
         }
     }
-    for branch in branches {
+    if since.is_some() {
+        // Statuses of changed tips, the default branch, and open requests.
+        // Older revisions keep their statuses until the next full pass.
+        let mut seen: std::collections::BTreeMap<String, String> = Default::default();
+        for replica in super::store::replicas(conn, c.id)? {
+            if let Some(name) = replica.object_key.strip_prefix("ref:") {
+                if let Some(base) = super::store::item(&replica.remote_base)? {
+                    seen.insert(name.to_string(), text(&base.data, "sha").to_string());
+                }
+            }
+        }
+        for item in out.iter().filter(|r| r.item.kind == "ref") {
+            let name = item.id.trim_start_matches("ref:");
+            let sha = text(&item.item.data, "sha");
+            if seen.get(name).map(String::as_str) != Some(sha)
+                || name == format!("refs/heads/{default_branch}")
+            {
+                shas.insert(sha.to_string());
+            }
+        }
+        use vcsstar_db::schema::pull_requests as pr;
+        for head in pr::table
+            .filter(pr::repo_id.eq(c.repo_id))
+            .filter(pr::state.eq("open"))
+            .select(pr::head_sha)
+            .load::<String>(conn)?
+        {
+            if !head.is_empty() {
+                shas.insert(head);
+            }
+        }
+    }
+    for branch in branches.into_iter().filter(|_| since.is_none()) {
         let endpoint = if c.provider == "github" {
             format!("{path}/commits?sha={}", encoded(&branch))
         } else {
@@ -741,12 +951,22 @@ pub fn snapshot_records(
         }
     }
     // Include formerly reachable revisions so they do not appear deleted.
-    for replica in super::store::replicas(conn, c.id)? {
+    // A partial pass reads only the revisions in its scope.
+    for replica in super::store::replicas(conn, c.id)?
+        .into_iter()
+        .filter(|_| since.is_none())
+    {
         if replica.object_key.starts_with("status:") {
             if let Some(sha) = replica.object_key.split(':').nth(1) {
                 shas.insert(sha.to_string());
             }
         }
+    }
+    if let Some((_, extra)) = partial {
+        shas.extend(extra.shas.iter().cloned());
+    }
+    if let Some(scope) = scope.as_mut() {
+        scope.shas = shas.clone();
     }
     for sha in shas {
         let path = if c.provider == "github" {
@@ -815,7 +1035,7 @@ pub fn snapshot_records(
         super::store::archive(conn, c.id, &item.id, &item.raw)?;
     }
     out.retain(|r| !r.key.as_ref().is_some_and(|k| k.starts_with("tombstone:")));
-    Ok(out)
+    Ok((out, scope))
 }
 
 pub struct Written {
@@ -1748,5 +1968,203 @@ mod tests {
         let retarget = github_pr_fields(&pr, String::new(), Some("refs/heads/old"));
         assert_eq!(retarget["base"], "main");
         assert!(retarget.get("head").is_none());
+    }
+}
+
+/// Maps a remote request id to the local key of its request.
+pub type ParentKey<'a> = dyn FnMut(&mut PgConnection, &str) -> Result<Option<String>, Error> + 'a;
+
+/// The result of reading one destination record by its remote id.
+#[derive(Debug)]
+pub enum ReadOne {
+    Found(RemoteItem),
+    /// Known absent: a ref missing from a complete ref list.
+    Absent,
+    /// This record needs a full pass (summaries, ambiguous absence, or a
+    /// shape that only a complete listing can map).
+    Unsupported(&'static str),
+}
+
+/// Read one destination record. `parent` maps a remote request id
+/// (`pr:<number>`) to the local key of its request. A missing record is
+/// `Unsupported`: a single 404 cannot tell a deletion from missing access,
+/// so only a full pass may treat it as a deletion.
+pub fn read_one(
+    app: &App,
+    conn: &mut PgConnection,
+    c: &Connection,
+    client: &Client,
+    dir: &std::path::Path,
+    remote_id: &str,
+    parent: &mut ParentKey<'_>,
+) -> Result<ReadOne, Error> {
+    let path = client.project_path(c);
+    let github = c.provider == "github";
+    let get = |endpoint: &str| -> Result<Option<Value>, Error> {
+        match client.call("GET", endpoint, None) {
+            Ok(v) => Ok(Some(v)),
+            Err(e) if e.status == Some(404) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    };
+    let parts: Vec<&str> = remote_id.split(':').collect();
+    match parts.as_slice() {
+        ["ref", ..] => {
+            let name = remote_id.trim_start_matches("ref:");
+            let refs = ls_remote(app, conn, c, dir)?;
+            Ok(match refs.into_iter().find(|(n, _)| n == name) {
+                Some((name, sha)) => ReadOne::Found(make(
+                    conn,
+                    c,
+                    format!("ref:{name}"),
+                    "ref",
+                    json!({"sha":sha}),
+                    &Value::Null,
+                    "",
+                )?),
+                None => ReadOne::Absent,
+            })
+        }
+        ["pr", n] => {
+            let endpoint = if github {
+                format!("{path}/pulls/{n}")
+            } else {
+                format!("{path}/merge_requests/{n}")
+            };
+            let Some(pull) = get(&endpoint)? else {
+                return Ok(ReadOne::Unsupported("remote request not found"));
+            };
+            let body = text(&pull, if github { "body" } else { "description" }).to_string();
+            let data = request_data(c, &pull);
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "pr",
+                data,
+                &pull,
+                &body,
+            )?))
+        }
+        ["comment", n, id] => {
+            let Some(parent_key) = parent(conn, &format!("pr:{n}"))? else {
+                return Ok(ReadOne::Unsupported("comment parent is not mapped"));
+            };
+            let endpoint = if github {
+                format!("{path}/issues/comments/{id}")
+            } else {
+                format!("{path}/merge_requests/{n}/notes/{id}")
+            };
+            let Some(note) = get(&endpoint)? else {
+                return Ok(ReadOne::Unsupported("remote comment not found"));
+            };
+            if note["system"].as_bool() == Some(true) || note["type"].as_str() == Some("DiffNote") {
+                return Ok(ReadOne::Unsupported(
+                    "remote note is not a conversation comment",
+                ));
+            }
+            let body = text(&note, "body").to_string();
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "comment",
+                json!({"parent":parent_key,"body":clean(&body),"path":null,"line":null,"commit_sha":null}),
+                &note,
+                &body,
+            )?))
+        }
+        ["inline", n, id] if github => {
+            let Some(parent_key) = parent(conn, &format!("pr:{n}"))? else {
+                return Ok(ReadOne::Unsupported("comment parent is not mapped"));
+            };
+            let Some(note) = get(&format!("{path}/pulls/comments/{id}"))? else {
+                return Ok(ReadOne::Unsupported("remote comment not found"));
+            };
+            let body = text(&note, "body").to_string();
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "comment",
+                json!({"parent":parent_key,"body":clean(&body),"path":note["path"],"line":note.get("line").or_else(||note.get("original_line")),"commit_sha":note["commit_id"]}),
+                &note,
+                &body,
+            )?))
+        }
+        ["review", n, id] if github => {
+            let Some(parent_key) = parent(conn, &format!("pr:{n}"))? else {
+                return Ok(ReadOne::Unsupported("review parent is not mapped"));
+            };
+            let Some(review) = get(&format!("{path}/pulls/{n}/reviews/{id}"))? else {
+                return Ok(ReadOne::Unsupported("remote review not found"));
+            };
+            if text(&review, "state") == "PENDING" {
+                return Ok(ReadOne::Unsupported("remote review is pending"));
+            }
+            let body = text(&review, "body").to_string();
+            let state = match text(&review, "state") {
+                "APPROVED" => "approved",
+                "CHANGES_REQUESTED" => "changes_requested",
+                _ => "comment",
+            };
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "review",
+                json!({"parent":parent_key,"body":clean(&body),"state":state,"head_sha":text(&review,"commit_id")}),
+                &review,
+                &body,
+            )?))
+        }
+        ["status", sha, context] => {
+            if !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(Error::invalid("status revision is not a hex id"));
+            }
+            let context = percent_encoding::percent_decode_str(context)
+                .decode_utf8()
+                .map_err(Error::internal)?
+                .into_owned();
+            let endpoint = if github {
+                format!("{path}/commits/{sha}/statuses")
+            } else {
+                format!("{path}/repository/commits/{sha}/statuses?all=true")
+            };
+            let records = client.list(&endpoint)?;
+            // Newest first, as in the full snapshot.
+            let Some(status) = records.into_iter().find(|s| {
+                s.get("context")
+                    .or_else(|| s.get("name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("default")
+                    == context
+            }) else {
+                return Ok(ReadOne::Absent);
+            };
+            let state = match status
+                .get("state")
+                .or_else(|| status.get("status"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase()
+                .as_str()
+            {
+                "success" => "success",
+                "failed" | "failure" => "failure",
+                "error" | "canceled" => "error",
+                _ => "pending",
+            };
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "status",
+                json!({"sha":sha,"context":context,"state":state,"description":status["description"],"target_url":status["target_url"]}),
+                &status,
+                "",
+            )?))
+        }
+        _ => Ok(ReadOne::Unsupported("record kind needs a full pass")),
     }
 }

@@ -1,6 +1,7 @@
 //! Repository sync across independent remote connections.
 
 pub mod engine;
+pub mod item;
 pub mod local;
 pub mod remote;
 pub mod service;

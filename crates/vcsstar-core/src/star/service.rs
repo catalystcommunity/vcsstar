@@ -136,7 +136,7 @@ pub fn update(
     let (mut conn, org, repo) = open(app, ctx, &req.repo, RepoRole::Admin)?;
     let c = owned(&mut conn, repo.id, &req.connection_id)?;
     let c=conn.transaction::<store::Connection,Error,_>(|conn|{
-        let c=diesel::sql_query("UPDATE sync_connections SET paused=COALESCE($2,paused),inbound_enabled=COALESCE($4,inbound_enabled),outbound_enabled=COALESCE($5,outbound_enabled),automatic_webhook=COALESCE($3,automatic_webhook),setup_done=CASE WHEN $3 IS NOT NULL AND $3<>automatic_webhook THEN false ELSE setup_done END,requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE id=$1 RETURNING *")
+        let c=diesel::sql_query("UPDATE sync_connections SET paused=COALESCE($2,paused),inbound_enabled=COALESCE($4,inbound_enabled),outbound_enabled=COALESCE($5,outbound_enabled),automatic_webhook=COALESCE($3,automatic_webhook),setup_done=CASE WHEN $3 IS NOT NULL AND $3<>automatic_webhook THEN false ELSE setup_done END,requested=requested+1,poll_after=LEAST(poll_after,now()),full_pass_after=LEAST(full_pass_after,now()) WHERE id=$1 RETURNING *")
             .bind::<SqlUuid,_>(c.id).bind::<Nullable<Bool>,_>(req.paused).bind::<Nullable<Bool>,_>(req.automatic_webhook).bind::<Nullable<Bool>,_>(req.inbound_enabled).bind::<Nullable<Bool>,_>(req.outbound_enabled).get_result(conn)?;
         local::emit(conn,&org,&repo,"sync_configured",&req.connection_id,ctx.actor_id())?;Ok(c)
     })?;
@@ -147,7 +147,7 @@ pub fn sync_now(app: &App, ctx: &ReqCtx, req: t::SyncConnectionRef) -> Result<t:
     let c = owned(&mut conn, repo.id, &req.connection_id)?;
     conn.transaction::<(), Error, _>(|conn| {
         diesel::sql_query(
-            "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE id=$1",
+            "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()),full_pass_after=LEAST(full_pass_after,now()) WHERE id=$1",
         )
         .bind::<SqlUuid, _>(c.id)
         .execute(conn)?;
@@ -244,7 +244,7 @@ pub fn set_policy(
     conn.transaction::<(),Error,_>(|conn|{
         diesel::sql_query("INSERT INTO sync_policy(repo_id,preferred_source,resolver_identity,resolver_team) VALUES($1,$2,$3,$4) ON CONFLICT(repo_id) DO UPDATE SET preferred_source=$2,resolver_identity=$3,resolver_team=$4")
             .bind::<SqlUuid,_>(repo.id).bind::<Nullable<Text>,_>(p.preferred_source.as_deref()).bind::<Nullable<SqlUuid>,_>(identity).bind::<Nullable<SqlUuid>,_>(team).execute(conn)?;
-        store::wake(conn,repo.id)?;local::emit(conn,&org,&repo,"sync_policy_changed","policy",ctx.actor_id())
+        store::request_full(conn,repo.id)?;local::emit(conn,&org,&repo,"sync_policy_changed","policy",ctx.actor_id())
     })?;
     policy_wire(&mut conn, repo.id)
 }
@@ -324,7 +324,7 @@ pub fn resolve(
         // The worker reads both sides again and fetches objects before it
         // applies this choice. A later edit requires a new decision.
         diesel::sql_query("UPDATE sync_conflicts SET resolved_by=$2,resolution=$3 WHERE id=$1").bind::<SqlUuid,_>(id).bind::<SqlUuid,_>(actor).bind::<Text,_>(&req.choice).execute(conn)?;
-        store::wake(conn,repo.id)?;local::emit(conn,&org,&repo,"sync_resolved",&conflict.object_key,Some(actor))
+        store::request_full(conn,repo.id)?;local::emit(conn,&org,&repo,"sync_resolved",&conflict.object_key,Some(actor))
     })?;
     Ok(t::Ok { ok: true })
 }
@@ -378,6 +378,8 @@ pub fn link(
         poll_after: time::OffsetDateTime::now_utc(),
         last_success_at: None,
         last_error: None,
+        pulls_watermark: None,
+        full_pass_after: None,
     };
     let client = remote::Client::new(app, &c, req.token.trim().into(), true);
     let user = client.call("GET", "/user", None)?;

@@ -127,7 +127,7 @@ pub fn tick(app: &App, q: &Queue) -> anyhow::Result<usize> {
 }
 
 fn dispatch_one(
-    _app: &App,
+    app: &App,
     conn: &mut PgConnection,
     q: &Queue,
     endpoints: &[EndpointRow],
@@ -204,6 +204,13 @@ fn dispatch_one(
         }
     }
     let _ = decoded;
+    // Repository connections: one per-object task per connection, except
+    // the connection whose import produced the event.
+    if let Some(repo_id) = ev.repo_id {
+        if vcsstar_core::star::store::managed(conn, repo_id)? {
+            return star_items(app, conn, q, ev, repo_id);
+        }
+    }
     // Mirror: one pending action per object key, newest desired state wins.
     // What GitHub itself caused is never sent back: events written while
     // a GitHub delivery was applied carry origin `github`, whoever the
@@ -289,4 +296,48 @@ pub fn reconcile(app: &App, q: &Queue) -> anyhow::Result<usize> {
         .map_err(|e| anyhow::anyhow!("corndogs submit: {e}"))?;
     }
     Ok(due.len())
+}
+
+/// Submit the per-object export tasks of one outbox event. Events that
+/// `star::item` does not cover already requested a pass in the outbox.
+fn star_items(
+    app: &App,
+    conn: &mut diesel::PgConnection,
+    q: &Queue,
+    ev: &EventRow,
+    repo_id: uuid::Uuid,
+) -> anyhow::Result<()> {
+    use vcsstar_core::star::{item, store};
+    let Some(keys) = item::event_keys(conn, repo_id, &ev.kind, &ev.payload_cbor)? else {
+        return Ok(());
+    };
+    for c in store::connections(conn, repo_id)? {
+        if ev.origin.as_deref() == Some(c.id.to_string().as_str())
+            || c.paused
+            || !c.outbound_enabled
+        {
+            continue;
+        }
+        if app.config.sync_item_workers == 0 {
+            // No per-object workers: a full pass exports the change.
+            store::wake_connection(conn, c.id)?;
+            continue;
+        }
+        for key in &keys {
+            let task = item::Task {
+                connection_id: c.id,
+                key: Some(key.clone()),
+                webhook: None,
+                attempt: 0,
+            };
+            q.submit(
+                item::ITEM_QUEUE,
+                &item::item_submission_key(c.id, key, ev.seq),
+                item::encode(&task),
+                item::ITEM_PRIORITY,
+            )
+            .map_err(|e| anyhow::anyhow!("corndogs submit: {e}"))?;
+        }
+    }
+    Ok(())
 }

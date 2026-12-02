@@ -220,11 +220,15 @@ vcsstar api Mirror connect \
   --set project=group/subgroup/project
 ```
 
-The `mirror-worker` role runs connection tasks on `sync:connections`.
-Outbox events request another pass. Polling also runs approximately once
-a minute. A repository lock permits one connection pass at a time. Each
-item has its own mapping, accepted copies, error, and conflict state.
-Incomplete API reads do not trigger deletion detection.
+The `mirror-worker` role runs connection passes and object tasks. An
+object task syncs one record from the `sync:item` queue (a local change)
+or the `sync:webhook` queue (a stored webhook). Other outbox events request
+a pass. An idle connection gets a pass every two minutes by default. A
+repository lock permits one connection pass at a time. A record lock
+permits one task or pass to change a record. Each item has its own
+mapping, accepted copies, error, and conflict state. Incomplete API reads
+do not trigger deletion detection. See `docs/architecture.md` for the
+settings.
 
 Existing enabled mirrors become connections after their Git import
 finishes. Their provider, host, project, and pause state remain in place.
@@ -240,11 +244,13 @@ Hosts can include a port. HTTP, SSH credentials, URL path prefixes, IPv6
 host literals, GitLab OAuth, project discovery, and bulk GitLab import are
 not implemented. Federation is not part of this change.
 
-The worker scans history on each pass. Large repositories can need many
-API calls. Pagination errors stop deletion detection and the pass retries.
-This prototype has no incremental history cursor for connection sync. If
-a provider no longer exposes the Git objects of a closed request, VCSStar
-keeps the request data and available history.
+A full pass scans all history. Large repositories can need many API
+calls. Full passes run every six hours by default. Other passes read only
+the requests that GitLab returns for `updated_after`. Pagination errors
+stop deletion detection and the pass retries. Object tasks do not read
+GitLab inline discussions or approvals one at a time; those changes wait
+for a pass. If a provider no longer exposes the Git objects of a closed
+request, VCSStar keeps the request data and available history.
 
 Local validation uses PostgreSQL, temporary Git repositories, and mock
 provider APIs. It covers history, conflict resolution, deletion retention,

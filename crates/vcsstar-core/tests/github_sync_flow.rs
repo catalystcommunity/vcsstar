@@ -928,6 +928,8 @@ fn github_exports_real_prs_and_converts_old_issues_in_place() {
         poll_after: now,
         last_success_at: None,
         last_error: None,
+        pulls_watermark: None,
+        full_pass_after: None,
     };
     let client = remote::Client::new(&app, &c, String::new(), false);
     let key = format!("pr:{}", Uuid::now_v7());
@@ -3448,4 +3450,411 @@ fn sync_requests_keep_their_turn_in_large_organizations() {
         assert_eq!(busy.len(),128);
         Ok(())
     });
+}
+
+#[test]
+fn an_import_does_not_wake_its_own_connection() {
+    use diesel::sql_types::Uuid as SqlUuid;
+    use uuid::Uuid;
+    use vcsstar_core::outbox;
+    use vcsstar_core::star::store;
+    if std::env::var("DATABASE_URL").is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app(tmp.path()).unwrap();
+    let mut conn = app.conn().unwrap();
+    conn.test_transaction::<_, vcsstar_core::Error, _>(|conn| {
+        let org = Uuid::now_v7();
+        let repo = Uuid::now_v7();
+        diesel::sql_query("INSERT INTO orgs(id,name) VALUES ($1,$1::text)")
+            .bind::<SqlUuid, _>(org)
+            .execute(conn)?;
+        diesel::sql_query("INSERT INTO repos(id,org_id,name,visibility,vcs_type,default_branch) VALUES($1,$2,'r','private','git','main')")
+            .bind::<SqlUuid, _>(repo).bind::<SqlUuid, _>(org).execute(conn)?;
+        let connections: Vec<store::Connection> = diesel::sql_query("INSERT INTO sync_connections
+            (id,repo_id,provider,host,project,webhook_secret,inbound_enabled,requested,completed,poll_after)
+            SELECT gen_random_uuid(),$1,p,h,'o/r',''::bytea,true,1,1,now()+interval '1 hour'
+            FROM (VALUES ('github','github.com'),('gitlab','gitlab.example')) v(p,h) RETURNING *")
+            .bind::<SqlUuid, _>(repo)
+            .load(conn)?;
+        let (source, other) = (&connections[0], &connections[1]);
+        let emit = |conn: &mut PgConnection, kind: &str| {
+            outbox::emit(
+                conn,
+                outbox::Emit {
+                    lane: format!("{org}/r"),
+                    kind,
+                    repo_id: Some(repo),
+                    org_id: Some(org),
+                    actor_id: None,
+                    actor: None,
+                    repo: None,
+                    org: None,
+                    subject: None,
+                    payload: vcsstar_types::EventPayload::Variant5(vcsstar_types::SettingsPayload {
+                        changed: vec![],
+                    }),
+                },
+            )
+        };
+        outbox::with_origin(&source.id.to_string(), || emit(conn, "repo_settings_changed"))?;
+        assert_eq!(store::connection(conn, source.id)?.requested, 1);
+        assert_eq!(store::connection(conn, other.id)?.requested, 2);
+        // A change that per-object tasks export requests no pass at all.
+        emit(conn, "pr_comment")?;
+        assert_eq!(store::connection(conn, source.id)?.requested, 1);
+        assert_eq!(store::connection(conn, other.id)?.requested, 2);
+        // A local change of another kind wakes every connection.
+        emit(conn, "repo_settings_changed")?;
+        assert_eq!(store::connection(conn, source.id)?.requested, 2);
+        assert_eq!(store::connection(conn, other.id)?.requested, 3);
+        Ok(())
+    });
+}
+
+/// A stand-in for one GitHub repository whose issue comments change: a
+/// POST adds a comment that later GETs return.
+fn comment_api(
+    prefix: String,
+    pull: Json,
+    main: String,
+    feat: String,
+    comments: std::sync::Arc<std::sync::Mutex<Vec<Json>>>,
+    asked: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>,
+) -> String {
+    fake_api_responder(move |method, target, payload| {
+        asked.lock().unwrap().push((method.into(), target.into()));
+        let path = target.split('?').next().unwrap();
+        let rest = path.strip_prefix(&prefix).unwrap_or("/none");
+        let mut comments = comments.lock().unwrap();
+        match (method, rest) {
+            ("GET", "") => (
+                200,
+                json!({"description":"","default_branch":"main","archived":false}),
+            ),
+            ("GET", "/pulls") => (200, json!([pull.clone()])),
+            ("GET", "/pulls/1") => (200, pull.clone()),
+            ("GET", "/pulls/1/commits") => (200, json!([{"sha":main},{"sha":feat}])),
+            ("GET", "/pulls/1/comments" | "/pulls/1/reviews" | "/issues") => (200, json!([])),
+            ("GET", "/commits") => (200, json!([{"sha":main},{"sha":feat}])),
+            ("GET", "/issues/1/comments") => (200, Json::Array(comments.clone())),
+            ("POST", "/issues/1/comments") => {
+                let created = json!({
+                    "id": 900 + comments.len(),
+                    "body": payload["body"],
+                    "user": {"id": 91, "login": "author"},
+                    "created_at": "2026-12-02T00:00:00Z",
+                });
+                comments.push(created.clone());
+                (201, created)
+            }
+            ("GET", rest) if rest.starts_with("/issues/comments/") => {
+                let id = rest.trim_start_matches("/issues/comments/");
+                match comments
+                    .iter()
+                    .find(|c| c["id"].as_u64().map(|n| n.to_string()).as_deref() == Some(id))
+                {
+                    Some(c) => (200, c.clone()),
+                    None => (404, json!({"message":"Not Found"})),
+                }
+            }
+            ("GET", rest) if rest.starts_with("/commits/") && rest.ends_with("/statuses") => {
+                (200, json!([]))
+            }
+            _ => (404, json!({"message":"Not Found"})),
+        }
+    })
+}
+
+#[test]
+fn object_tasks_sync_one_record_and_passes_keep_it() {
+    use vcsstar_core::services::repos as repo_svc;
+    use vcsstar_core::star::{engine, item, service, store};
+    use vcsstar_types as t;
+    if std::env::var("DATABASE_URL").is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let org = format!("obj{}", &uuid::Uuid::now_v7().simple().to_string()[20..]);
+    let full = format!("{org}/thing");
+    let (_, main, feat) = fake_github(tmp.path(), &org, "thing");
+    let comments: std::sync::Arc<std::sync::Mutex<Vec<Json>>> = Default::default();
+    let asked: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>> = Default::default();
+    let mut pull = pull_json(1, &full, &feat, &main, "open", false);
+    pull["updated_at"] = json!("2026-12-01T00:00:00Z");
+    pull["created_at"] = json!("2026-12-01T00:00:00Z");
+    let base = comment_api(
+        format!("/repos/{full}"),
+        pull,
+        main.clone(),
+        feat.clone(),
+        comments.clone(),
+        asked.clone(),
+    );
+    let app = app_with_api(tmp.path(), &base).unwrap();
+    let ctx = ReqCtx {
+        request_id: "objects".into(),
+        principal: Some(principal(&app)),
+        peer: Peer::default(),
+    };
+    orgs::create(
+        &app,
+        &ctx,
+        t::CreateOrgRequest {
+            ctx: wire_ctx(),
+            name: org.clone(),
+            display_name: None,
+            github_owner: None,
+        },
+    )
+    .unwrap();
+    let repo = t::RepoRef {
+        org: org.clone(),
+        name: "thing".into(),
+        instance: None,
+    };
+    repo_svc::create(
+        &app,
+        &ctx,
+        t::CreateRepoRequest {
+            sync_to_github: None,
+            ctx: wire_ctx(),
+            org: org.clone(),
+            name: repo.name.clone(),
+            vcs_type: None,
+            visibility: Some("private".into()),
+            default_branch: None,
+            description: None,
+        },
+    )
+    .unwrap();
+    for rule in repo_svc::list_protections(
+        &app,
+        &ctx,
+        t::GetRepoRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+        },
+    )
+    .unwrap()
+    .protections
+    {
+        repo_svc::remove_protection(
+            &app,
+            &ctx,
+            t::RemoveProtectionRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                ref_pattern: rule.ref_pattern,
+            },
+        )
+        .unwrap();
+    }
+    let connected = service::connect(
+        &app,
+        &ctx,
+        t::ConnectRemoteRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            provider: "github".into(),
+            host: "github.com".into(),
+            project: full.clone(),
+            create_remote: None,
+            automatic_webhook: None,
+            inbound_enabled: Some(true),
+            outbound_enabled: Some(true),
+        },
+    )
+    .unwrap();
+    let id = uuid::Uuid::parse_str(&connected.id).unwrap();
+    let pass = |full_pass: bool| {
+        let mut conn = app.conn().unwrap();
+        diesel::sql_query(if full_pass {
+            "UPDATE sync_connections SET poll_after='1900-01-01',full_pass_after='1900-01-01' WHERE id=$1"
+        } else {
+            "UPDATE sync_connections SET poll_after='1900-01-01',full_pass_after=now()+interval '1 day',pulls_watermark=now() WHERE id=$1"
+        })
+        .bind::<diesel::sql_types::Uuid, _>(id)
+        .execute(&mut conn)
+        .unwrap();
+        let c = store::connection(&mut conn, id).unwrap();
+        assert!(engine::run_connection(&app, &mut conn, &c).unwrap());
+        let c = store::connection(&mut conn, id).unwrap();
+        assert!(c.last_error.is_none(), "{:?}", c.last_error);
+        c
+    };
+    let posts = |asked: &std::sync::Mutex<Vec<(String, String)>>| {
+        asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(m, p)| m == "POST" && p.ends_with("/issues/1/comments"))
+            .count()
+    };
+    // The first pass is full: it imports the open request.
+    let first = pass(true);
+    assert!(first.pulls_watermark.is_some());
+    assert!(first
+        .full_pass_after
+        .is_some_and(|t| t > time::OffsetDateTime::now_utc()));
+    // An import does not request another pass of the same connection.
+    assert_eq!(first.requested, first.completed);
+    let mut conn = app.conn().unwrap();
+    let (_, native) = vcsstar_core::star::local::load_repo(&mut conn, first.repo_id).unwrap();
+    let number = pull_requests::table
+        .filter(pull_requests::repo_id.eq(native.id))
+        .select(pull_requests::number)
+        .first::<i32>(&mut conn)
+        .unwrap();
+    drop(conn);
+    let written = prs::comment(
+        &app,
+        &ctx,
+        t::CommentRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: number as u64,
+            body: "from vcsstar".into(),
+            path: None,
+            line: None,
+            commit_sha: None,
+        },
+    )
+    .unwrap();
+    // The comment requests no pass: a per-object task exports it.
+    let mut conn = app.conn().unwrap();
+    assert_eq!(
+        store::connection(&mut conn, id).unwrap().requested,
+        first.requested
+    );
+    let lane = format!("{org}/thing");
+    let (kind, payload): (String, Vec<u8>) = events::table
+        .filter(events::lane.eq(&lane))
+        .filter(events::kind.eq("pr_comment"))
+        .select((events::kind, events::payload_cbor))
+        .first(&mut conn)
+        .unwrap();
+    let keys = item::event_keys(&mut conn, native.id, &kind, &payload)
+        .unwrap()
+        .unwrap();
+    assert_eq!(keys, vec![format!("comment:{}", written.id)]);
+    drop(conn);
+    assert_eq!(
+        item::sync_key(&app, id, &keys[0], None, 0).unwrap(),
+        item::Outcome::Synced
+    );
+    assert_eq!(posts(&asked), 1);
+    assert!(comments.lock().unwrap()[0]["body"]
+        .as_str()
+        .unwrap()
+        .contains("vcsstar-sync:"));
+    // A repeated task reads the copy by id and changes nothing.
+    assert_eq!(
+        item::sync_key(&app, id, &keys[0], None, 1).unwrap(),
+        item::Outcome::Unchanged
+    );
+    // Neither a full pass nor a partial pass writes the comment again.
+    pass(true);
+    asked.lock().unwrap().clear();
+    pass(false);
+    assert_eq!(posts(&asked), 0);
+    assert!(
+        !asked
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, p)| p.contains("/issues?")),
+        "a partial pass leaves summaries to the full pass"
+    );
+    let mut conn = app.conn().unwrap();
+    let replica = store::replica(&mut conn, id, &keys[0]).unwrap().unwrap();
+    assert_eq!(replica.outcome, "synced");
+    assert_eq!(replica.remote_id.as_deref(), Some("comment:1:900"));
+    // The partial pass did not read the request and did not delete it.
+    assert_eq!(
+        pull_requests::table
+            .filter(pull_requests::repo_id.eq(native.id))
+            .count()
+            .get_result::<i64>(&mut conn)
+            .unwrap(),
+        1
+    );
+    // A comment written on GitHub arrives through its webhook.
+    let remote = json!({
+        "id": 950,
+        "body": "from github",
+        "user": {"id": 92, "login": "reviewer"},
+        "created_at": "2026-12-02T00:01:00Z",
+    });
+    comments.lock().unwrap().push(remote.clone());
+    let body = json!({
+        "action": "created",
+        "issue": {"number": 1, "pull_request": {"url": "https://api.github.com/x"}},
+        "comment": remote,
+        "repository": {"full_name": full},
+    });
+    let c = store::connection(&mut conn, id).unwrap();
+    assert_eq!(
+        item::webhook_targets(&c, &body),
+        Some(vec!["comment:1:950".to_string()])
+    );
+    let digest = store::archive_webhook(&mut conn, id, &body).unwrap();
+    drop(conn);
+    let task = item::Task {
+        connection_id: id,
+        key: None,
+        webhook: Some(digest),
+        attempt: 0,
+    };
+    assert_eq!(item::run(&app, &task).unwrap(), item::Outcome::Synced);
+    let mut conn = app.conn().unwrap();
+    let imported = pr_comments::table
+        .inner_join(pull_requests::table)
+        .filter(pull_requests::repo_id.eq(native.id))
+        .filter(pr_comments::body.eq("from github"))
+        .count()
+        .get_result::<i64>(&mut conn)
+        .unwrap();
+    assert_eq!(imported, 1);
+    // The import is not sent back to GitHub.
+    assert_eq!(posts(&asked), 0);
+    // The test pool has two connections; the GitHub client takes one.
+    drop(conn);
+    assert_eq!(item::run(&app, &task).unwrap(), item::Outcome::Unchanged);
+    // An export whose answer was lost leaves a placeholder. A task does
+    // not write the record again; the pass looks for its marker.
+    let second = prs::comment(
+        &app,
+        &ctx,
+        t::CommentRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: number as u64,
+            body: "answer lost".into(),
+            path: None,
+            line: None,
+            commit_sha: None,
+        },
+    )
+    .unwrap();
+    let key = format!("comment:{}", second.id);
+    let mut conn = app.conn().unwrap();
+    store::save_replica(
+        &mut conn,
+        id,
+        &key,
+        None,
+        None,
+        None,
+        store::EXPORTING,
+        None,
+    )
+    .unwrap();
+    drop(conn);
+    assert!(matches!(
+        item::sync_key(&app, id, &key, None, 0).unwrap(),
+        item::Outcome::Deferred(_)
+    ));
+    assert_eq!(posts(&asked), 0);
 }

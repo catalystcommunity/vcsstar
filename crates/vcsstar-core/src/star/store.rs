@@ -48,6 +48,12 @@ pub struct Connection {
     pub last_success_at: Option<OffsetDateTime>,
     #[diesel(sql_type=Nullable<Text>)]
     pub last_error: Option<String>,
+    /// Requests changed after this time are read by a partial pass.
+    #[diesel(sql_type=Nullable<Timestamptz>)]
+    pub pulls_watermark: Option<OffsetDateTime>,
+    /// The next pass reads every record when this time is due.
+    #[diesel(sql_type=Nullable<Timestamptz>)]
+    pub full_pass_after: Option<OffsetDateTime>,
 }
 impl Connection {
     pub fn git_url(&self, app: &App) -> String {
@@ -79,7 +85,18 @@ pub struct Replica {
     pub outcome: String,
     #[diesel(sql_type=Nullable<Text>)]
     pub last_error: Option<String>,
+    #[diesel(sql_type=Timestamptz)]
+    pub updated_at: OffsetDateTime,
 }
+impl Replica {
+    /// The per-object worker writes this row before it creates a remote
+    /// copy. A pass ignores it, so marker recovery works as before.
+    pub fn placeholder(&self) -> bool {
+        self.outcome == EXPORTING && self.remote_id.is_none()
+    }
+}
+/// Outcome of a placeholder replica (see `Replica::placeholder`).
+pub const EXPORTING: &str = "exporting";
 #[derive(Debug, Clone, QueryableByName)]
 pub struct Object {
     #[diesel(sql_type=Text)]
@@ -278,12 +295,126 @@ pub fn receive_webhook(conn: &mut PgConnection, id: Uuid, value: &Value) -> Resu
     })
 }
 pub fn wake(conn: &mut PgConnection, repo: Uuid) -> Result<(), Error> {
+    wake_except(conn, repo, None)
+}
+/// Request a pass for every connection of `repo` except `skip`, the
+/// connection whose own import caused the change.
+pub fn wake_except(conn: &mut PgConnection, repo: Uuid, skip: Option<Uuid>) -> Result<(), Error> {
+    let woken = diesel::sql_query(
+        "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE repo_id=$1 AND id IS DISTINCT FROM $2",
+    )
+    .bind::<SqlUuid, _>(repo)
+    .bind::<Nullable<SqlUuid>, _>(skip)
+    .execute(conn)?;
+    if skip.is_some() {
+        crate::metrics::sync_wake("skipped_origin");
+    }
+    if woken > 0 {
+        crate::metrics::sync_wake("woken");
+    }
+    Ok(())
+}
+/// Request a full pass for one connection. The per-object worker calls
+/// this for work it cannot do; a partial pass would not see that object.
+pub fn wake_connection(conn: &mut PgConnection, id: Uuid) -> Result<(), Error> {
     diesel::sql_query(
-        "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()) WHERE repo_id=$1",
+        "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()),full_pass_after=LEAST(full_pass_after,now()) WHERE id=$1",
+    )
+    .bind::<SqlUuid, _>(id)
+    .execute(conn)?;
+    crate::metrics::sync_wake("deferred_item");
+    Ok(())
+}
+/// Make the next pass of every connection of `repo` a full pass. Conflict
+/// resolutions and policy changes can concern any object.
+pub fn request_full(conn: &mut PgConnection, repo: Uuid) -> Result<(), Error> {
+    diesel::sql_query(
+        "UPDATE sync_connections SET requested=requested+1,poll_after=LEAST(poll_after,now()),full_pass_after=LEAST(full_pass_after,now()) WHERE repo_id=$1",
     )
     .bind::<SqlUuid, _>(repo)
     .execute(conn)?;
     Ok(())
+}
+/// Save a webhook body for a connection without requesting a pass. The
+/// caller submits a per-object task, or wakes the connection on failure.
+/// Returns the digest that names the stored body.
+pub fn archive_webhook(conn: &mut PgConnection, id: Uuid, value: &Value) -> Result<String, Error> {
+    archive(conn, id, "webhook", value)?;
+    Ok(super::digest(value))
+}
+/// The stored webhook body that `archive_webhook` named.
+pub fn webhook_body(
+    conn: &mut PgConnection,
+    id: Uuid,
+    digest: &str,
+) -> Result<Option<Value>, Error> {
+    #[derive(QueryableByName)]
+    struct Body {
+        #[diesel(sql_type=Jsonb)]
+        payload: Value,
+    }
+    Ok(diesel::sql_query(
+        "SELECT payload FROM sync_history WHERE connection_id=$1 AND remote_id='webhook' AND digest=$2",
+    )
+    .bind::<SqlUuid, _>(id)
+    .bind::<Text, _>(digest)
+    .get_result::<Body>(conn)
+    .optional()?
+    .map(|b| b.payload))
+}
+/// Look up the local key that a remote record is stored under.
+pub fn key_for_remote(
+    conn: &mut PgConnection,
+    id: Uuid,
+    remote_id: &str,
+) -> Result<Option<String>, Error> {
+    #[derive(QueryableByName)]
+    struct Key {
+        #[diesel(sql_type=Text)]
+        object_key: String,
+    }
+    Ok(diesel::sql_query(
+        "SELECT object_key FROM sync_replicas WHERE connection_id=$1 AND remote_id=$2",
+    )
+    .bind::<SqlUuid, _>(id)
+    .bind::<Text, _>(remote_id)
+    .get_result::<Key>(conn)
+    .optional()?
+    .map(|k| k.object_key))
+}
+/// Record the end of a pass: the generation it served, the next due time,
+/// and, for a pass without problems, the new watermark.
+pub fn finish_pass(
+    conn: &mut PgConnection,
+    c: &Connection,
+    started: OffsetDateTime,
+    full: bool,
+    error: Option<&str>,
+    poll: std::time::Duration,
+    full_interval: std::time::Duration,
+) -> Result<(), Error> {
+    diesel::sql_query("UPDATE sync_connections SET completed=GREATEST(completed,$2),
+        poll_after=CASE WHEN requested>$2 THEN now() ELSE now()+make_interval(secs=>$5) END,
+        last_success_at=CASE WHEN $3::text IS NULL THEN now() ELSE last_success_at END,last_error=$3,
+        pulls_watermark=CASE WHEN $3::text IS NULL OR $4 THEN $6 ELSE pulls_watermark END,
+        full_pass_after=CASE WHEN $4 THEN now()+make_interval(secs=>$7) ELSE full_pass_after END
+        WHERE id=$1")
+        .bind::<SqlUuid,_>(c.id).bind::<BigInt,_>(c.requested).bind::<Nullable<Text>,_>(error)
+        .bind::<Bool,_>(full).bind::<diesel::sql_types::Double,_>(poll.as_secs_f64())
+        .bind::<Timestamptz,_>(started).bind::<diesel::sql_types::Double,_>(full_interval.as_secs_f64())
+        .execute(conn)?;
+    Ok(())
+}
+/// The database clock, so pass start times compare with `updated_at`.
+pub fn db_now(conn: &mut PgConnection) -> Result<OffsetDateTime, Error> {
+    #[derive(QueryableByName)]
+    struct Now {
+        #[diesel(sql_type=Timestamptz)]
+        now: OffsetDateTime,
+    }
+    Ok(diesel::sql_query("SELECT now() AS now")
+        .get_result::<Now>(conn)?
+        .now)
 }
 pub fn item(v: &Option<Value>) -> Result<Option<Item>, Error> {
     v.clone()

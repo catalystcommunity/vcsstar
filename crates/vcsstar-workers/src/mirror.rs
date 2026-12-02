@@ -63,14 +63,30 @@ pub fn run(app: App, stop: Arc<AtomicBool>) -> anyhow::Result<()> {
                 })?,
         );
     }
-    for i in 0..2 {
+    // Pass workers read due connections from Postgres. Even-numbered ones
+    // take the oldest due connection, so no connection waits forever;
+    // odd-numbered ones take requested connections first.
+    for i in 0..app.config.sync_pass_workers {
         let (app, stop) = (app.clone(), stop.clone());
         imports.push(
             std::thread::Builder::new()
                 .name(format!("connection-sync-{i}"))
                 .spawn(move || {
-                    if let Err(e) = crate::sync::run(app, stop, i == 0) {
+                    if let Err(e) = crate::sync::run(app, stop, i % 2 == 1) {
                         tracing::warn!(error=%e,"connection sync thread ended");
+                    }
+                })?,
+        );
+    }
+    // Object workers export local changes and import webhook records.
+    for i in 0..app.config.sync_item_workers {
+        let (app, stop) = (app.clone(), stop.clone());
+        imports.push(
+            std::thread::Builder::new()
+                .name(format!("sync-object-{i}"))
+                .spawn(move || {
+                    if let Err(e) = crate::sync::run_items(app, stop) {
+                        tracing::warn!(error=%e,"sync object thread ended");
                     }
                 })?,
         );
