@@ -22,9 +22,32 @@ pub struct Item {
     pub url: Option<String>,
 }
 
+/// Fields that each system derives for itself. They never make two
+/// records different. A pull request's base SHA is the base tip that its
+/// own system recorded (at the last head change, or at the merge); no
+/// provider API can set it.
+const DERIVED: &[(&str, &str)] = &[("pr", "base_sha")];
+
 impl Item {
     pub fn equivalent(&self, other: &Self) -> bool {
-        self.kind == other.kind && self.data == other.data
+        if self.kind != other.kind {
+            return false;
+        }
+        let derived: Vec<&str> = DERIVED
+            .iter()
+            .filter(|(kind, _)| *kind == self.kind)
+            .map(|(_, field)| *field)
+            .collect();
+        match (self.data.as_object(), other.data.as_object()) {
+            (Some(a), Some(b)) if !derived.is_empty() => {
+                let keep = |k: &&String| !derived.contains(&k.as_str());
+                a.keys().filter(keep).count() == b.keys().filter(keep).count()
+                    && a.iter()
+                        .filter(|(k, _)| keep(k))
+                        .all(|(k, v)| b.get(k) == Some(v))
+            }
+            _ => self.data == other.data,
+        }
     }
 }
 
@@ -167,6 +190,50 @@ mod tests {
             ),
             Decision::Equal
         );
+    }
+    #[test]
+    fn a_pull_requests_base_sha_never_makes_a_difference() {
+        let pr = |state: &str, base: &str, head: &str| Item {
+            kind: "pr".into(),
+            data: serde_json::json!({"title":"t","state":state,"base_sha":base,"head_sha":head,"merge_sha":"m"}),
+            actor: None,
+            author: "author".into(),
+            created_at: 0,
+            url: None,
+        };
+        // First contact: a merged PR whose systems recorded different bases.
+        let local = pr("merged", "m", "h");
+        let remote = pr("merged", "before", "h");
+        assert!(local.equivalent(&remote));
+        assert_eq!(
+            decide(Some(&local), Some(&remote), None, None),
+            Decision::Equal
+        );
+        // The base branch moved here; the destination still has the old base.
+        let moved = pr("open", "new", "h");
+        let old = pr("open", "old", "h");
+        assert_eq!(
+            decide(Some(&moved), Some(&old), Some(&old), Some(&old)),
+            Decision::Equal
+        );
+        // Other fields still count, and other kinds compare every field.
+        assert!(!pr("open", "a", "h").equivalent(&pr("closed", "a", "h")));
+        let mut status = item("status", "x");
+        status.data["base_sha"] = serde_json::json!("a");
+        let mut other = status.clone();
+        other.data["base_sha"] = serde_json::json!("b");
+        assert!(!status.equivalent(&other));
+        // An import keeps the local base of an open PR unless its head moves.
+        let mut titled = old.clone();
+        titled.data["title"] = serde_json::json!("renamed");
+        let imported = remote::import_projection(&moved, &titled, Some(&old)).unwrap();
+        assert_eq!(imported.data["title"], "renamed");
+        assert_eq!(imported.data["base_sha"], "new");
+        let pushed = pr("open", "newest", "h2");
+        let imported = remote::import_projection(&moved, &pushed, Some(&old)).unwrap();
+        assert_eq!(imported.data["base_sha"], "newest");
+        let imported = remote::import_projection(&moved, &titled, None).unwrap();
+        assert_eq!(imported.data["base_sha"], "new");
     }
     #[test]
     fn destination_edits_preserve_fields_missing_from_a_projection() {

@@ -80,7 +80,7 @@ fn handle_item(app: &App, q: &Queue, claimed: &crate::queue::Claimed) -> anyhow:
             tracing::warn!(connection=%task.connection_id, key=?task.key, error=%e.message, "sync object failed; requesting a pass");
             let mut conn = app.conn()?;
             vcsstar_core::star::store::wake_connection(&mut conn, task.connection_id)?;
-            Outcome::Deferred(e.message)
+            Outcome::DeferredFull(e.message)
         }
         Err(e) => {
             tracing::info!(connection=%task.connection_id, key=?task.key, error=%e.message, "sync object will retry");
@@ -99,6 +99,7 @@ fn handle_item(app: &App, q: &Queue, claimed: &crate::queue::Claimed) -> anyhow:
                 match other {
                     Outcome::Synced => "synced",
                     Outcome::Unchanged => "unchanged",
+                    Outcome::Waiting(_) => "waiting",
                     _ => "deferred",
                 },
             );

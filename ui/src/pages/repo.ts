@@ -416,7 +416,8 @@ function settingsTab(c: Common): Tab {
   const description = textField("Description", { value: c.repo.description ?? "", class: "w-xl" });
   const visibility = comboBox("Visibility", [{ value: "public", label: "Public" }, { value: "org", label: "Organization" }, { value: "private", label: "Private" }], { value: c.repo.visibility });
   const archive = button(c.repo.archived ? "Unarchive" : "Archive", { variant: "default", onClick: () => void act(() => api.repos.update({ ctx: ctx(), repo, archived: !c.repo.archived }), { done: c.repo.archived ? "Repository unarchived." : "Repository archived.", after: () => c.onRepoChange() }) });
-  const general = section("General", null, form({ class: "form-row", onSubmit: () => void act(() => api.repos.update({ ctx: ctx(), repo, description: description.value, visibility: visibility.value }), { done: "Saved.", after: () => c.onRepoChange() }) }, description, visibility, button("Save", { type: "submit", variant: "default" }), archive));
+  const followBase = checkBox("Open pull requests follow their base branch", { checked: c.repo.prBaseFollowsBranch ?? false });
+  const general = section("General", null, form({ class: "form-row", onSubmit: () => void act(() => api.repos.update({ ctx: ctx(), repo, description: description.value, visibility: visibility.value, prBaseFollowsBranch: followBase.checked }), { done: "Saved.", after: () => c.onRepoChange() }) }, description, visibility, followBase, button("Save", { type: "submit", variant: "default" }), archive));
 
   // Protections
   const prots = table(["Pattern", "Authority", "Overrides", "Approvals", "Checks", "Signatures", "Merge kinds", "Force / delete", ""]);

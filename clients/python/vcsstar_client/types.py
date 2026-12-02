@@ -1893,6 +1893,7 @@ class Repo:
     pushed_at: Optional[Timestamp] = None
     ssh_url: Optional[str] = None
     viewer_role: Optional[str] = None
+    pr_base_follows_branch: Optional[bool] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1924,12 +1925,14 @@ class Repo:
             result['ssh_url'] = self.ssh_url
         if hasattr(self, 'viewer_role') and self.viewer_role is not None:
             result['viewer_role'] = self.viewer_role
+        if hasattr(self, 'pr_base_follows_branch') and self.pr_base_follows_branch is not None:
+            result['pr_base_follows_branch'] = self.pr_base_follows_branch
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Repo':
         """Create instance from dictionary."""
-        return cls(org=data.get('org'), name=data.get('name'), vcs_type=data.get('vcs_type'), visibility=data.get('visibility'), default_branch=data.get('default_branch'), description=data.get('description'), fork_of=(None if data.get('fork_of') is None else RepoRef.from_dict(data['fork_of'])), mirror_enabled=data.get('mirror_enabled'), archived=data.get('archived'), created_at=data.get('created_at'), pushed_at=data.get('pushed_at'), https_url=data.get('https_url'), ssh_url=data.get('ssh_url'), viewer_role=data.get('viewer_role'))
+        return cls(org=data.get('org'), name=data.get('name'), vcs_type=data.get('vcs_type'), visibility=data.get('visibility'), default_branch=data.get('default_branch'), description=data.get('description'), fork_of=(None if data.get('fork_of') is None else RepoRef.from_dict(data['fork_of'])), mirror_enabled=data.get('mirror_enabled'), archived=data.get('archived'), created_at=data.get('created_at'), pushed_at=data.get('pushed_at'), https_url=data.get('https_url'), ssh_url=data.get('ssh_url'), viewer_role=data.get('viewer_role'), pr_base_follows_branch=data.get('pr_base_follows_branch'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -2083,6 +2086,7 @@ class UpdateRepoRequest:
     visibility: Optional[str] = None
     archived: Optional[bool] = None
     new_name: Optional[str] = None
+    pr_base_follows_branch: Optional[bool] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -2100,12 +2104,14 @@ class UpdateRepoRequest:
             result['archived'] = self.archived
         if hasattr(self, 'new_name') and self.new_name is not None:
             result['new_name'] = self.new_name
+        if hasattr(self, 'pr_base_follows_branch') and self.pr_base_follows_branch is not None:
+            result['pr_base_follows_branch'] = self.pr_base_follows_branch
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'UpdateRepoRequest':
         """Create instance from dictionary."""
-        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), description=data.get('description'), default_branch=data.get('default_branch'), visibility=data.get('visibility'), archived=data.get('archived'), new_name=data.get('new_name'))
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), description=data.get('description'), default_branch=data.get('default_branch'), visibility=data.get('visibility'), archived=data.get('archived'), new_name=data.get('new_name'), pr_base_follows_branch=data.get('pr_base_follows_branch'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

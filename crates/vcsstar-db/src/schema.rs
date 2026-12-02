@@ -532,6 +532,7 @@ diesel::table! {
         refs_version -> Int8,
         created_at -> Timestamptz,
         repacked_at -> Nullable<Timestamptz>,
+        pr_base_follows_branch -> Bool,
     }
 }
 

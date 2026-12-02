@@ -47,8 +47,14 @@ pub enum Outcome {
     Unchanged,
     /// Try the same task again after this delay.
     Retry(Duration),
-    /// A full pass was requested for this work.
+    /// A pass was requested for this work. A partial pass reads the
+    /// records that changed at the destination and the unsynced local ones.
     Deferred(String),
+    /// A full pass was requested for this work.
+    DeferredFull(String),
+    /// No pass can help until a person acts (an open conflict). Its
+    /// resolution requests a full pass.
+    Waiting(String),
 }
 
 /// Event kinds that the dispatcher turns into per-object tasks. The outbox
@@ -167,10 +173,21 @@ pub fn run(app: &App, task: &Task) -> Result<Outcome, Error> {
         (None, Some(digest)) => webhook(app, task, digest)?,
         (None, None) => Outcome::Unchanged,
     };
-    if let Outcome::Deferred(reason) = &outcome {
-        let mut conn = app.conn()?;
-        store::wake_connection(&mut conn, task.connection_id)?;
-        tracing::info!(connection=%task.connection_id, key=?task.key, reason, "sync object deferred to a full pass");
+    match &outcome {
+        Outcome::Deferred(reason) => {
+            let mut conn = app.conn()?;
+            store::request_pass(&mut conn, task.connection_id)?;
+            tracing::info!(connection=%task.connection_id, key=?task.key, reason, "sync object deferred to a pass");
+        }
+        Outcome::DeferredFull(reason) => {
+            let mut conn = app.conn()?;
+            store::wake_connection(&mut conn, task.connection_id)?;
+            tracing::info!(connection=%task.connection_id, key=?task.key, reason, "sync object deferred to a full pass");
+        }
+        Outcome::Waiting(reason) => {
+            tracing::debug!(connection=%task.connection_id, key=?task.key, reason, "sync object waits");
+        }
+        _ => {}
     }
     Ok(outcome)
 }
@@ -325,14 +342,14 @@ fn locked(
     let local = local::current(conn, &repo, key)?;
     let replica = store::replica(conn, c.id, key)?;
     if !store::object_conflicts(conn, c.repo_id, key)?.is_empty() {
-        return Ok(Outcome::Deferred("open conflict".into()));
+        return Ok(Outcome::Waiting("open conflict".into()));
     }
     if replica.is_none() && hint.is_none() && legacy_owned(conn, key)? {
-        return Ok(Outcome::Deferred("record of the legacy mirror".into()));
+        return Ok(Outcome::DeferredFull("record of the legacy mirror".into()));
     }
     if let Some(p) = replica.as_ref().filter(|p| p.remote_id.is_none()) {
         if p.placeholder() || !nothing_created(p.last_error.as_deref()) {
-            return Ok(Outcome::Deferred("unconfirmed export".into()));
+            return Ok(Outcome::DeferredFull("unconfirmed export".into()));
         }
     }
     let client = remote::client(app, conn, c, None)?;
@@ -353,11 +370,13 @@ fn locked(
                 if !key.starts_with("ref:")
                     && replica.as_ref().is_some_and(|p| p.remote_base.is_some())
                 {
-                    return Ok(Outcome::Deferred("remote status record not found".into()));
+                    return Ok(Outcome::DeferredFull(
+                        "remote status record not found".into(),
+                    ));
                 }
                 None
             }
-            remote::ReadOne::Unsupported(why) => return Ok(Outcome::Deferred(why.into())),
+            remote::ReadOne::Unsupported(why) => return Ok(Outcome::DeferredFull(why.into())),
         },
     };
     if key.starts_with("ref:")
@@ -411,7 +430,9 @@ fn locked(
     if !cx.problems.is_empty() {
         let problem = cx.problems.join("; ");
         if attempt + 1 >= MAX_ATTEMPTS {
-            return Ok(Outcome::Deferred(format!("retries exhausted: {problem}")));
+            return Ok(Outcome::DeferredFull(format!(
+                "retries exhausted: {problem}"
+            )));
         }
         tracing::info!(connection=%c.id, key, attempt, problem, "sync object will retry");
         return Ok(Outcome::Retry(Duration::from_secs(2u64 << attempt.min(6))));
@@ -526,11 +547,7 @@ fn webhook(app: &App, task: &Task, digest: &str) -> Result<Outcome, Error> {
             }
             None => match new_remote_key(app, &mut conn, &c, &remote_id)? {
                 Some(key) => key,
-                None => {
-                    return Ok(Outcome::Deferred(
-                        "new remote record needs a full pass".into(),
-                    ))
-                }
+                None => return Ok(Outcome::Deferred("new remote record needs a pass".into())),
             },
         };
         keys.push((key, remote_id));

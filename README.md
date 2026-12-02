@@ -24,7 +24,7 @@ Each destination keeps control of its own access rules.
   progress. API limits can use attributed summaries.
 - A comment, status, request, or ref change syncs as one record task, in
   seconds. Most connection passes read only changed requests; a full pass
-  runs every six hours.
+  runs about every six hours and reads on parallel threads.
 - Conflict policies select a preferred source or an assigned resolver.
   Conflicts stop only the affected item. See [GitLab and sync setup](docs/gitlab.md)
   for setup, API operations, and prototype limits.

@@ -60,4 +60,10 @@ data:
   {{- if .fullIntervalS }}
   VCSSTAR__SYNC_FULL_INTERVAL_S: {{ .fullIntervalS | quote }}
   {{- end }}
+  {{- if .httpTotal }}
+  VCSSTAR__SYNC_HTTP_TOTAL: {{ .httpTotal | quote }}
+  {{- end }}
+  {{- if .httpPerApp }}
+  VCSSTAR__SYNC_HTTP_PER_APP: {{ .httpPerApp | quote }}
+  {{- end }}
   {{- end }}

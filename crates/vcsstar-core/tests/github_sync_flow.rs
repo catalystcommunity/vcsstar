@@ -817,13 +817,37 @@ fn fake_api_with_methods(
         methods.lock().unwrap().push(method.into());
         asked.lock().unwrap().push(target.into());
         let path = target.split('?').next().unwrap();
-        routes
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(p, _)| p == path)
-            .map(|(_, j)| (200, j.clone()))
-            .unwrap_or_else(|| (404, json!({"message":"Not Found"})))
+        let routes = routes.lock().unwrap();
+        if let Some((_, j)) = routes.iter().find(|(p, _)| p == path) {
+            return (200, j.clone());
+        }
+        // The repository-wide comment lists, built from the per-request
+        // routes, with the URL that names each comment's request.
+        for (list, field, kind) in [
+            ("/issues/comments", "issue_url", "issues"),
+            ("/pulls/comments", "pull_request_url", "pulls"),
+        ] {
+            let Some(repo) = path.strip_suffix(list) else {
+                continue;
+            };
+            let mut all = vec![];
+            for (p, j) in routes.iter() {
+                let Some(n) = p
+                    .strip_prefix(&format!("{repo}/{kind}/"))
+                    .and_then(|rest| rest.strip_suffix("/comments"))
+                    .filter(|n| n.parse::<u64>().is_ok())
+                else {
+                    continue;
+                };
+                for c in j.as_array().into_iter().flatten() {
+                    let mut c = c.clone();
+                    c[field] = json!(format!("https://api.github.test{repo}/{kind}/{n}"));
+                    all.push(c);
+                }
+            }
+            return (200, Json::Array(all));
+        }
+        (404, json!({"message":"Not Found"}))
     })
 }
 
@@ -3539,6 +3563,21 @@ fn comment_api(
             ("GET", "/pulls/1/comments" | "/pulls/1/reviews" | "/issues") => (200, json!([])),
             ("GET", "/commits") => (200, json!([{"sha":main},{"sha":feat}])),
             ("GET", "/issues/1/comments") => (200, Json::Array(comments.clone())),
+            ("GET", "/issues/comments") => (
+                200,
+                Json::Array(
+                    comments
+                        .iter()
+                        .map(|c| {
+                            let mut c = c.clone();
+                            c["issue_url"] =
+                                json!(format!("https://api.github.test{prefix}/issues/1"));
+                            c
+                        })
+                        .collect(),
+                ),
+            ),
+            ("GET", "/pulls/comments") => (200, json!([])),
             ("POST", "/issues/1/comments") => {
                 let created = json!({
                     "id": 900 + comments.len(),
@@ -3854,7 +3893,7 @@ fn object_tasks_sync_one_record_and_passes_keep_it() {
     drop(conn);
     assert!(matches!(
         item::sync_key(&app, id, &key, None, 0).unwrap(),
-        item::Outcome::Deferred(_)
+        item::Outcome::DeferredFull(_)
     ));
     assert_eq!(posts(&asked), 0);
 }

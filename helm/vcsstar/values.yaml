@@ -176,6 +176,12 @@ sync:
   itemWorkers:
   # Seconds between passes of an idle connection (default 120).
   pollIntervalS:
-  # Seconds between full passes (default 21600). Other passes read only
-  # changed requests.
+  # Seconds between full passes (default 21600, plus a random 0 to 25 %).
+  # Other passes read only changed requests.
   fullIntervalS:
+  # Provider API calls in flight at one time on a node (default 16).
+  httpTotal:
+  # Provider API calls in flight at one time per GitHub App or other
+  # credential on a node, and the read threads of one pass (default 8).
+  # Too high a value only reaches the provider's rate limits sooner.
+  httpPerApp:

@@ -536,6 +536,13 @@ export interface Repo {
    * "maintain" | "write" | "read". Set by `get` and `list`.
    */
   viewerRole?: string;
+  /**
+   * When true, a change to a base branch also moves the base SHA of
+   * each open pull request that targets it. When false (the default),
+   * the base SHA moves only when the head branch of the pull request
+   * changes, as on GitHub.
+   */
+  prBaseFollowsBranch?: boolean;
 }
 
 export interface CreateRepoRequest {
@@ -576,6 +583,10 @@ export interface UpdateRepoRequest {
   visibility?: string;
   archived?: boolean;
   newName?: string;
+  /**
+   * See `Repo.pr_base_follows_branch`.
+   */
+  prBaseFollowsBranch?: boolean;
 }
 
 export interface DeleteRepoRequest {

@@ -2001,6 +2001,7 @@ export function toRepoCborValue(v: Repo): CborValue {
   if (v.viewerRole !== undefined) csilMap.set("viewer_role", v.viewerRole);
   csilMap.set("default_branch", v.defaultBranch);
   csilMap.set("mirror_enabled", v.mirrorEnabled);
+  if (v.prBaseFollowsBranch !== undefined) csilMap.set("pr_base_follows_branch", v.prBaseFollowsBranch);
   return csilMap;
 }
 
@@ -2021,6 +2022,7 @@ export function fromRepoCborValue(value: CborValue): Repo {
     httpsUrl: asString(requireKey(value, "https_url")),
     sshUrl: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "ssh_url")),
     viewerRole: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "viewer_role")),
+    prBaseFollowsBranch: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asBool(csilV))(mapGet(value, "pr_base_follows_branch")),
   };
 }
 
@@ -2147,6 +2149,7 @@ export function toUpdateRepoRequestCborValue(v: UpdateRepoRequest): CborValue {
   if (v.visibility !== undefined) csilMap.set("visibility", v.visibility);
   if (v.description !== undefined) csilMap.set("description", v.description);
   if (v.defaultBranch !== undefined) csilMap.set("default_branch", v.defaultBranch);
+  if (v.prBaseFollowsBranch !== undefined) csilMap.set("pr_base_follows_branch", v.prBaseFollowsBranch);
   return csilMap;
 }
 
@@ -2160,6 +2163,7 @@ export function fromUpdateRepoRequestCborValue(value: CborValue): UpdateRepoRequ
     visibility: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "visibility")),
     archived: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asBool(csilV))(mapGet(value, "archived")),
     newName: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "new_name")),
+    prBaseFollowsBranch: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asBool(csilV))(mapGet(value, "pr_base_follows_branch")),
   };
 }
 

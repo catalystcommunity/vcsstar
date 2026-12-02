@@ -42,6 +42,7 @@ pub fn to_wire(app: &App, org: &OrgRow, r: &RepoRow) -> Repo {
         ssh_url: crate::vcs::ssh_url(app, org, r),
         viewer_role: None,
         pushed_at: None,
+        pr_base_follows_branch: Some(r.pr_base_follows_branch),
     }
 }
 
@@ -333,6 +334,10 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
         ("visibility", req.visibility.is_some()),
         ("archived", req.archived.is_some()),
         ("name", req.new_name.is_some()),
+        (
+            "pr_base_follows_branch",
+            req.pr_base_follows_branch.is_some(),
+        ),
     ] {
         if present {
             changed.push(f.to_string());
@@ -348,6 +353,8 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
                 req.visibility.as_ref().map(|v| repos::visibility.eq(v)),
                 req.archived.map(|v| repos::archived.eq(v)),
                 req.new_name.as_ref().map(|v| repos::name.eq(v)),
+                req.pr_base_follows_branch
+                    .map(|v| repos::pr_base_follows_branch.eq(v)),
             ))
             .returning(RepoRow::as_returning())
             .get_result(conn)?;
