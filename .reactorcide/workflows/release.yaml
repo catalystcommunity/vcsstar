@@ -7,6 +7,7 @@ jobs:
   vcsstar-release-prepare:
     job_file: release-control.yaml
     environment:
+      GH_TOKEN: "${secret:catalystcommunity/ci:githubpat}"
       RELEASE_STEP: prepare
   vcsstar-release-cli:
     job_file: release-cli.yaml
@@ -26,4 +27,5 @@ jobs:
     job_file: release-control.yaml
     depends_on: [vcsstar-release-cli, vcsstar-release-server]
     environment:
+      GH_TOKEN: "${secret:catalystcommunity/ci:githubpat}"
       RELEASE_STEP: publish

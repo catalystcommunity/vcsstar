@@ -16,4 +16,5 @@ jobs:
     job_file: release-control.yaml
     depends_on: [vcsstar-gen-check, vcsstar-test, vcsstar-ui]
     environment:
+      VCSSTAR_GIT_TOKEN: "${secret:catalystcommunity/vcsstar/release:git}"
       RELEASE_STEP: tag

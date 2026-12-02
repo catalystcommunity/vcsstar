@@ -23,6 +23,6 @@ push_image() {
 
 push_image "$version"
 # Reuse the completed build for the floating tag, including on a retry.
-git ls-remote --tags --refs "https://github.com/$GH_REPO.git" 'refs/tags/vcsstar/v*' |
+git ls-remote --tags --refs "https://vcsstar.catalystsquad.com/$GH_REPO.git" 'refs/tags/vcsstar/v*' |
     cut -f2 | sed 's|^refs/tags/||' | sort -V > "$work/tags"
 if [[ $(tail -1 "$work/tags") == "$tag" ]]; then push_image stable; fi
