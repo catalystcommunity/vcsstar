@@ -221,10 +221,13 @@ pub fn read_remote(
 
 /// The destination records behind local changes that are not synced yet:
 /// a partial pass reads them, so a change that its per-object task missed
-/// still converges without a full pass.
+/// still converges without a full pass. A full pass also reads the records
+/// of open conflicts (a status on an old revision is otherwise never read),
+/// so a resolution applies and a conflict that is gone closes.
 fn unsynced(
     known: &BTreeMap<String, Item>,
     replicas: &[store::Replica],
+    full: bool,
 ) -> Result<remote::Extra, Error> {
     let by_key: BTreeMap<&str, &store::Replica> = replicas
         .iter()
@@ -241,7 +244,7 @@ fn unsynced(
     for (key, item) in known {
         // A conflict waits for its resolution, which requests a full pass.
         let settled = match by_key.get(key.as_str()) {
-            Some(r) if r.outcome == "conflict" => true,
+            Some(r) if r.outcome == "conflict" => !full,
             Some(r) => store::item(&r.local_base)?.is_some_and(|base| base.equivalent(item)),
             None => false,
         };
@@ -772,20 +775,11 @@ pub(super) fn process_key(
     {
         return Ok(Step::Next);
     }
+    // An open conflict stays open only while the record is still a
+    // conflict. When the sides agree, a rule settles them, or one side is
+    // back at its baseline, the decision goes ahead and the conflict
+    // closes after it is applied.
     let own_conflict = existing.iter().find(|f| f.connection_id == c.id);
-    // An open conflict whose two sides now agree closes as Equal.
-    let sides_agree = local
-        .as_ref()
-        .zip(r.as_ref())
-        .is_some_and(|(l, r)| l.equivalent(&r.item));
-    // A rule (a blank side at first contact, a finished status) settles it.
-    let rule_settles = super::settled(
-        local.as_ref(),
-        r.as_ref().map(|r| &r.item),
-        lb.as_ref(),
-        rb.as_ref(),
-    )
-    .is_some_and(|d| d == decision);
     if let Some(conflict) = own_conflict.filter(|f| f.resolution.is_some()) {
         let unchanged = store::item(&conflict.local_value)?
             .as_ref()
@@ -809,9 +803,7 @@ pub(super) fn process_key(
             .execute(conn)?;
             decision = Decision::Conflict;
         }
-    } else if decision == Decision::Conflict
-        || (own_conflict.is_some() && !merged_base_move && !sides_agree && !rule_settles)
-    {
+    } else if decision == Decision::Conflict {
         decision = match preferred.as_deref() {
             Some("local") => Decision::Export,
             Some(id) if id == c.id.to_string() => Decision::Import,
@@ -1136,7 +1128,7 @@ fn run_locked(
             .entry(saved.object_key)
             .or_insert(serde_json::from_value(saved.payload).map_err(Error::internal)?);
     }
-    let extra = unsynced(&known, &replicas)?;
+    let extra = unsynced(&known, &replicas, since.is_none())?;
     // A connection without any replica has never synced: its first pass
     // reads the statuses of the whole history.
     let mode = match since {

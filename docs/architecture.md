@@ -189,9 +189,12 @@ local base SHA of an open request unless the import also moves its head.
 The comparison also ignores white space at the end of a body, white
 space around a title, the mirror's attribution on a status description,
 and the two names of a deleted fork. At first contact, a side that only
-fills empty fields wins, and a finished status wins over the pending
-status of the same run (the same target URL). An open conflict closes
-when its two sides become equal or when one of these rules decides it.
+fills empty fields wins. A finished status wins over the pending status
+of the same run (the same target URL). A side wins when each field that
+the other side changed already has the same value on it. An open
+conflict stays open only while the decision is still a conflict. A full
+pass reads the remote records of open conflicts, so it can apply a
+resolution or close a conflict on a status of an old commit.
 
 Most passes are partial. A partial pass reads all refs and the requests
 that changed after the last pass (`pulls_watermark`, with a five-minute

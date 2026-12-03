@@ -100,7 +100,7 @@ item. Unrelated items continue. Deletions use the same policy.
 The comparison ignores differences that come from storage, not from a
 change: white space at the end of a body, white space around a title, the
 mirror's `[VCSStar: author]` text at the end of a status description, and
-`github:<deleted>` against an empty fork name. Two rules decide some
+`github:<deleted>` against an empty fork name. Three rules decide some
 changes on both sides without a resolver:
 
 - At first contact (no accepted copy on either side), the side that only
@@ -109,9 +109,16 @@ changes on both sides without a resolver:
 - A finished status (success, failure, or error) wins over the pending
   status of the same run. The run is the same when both have the same
   target URL, and the URL is not empty.
+- When each field that one side changed has the same value on the other
+  side, the other side has both changes and wins. Example: the GitHub
+  mirror moves the head of a pull request to the VCSStar head, and the
+  pull request merges on VCSStar before the next pass.
 
-An open conflict closes when its sides become equal or when one of these
-rules decides it.
+An open conflict stays open only while both sides still have different
+changes. It closes when its sides become equal, when one of these rules
+decides it, or when one side goes back to its last accepted copy. The
+other side then wins. A full pass reads the records of all open
+conflicts, also statuses on old commits.
 
 A resolver selects the local or remote version on the **Sync** tab. The
 worker reads both sides again before it applies the choice. If either side

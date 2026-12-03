@@ -298,8 +298,14 @@ helm/                    chart for the catalyst cluster
   local `base_sha` of an open PR unless the import moves its head.
   `star::settled` decides two changed sides by rule: at first contact
   the side that only fills blank fields; a finished status over the
-  pending status with the same non-empty `target_url`. An open conflict
-  whose sides become equivalent, or that a rule settles, closes.
+  pending status with the same non-empty `target_url`; the side whose
+  changed fields include all the other side's changes with the same
+  values (`contains_other`: the git mirror moves the GitHub head to the
+  local head, then the PR merges locally). An open conflict without a
+  resolution stays open only while `decide` gives `Conflict`; otherwise
+  the decision applies and the conflict closes. A full pass also reads
+  the records of open conflicts (`unsynced(.., full)`), so a status
+  conflict on an old revision gets its resolution applied.
 - A GitHub review comment that is outdated has `line: null`; the read
   takes `original_line` then.
 - PR base SHA: by default it moves only when the head moves
