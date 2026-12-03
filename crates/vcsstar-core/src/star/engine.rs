@@ -778,6 +778,14 @@ pub(super) fn process_key(
         .as_ref()
         .zip(r.as_ref())
         .is_some_and(|(l, r)| l.equivalent(&r.item));
+    // A rule (a blank side at first contact, a finished status) settles it.
+    let rule_settles = super::settled(
+        local.as_ref(),
+        r.as_ref().map(|r| &r.item),
+        lb.as_ref(),
+        rb.as_ref(),
+    )
+    .is_some_and(|d| d == decision);
     if let Some(conflict) = own_conflict.filter(|f| f.resolution.is_some()) {
         let unchanged = store::item(&conflict.local_value)?
             .as_ref()
@@ -802,7 +810,7 @@ pub(super) fn process_key(
             decision = Decision::Conflict;
         }
     } else if decision == Decision::Conflict
-        || (own_conflict.is_some() && !merged_base_move && !sides_agree)
+        || (own_conflict.is_some() && !merged_base_move && !sides_agree && !rule_settles)
     {
         decision = match preferred.as_deref() {
             Some("local") => Decision::Export,

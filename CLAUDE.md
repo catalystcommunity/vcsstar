@@ -290,10 +290,18 @@ helm/                    chart for the catalyst cluster
   unsupported keys, exhausted retries), `Waiting` (no pass: an open
   conflict; its resolution requests a full pass). A pass skips a key whose
   replica changed after the pass started.
-- `Item::equivalent` ignores derived fields (`star::DERIVED`: a PR's
-  `base_sha`, which each system records for itself). An import keeps the
-  local `base_sha` of an open PR unless the import moves its head. An
-  open conflict whose sides become equivalent closes as Equal.
+- `Item::equivalent` compares `star::comparable` data: derived fields
+  removed (`star::DERIVED`: a PR's `base_sha`, which each system records
+  for itself), body end and title trimmed (GitHub and `remote::clean`
+  trim), the `[VCSStar: author]` status attribution removed, and
+  `github:<deleted>` as an empty `head_remote`. An import keeps the
+  local `base_sha` of an open PR unless the import moves its head.
+  `star::settled` decides two changed sides by rule: at first contact
+  the side that only fills blank fields; a finished status over the
+  pending status with the same non-empty `target_url`. An open conflict
+  whose sides become equivalent, or that a rule settles, closes.
+- A GitHub review comment that is outdated has `line: null`; the read
+  takes `original_line` then.
 - PR base SHA: by default it moves only when the head moves
   (`prs::on_push` sets it to the base tip), as on GitHub. A base branch
   change only sets `mergeable` to unknown; `trial_merge` uses the current

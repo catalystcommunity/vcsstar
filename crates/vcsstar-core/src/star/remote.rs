@@ -1014,7 +1014,7 @@ pub fn snapshot_scoped(
             }
             for note in std::mem::take(&mut mine.inline) {
                 let body = text(&note, "body");
-                out.push(make(conn,c,format!("inline:{number}:{}",note["id"]),"comment",json!({"parent":pr_id,"body":clean(body),"path":note["path"],"line":note.get("line").or_else(||note.get("original_line")),"commit_sha":note["commit_id"]}),&note,body)?);
+                out.push(make(conn,c,format!("inline:{number}:{}",note["id"]),"comment",json!({"parent":pr_id,"body":clean(body),"path":note["path"],"line":note.get("line").filter(|l|!l.is_null()).or_else(||note.get("original_line")),"commit_sha":note["commit_id"]}),&note,body)?);
             }
         } else {
             for discussion in client.list(&format!("{path}/merge_requests/{number}/discussions"))? {
@@ -2372,7 +2372,7 @@ pub fn read_one(
                 c,
                 remote_id.into(),
                 "comment",
-                json!({"parent":parent_key,"body":clean(&body),"path":note["path"],"line":note.get("line").or_else(||note.get("original_line")),"commit_sha":note["commit_id"]}),
+                json!({"parent":parent_key,"body":clean(&body),"path":note["path"],"line":note.get("line").filter(|l|!l.is_null()).or_else(||note.get("original_line")),"commit_sha":note["commit_id"]}),
                 &note,
                 &body,
             )?))

@@ -5,6 +5,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export PATH="$work:$PATH"
 export GH_REPO=catalystcommunity/vcsstar
+# VCSStar holds the true refs. GitHub is a mirror and can be minutes behind.
+native_url="https://vcsstar.catalystsquad.com/$GH_REPO.git"
 
 release_version() {
     local tag=$1
@@ -26,4 +28,18 @@ install_gh() {
 
 release_is_draft() {
     gh release view "$tag" --json isDraft --jq .isDraft
+}
+
+# Wait until the GitHub mirror has the tag at the same commit as VCSStar.
+wait_for_github_tag() {
+    local ref=refs/tags/$1 native github deadline=$((SECONDS + 1800))
+    native=$(git ls-remote --refs "$native_url" "$ref")
+    if [[ -z $native ]]; then echo "VCSStar has no $ref" >&2; return 1; fi
+    while :; do
+        github=$(git ls-remote --refs "https://github.com/$GH_REPO.git" "$ref")
+        if [[ $github == "$native" ]]; then return 0; fi
+        if [[ -n $github ]]; then echo "GitHub has $ref at another commit" >&2; return 1; fi
+        if ((SECONDS >= deadline)); then echo "GitHub did not get $ref in 30 minutes" >&2; return 1; fi
+        sleep 20
+    done
 }

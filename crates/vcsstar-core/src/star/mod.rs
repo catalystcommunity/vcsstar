@@ -30,24 +30,103 @@ const DERIVED: &[(&str, &str)] = &[("pr", "base_sha")];
 
 impl Item {
     pub fn equivalent(&self, other: &Self) -> bool {
-        if self.kind != other.kind {
-            return false;
+        self.kind == other.kind
+            && comparable(&self.kind, &self.data) == comparable(&other.kind, &other.data)
+    }
+}
+
+/// The form of a record's data that two systems can agree on. Each
+/// system stores the same content with small differences that are not
+/// changes:
+/// - `DERIVED` fields are removed.
+/// - GitHub removes white space at the end of a body and keeps white
+///   space around a title. Vcsstar trims a title.
+/// - A status that the mirror wrote with an App or credential has an
+///   attribution (`[VCSStar: author]`) at the end of its description.
+/// - A fork that no longer exists is `github:<deleted>` in a GitHub
+///   import and empty in a connection read.
+fn comparable(kind: &str, data: &Value) -> Value {
+    let Some(fields) = data.as_object() else {
+        return data.clone();
+    };
+    let mut out = fields.clone();
+    for (k, field) in DERIVED {
+        if *k == kind {
+            out.remove(*field);
         }
-        let derived: Vec<&str> = DERIVED
-            .iter()
-            .filter(|(kind, _)| *kind == self.kind)
-            .map(|(_, field)| *field)
-            .collect();
-        match (self.data.as_object(), other.data.as_object()) {
-            (Some(a), Some(b)) if !derived.is_empty() => {
-                let keep = |k: &&String| !derived.contains(&k.as_str());
-                a.keys().filter(keep).count() == b.keys().filter(keep).count()
-                    && a.iter()
-                        .filter(|(k, _)| keep(k))
-                        .all(|(k, v)| b.get(k) == Some(v))
+    }
+    let mut edit = |field: &str, f: &dyn Fn(&str) -> String| {
+        if let Some(Value::String(s)) = out.get_mut(field) {
+            *s = f(s);
+        }
+    };
+    edit("title", &|s| s.trim().to_string());
+    edit("body", &|s| s.trim_end().to_string());
+    if kind == "status" {
+        edit("description", &|s| {
+            let s = s.trim_end();
+            match s.rfind("[VCSStar: ") {
+                Some(at) if s.ends_with(']') => s[..at].trim_end().to_string(),
+                _ => s.to_string(),
             }
-            _ => self.data == other.data,
-        }
+        });
+    }
+    if kind == "pr" {
+        edit("head_remote", &|s| {
+            if s == "github:<deleted>" {
+                String::new()
+            } else {
+                s.to_string()
+            }
+        });
+    }
+    Value::Object(out)
+}
+
+/// A value that holds no content: absent, null, false, zero, or empty.
+fn blank(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        Some(Value::Array(a)) => a.is_empty(),
+        Some(Value::Object(o)) => o.is_empty(),
+        Some(Value::Bool(_)) | Some(Value::Number(_)) => false,
+    }
+}
+
+/// At first contact (no baseline on either side), the side that only
+/// adds content where the other side is blank. A repository imported
+/// with no description must not conflict with its GitHub description.
+fn first_contact_fill(local: &Item, remote: &Item) -> Option<Decision> {
+    let a = comparable(&local.kind, &local.data);
+    let b = comparable(&remote.kind, &remote.data);
+    let (a, b) = (a.as_object()?, b.as_object()?);
+    let differ: Vec<&String> = a
+        .keys()
+        .chain(b.keys())
+        .filter(|k| a.get(*k) != b.get(*k))
+        .collect();
+    if differ.iter().all(|k| blank(a.get(*k))) {
+        Some(Decision::Import)
+    } else if differ.iter().all(|k| blank(b.get(*k))) {
+        Some(Decision::Export)
+    } else {
+        None
+    }
+}
+
+/// Both sides of a status changed, but one is the pending state of the
+/// same run (the same target URL, not empty) that the other finished. A run never goes
+/// back to pending under the same URL, so the finished state is newer.
+fn finished_status(local: &Item, remote: &Item) -> Option<Decision> {
+    let url = text(&local.data, "target_url");
+    if local.kind != "status" || url.is_empty() || url != text(&remote.data, "target_url") {
+        return None;
+    }
+    match (text(&local.data, "state"), text(&remote.data, "state")) {
+        ("pending", r) if r != "pending" => Some(Decision::Import),
+        (l, "pending") if l != "pending" => Some(Decision::Export),
+        _ => None,
     }
 }
 
@@ -81,8 +160,28 @@ pub fn decide(
         (false, false) => Decision::Equal,
         (false, true) => Decision::Import,
         (true, false) => Decision::Export,
-        (true, true) => Decision::Conflict,
+        (true, true) => {
+            settled(local, remote, local_base, remote_base).unwrap_or(Decision::Conflict)
+        }
     }
+}
+
+/// The direction for two changed sides that a rule settles without a
+/// person. An open conflict that a rule settles closes too.
+pub fn settled(
+    local: Option<&Item>,
+    remote: Option<&Item>,
+    local_base: Option<&Item>,
+    remote_base: Option<&Item>,
+) -> Option<Decision> {
+    let (l, r) = (local?, remote?);
+    let first = local_base.is_none() && remote_base.is_none();
+    (if first {
+        first_contact_fill(l, r)
+    } else {
+        None
+    })
+    .or_else(|| finished_status(l, r))
 }
 
 pub fn digest(value: &Value) -> String {
@@ -234,6 +333,164 @@ mod tests {
         assert_eq!(imported.data["base_sha"], "newest");
         let imported = remote::import_projection(&moved, &titled, None).unwrap();
         assert_eq!(imported.data["base_sha"], "new");
+    }
+    #[test]
+    fn storage_differences_are_not_changes() {
+        let with = |kind: &str, data: serde_json::Value| Item {
+            kind: kind.into(),
+            data,
+            actor: None,
+            author: "author".into(),
+            created_at: 0,
+            url: None,
+        };
+        // GitHub drops white space at the end of a body.
+        let local = with("pr", serde_json::json!({"title":"t","body":"text\n"}));
+        let remote = with("pr", serde_json::json!({"title":"t","body":"text"}));
+        assert!(local.equivalent(&remote));
+        // A local edit after an export still exports, not a conflict.
+        let edited = with("comment", serde_json::json!({"body":"report v2\n\n\n"}));
+        let base = with("comment", serde_json::json!({"body":"report v1\n\n\n"}));
+        let trimmed = with("comment", serde_json::json!({"body":"report v1"}));
+        assert_eq!(
+            decide(Some(&edited), Some(&trimmed), Some(&base), Some(&base)),
+            Decision::Export
+        );
+        // Leading white space in a body is content.
+        let code = with("comment", serde_json::json!({"body":"    code"}));
+        assert!(!code.equivalent(&with("comment", serde_json::json!({"body":"code"}))));
+        // Titles are trimmed on both ends.
+        let spaced = with("pr", serde_json::json!({"title":" fix: x ","body":""}));
+        let plain = with("pr", serde_json::json!({"title":"fix: x","body":""}));
+        assert!(spaced.equivalent(&plain));
+        // The mirror's attribution on a status description.
+        let status = |d: &str, state: &str| {
+            with(
+                "status",
+                serde_json::json!({"sha":"s","context":"c","state":state,"target_url":"u","description":d}),
+            )
+        };
+        assert!(status("CI build passed", "success").equivalent(&status(
+            "CI build passed [VCSStar: ci@github.com]",
+            "success"
+        )));
+        assert!(!status("CI build passed", "success").equivalent(&status(
+            "CI build failed [VCSStar: ci@github.com]",
+            "success"
+        )));
+        // A fork that no longer exists.
+        let gone = with(
+            "pr",
+            serde_json::json!({"title":"t","head_remote":"github:<deleted>"}),
+        );
+        let empty = with("pr", serde_json::json!({"title":"t","head_remote":""}));
+        assert!(gone.equivalent(&empty));
+        let fork = with(
+            "pr",
+            serde_json::json!({"title":"t","head_remote":"github:o/r"}),
+        );
+        assert!(!fork.equivalent(&empty));
+    }
+    #[test]
+    fn rules_settle_two_changed_sides() {
+        let settings = |d: &str, branch: &str| Item {
+            kind: "settings".into(),
+            data: serde_json::json!({"description":d,"default_branch":branch,"archived":false}),
+            actor: None,
+            author: "a".into(),
+            created_at: 0,
+            url: None,
+        };
+        // First contact: a blank local description takes the remote one.
+        assert_eq!(
+            decide(
+                Some(&settings("", "main")),
+                Some(&settings("charts", "main")),
+                None,
+                None
+            ),
+            Decision::Import
+        );
+        assert_eq!(
+            decide(
+                Some(&settings("charts", "main")),
+                Some(&settings("", "main")),
+                None,
+                None
+            ),
+            Decision::Export
+        );
+        // Content on both sides still conflicts.
+        assert_eq!(
+            decide(
+                Some(&settings("", "dev")),
+                Some(&settings("charts", "main")),
+                None,
+                None
+            ),
+            Decision::Conflict
+        );
+        // With baselines, a blank is a change like any other.
+        let base = settings("old", "main");
+        assert_eq!(
+            decide(
+                Some(&settings("", "main")),
+                Some(&settings("new", "main")),
+                Some(&base),
+                Some(&base)
+            ),
+            Decision::Conflict
+        );
+        // The finished state of the same run wins over its pending state.
+        let status = |state: &str, url: &str| Item {
+            kind: "status".into(),
+            data: serde_json::json!({"sha":"s","context":"c","state":state,"target_url":url,"description":state}),
+            actor: None,
+            author: "a".into(),
+            created_at: 0,
+            url: None,
+        };
+        let base = status("pending", "run-0");
+        assert_eq!(
+            decide(
+                Some(&status("pending", "run-1")),
+                Some(&status("success", "run-1")),
+                Some(&base),
+                Some(&base)
+            ),
+            Decision::Import
+        );
+        assert_eq!(
+            decide(
+                Some(&status("failure", "run-1")),
+                Some(&status("pending", "run-1")),
+                Some(&base),
+                Some(&base)
+            ),
+            Decision::Export
+        );
+        // No URL names no run.
+        let base = status("failure", "");
+        assert_eq!(
+            decide(
+                Some(&status("pending", "")),
+                Some(&status("success", "")),
+                Some(&base),
+                Some(&base)
+            ),
+            Decision::Conflict
+        );
+        let base = status("pending", "run-0");
+        // Another run is a real conflict.
+        assert_eq!(
+            decide(
+                Some(&status("pending", "run-2")),
+                Some(&status("success", "run-1")),
+                Some(&base),
+                Some(&base)
+            ),
+            Decision::Conflict
+        );
     }
     #[test]
     fn destination_edits_preserve_fields_missing_from_a_projection() {
