@@ -130,6 +130,37 @@ fn finished_status(local: &Item, remote: &Item) -> Option<Decision> {
     }
 }
 
+/// Both sides changed, but every field that one side changed already has
+/// the other side's value. The other side holds both changes, so it wins.
+/// Example: the git mirror moves a GitHub request's head to the head that
+/// Vcsstar has, and Vcsstar merges the request before the next pass.
+fn contains_other(local: &Item, remote: &Item, lb: &Item, rb: &Item) -> Option<Decision> {
+    if [remote, lb, rb].iter().any(|i| i.kind != local.kind) {
+        return None;
+    }
+    let [l, r, lb, rb] = [local, remote, lb, rb].map(|i| comparable(&i.kind, &i.data));
+    let (l, r, lb, rb) = (
+        l.as_object()?,
+        r.as_object()?,
+        lb.as_object()?,
+        rb.as_object()?,
+    );
+    let changed = |now: &serde_json::Map<String, Value>, base: &serde_json::Map<String, Value>| {
+        now.keys()
+            .chain(base.keys())
+            .filter(|k| now.get(*k) != base.get(*k))
+            .cloned()
+            .collect::<Vec<String>>()
+    };
+    if changed(r, rb).iter().all(|k| r.get(k) == l.get(k)) {
+        Some(Decision::Export)
+    } else if changed(l, lb).iter().all(|k| l.get(k) == r.get(k)) {
+        Some(Decision::Import)
+    } else {
+        None
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     Equal,
@@ -167,7 +198,8 @@ pub fn decide(
 }
 
 /// The direction for two changed sides that a rule settles without a
-/// person. An open conflict that a rule settles closes too.
+/// person: a blank side at first contact, a finished status, or one side
+/// that already holds the other side's change.
 pub fn settled(
     local: Option<&Item>,
     remote: Option<&Item>,
@@ -182,6 +214,7 @@ pub fn settled(
         None
     })
     .or_else(|| finished_status(l, r))
+    .or_else(|| contains_other(l, r, local_base?, remote_base?))
 }
 
 pub fn digest(value: &Value) -> String {
@@ -486,6 +519,38 @@ mod tests {
             decide(
                 Some(&status("pending", "run-2")),
                 Some(&status("success", "run-1")),
+                Some(&base),
+                Some(&base)
+            ),
+            Decision::Conflict
+        );
+        // The git mirror moves the GitHub head to the Vcsstar head, and the
+        // request merges on Vcsstar: Vcsstar holds both changes.
+        let pr = |state: &str, head: &str, merge: &str, base_sha: &str| Item {
+            kind: "pr".into(),
+            data: serde_json::json!({"title":"t","body":"b","state":state,"head_sha":head,"merge_sha":merge,"base_sha":base_sha}),
+            actor: None,
+            author: "a".into(),
+            created_at: 0,
+            url: None,
+        };
+        let base = pr("open", "h1", "", "b1");
+        let merged = pr("merged", "h2", "m", "b1");
+        let moved = pr("open", "h2", "", "b2");
+        assert_eq!(
+            decide(Some(&merged), Some(&moved), Some(&base), Some(&base)),
+            Decision::Export
+        );
+        // The mirror image: GitHub merged, Vcsstar only has the new head.
+        assert_eq!(
+            decide(Some(&moved), Some(&merged), Some(&base), Some(&base)),
+            Decision::Import
+        );
+        // A different value for a field that both sides changed conflicts.
+        assert_eq!(
+            decide(
+                Some(&merged),
+                Some(&pr("open", "h3", "", "b1")),
                 Some(&base),
                 Some(&base)
             ),
