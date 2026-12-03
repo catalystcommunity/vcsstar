@@ -2213,6 +2213,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn gates_limit_calls_in_flight() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let gate = Gate::new(3);
+        let now = AtomicUsize::new(0);
+        let peak = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..12 {
+                s.spawn(|| {
+                    let _pass = gate.enter();
+                    let n = now.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(n, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(5));
+                    now.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+        assert_eq!(peak.load(Ordering::SeqCst), 3);
+        assert_eq!(*gate.used.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn repository_wide_comments_name_their_request() {
+        let comment = json!({"issue_url":"https://api.github.com/repos/o/r/issues/42","pull_request_url":"https://api.github.com/repos/o/r/pulls/7"});
+        assert_eq!(url_number(&comment, "issue_url"), Some(42));
+        assert_eq!(url_number(&comment, "pull_request_url"), Some(7));
+        assert_eq!(url_number(&json!({}), "issue_url"), None);
+    }
+
+    #[test]
     fn github_pr_updates_only_send_branch_fields_when_needed() {
         let pr =
             json!({"title":"Review", "head_ref":"refs/heads/topic", "base_ref":"refs/heads/main"});
