@@ -13,7 +13,5 @@ jobs:
   vcsstar-ui:
     job_file: ui.yaml
   vcsstar-release-tag:
-    job_file: release-control.yaml
+    job_file: release-tag.yaml
     depends_on: [vcsstar-gen-check, vcsstar-test, vcsstar-ui]
-    environment:
-      RELEASE_STEP: tag

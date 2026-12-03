@@ -186,7 +186,12 @@ pass started.
 Each system records the base SHA of a pull request for itself, and no
 provider API can set it. Sync does not compare it. An import keeps the
 local base SHA of an open request unless the import also moves its head.
-An open conflict closes when its two sides become equal.
+The comparison also ignores white space at the end of a body, white
+space around a title, the mirror's attribution on a status description,
+and the two names of a deleted fork. At first contact, a side that only
+fills empty fields wins, and a finished status wins over the pending
+status of the same run (the same target URL). An open conflict closes
+when its two sides become equal or when one of these rules decides it.
 
 Most passes are partial. A partial pass reads all refs and the requests
 that changed after the last pass (`pulls_watermark`, with a five-minute

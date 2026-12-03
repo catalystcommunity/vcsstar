@@ -97,6 +97,22 @@ The worker compares each side with its own last accepted copy. If both
 sides changed, it applies the conflict policy. It stops only the affected
 item. Unrelated items continue. Deletions use the same policy.
 
+The comparison ignores differences that come from storage, not from a
+change: white space at the end of a body, white space around a title, the
+mirror's `[VCSStar: author]` text at the end of a status description, and
+`github:<deleted>` against an empty fork name. Two rules decide some
+changes on both sides without a resolver:
+
+- At first contact (no accepted copy on either side), the side that only
+  adds content where the other side is empty wins. Example: a repository
+  with no local description takes the GitHub description.
+- A finished status (success, failure, or error) wins over the pending
+  status of the same run. The run is the same when both have the same
+  target URL, and the URL is not empty.
+
+An open conflict closes when its sides become equal or when one of these
+rules decides it.
+
 A resolver selects the local or remote version on the **Sync** tab. The
 worker reads both sides again before it applies the choice. If either side
 changed, the item needs another decision. A summary must contain the full

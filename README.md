@@ -180,15 +180,25 @@ tools/csilgen.sh check      # drift check, also run in CI
 ## Releases
 
 After the checks on `main` pass, `semver-tags` uses the conventional
-commits to select the Vcsstar version. Reactorcide pushes `vcsstar/vX.Y.Z`
-and `clients/go/vX.Y.Z` to the same commit in one Git operation.
-The Vcsstar tag starts six CLI builds and one server image build. The publish job checks the archives and attaches a
-Compose file that uses the release version. The public server image is
+commits to select the Vcsstar version. The tag job compares the tested
+commit with `main` on VCSStar, not on the GitHub mirror, because the
+mirror can be behind. If VCSStar `main` is at a newer commit, that commit
+gets its own release check. The job pushes `vcsstar/vX.Y.Z` and
+`clients/go/vX.Y.Z` to the same commit on VCSStar in one Git operation.
+The VCSStar tag event starts the release workflow, and the mirror exports
+the tags to GitHub. The prepare job waits up to 30 minutes for the GitHub
+tag at the same commit, then makes the draft GitHub release. The Vcsstar
+tag starts six CLI builds and one server image build. The publish job
+checks the archives and attaches a Compose file that uses the release
+version. The public server image is
 `containers.catalystsquad.com/public/catalystcommunity/vcsstar:X.Y.Z`.
 
 Before the first release, enable the `push` and `tag_created` events for
-the Reactorcide project. Apply the [release job grants](.reactorcide/secret-grants.yaml). The tag and GitHub release jobs use the CI
-GitHub credential. The server job uses the container registry credential.
+the Reactorcide project. Apply the [release job grants](.reactorcide/secret-grants.yaml).
+The tag job uses the token of the `vcsstar-release` service account
+(`catalystcommunity/vcsstar/release:git`, write on this repository). The
+GitHub release jobs use the CI GitHub credential. The server job uses the
+container registry credential.
 
 ## Deployment
 

@@ -1,0 +1,10 @@
+name: vcsstar-release-tag
+job:
+  image: containers.catalystsquad.com/public/reactorcide/runnerbase:latest
+  command: "bash ${REACTORCIDE_CI_SOURCE_DIR:-/job/ci}/.reactorcide/jobs/scripts/release-control.sh"
+  timeout: 600
+  disable_run_local: true
+environment:
+  RELEASE_STEP: tag
+  # Token of the vcsstar-release service account: write on this repository only.
+  VCSSTAR_GIT_TOKEN: "${secret:catalystcommunity/vcsstar/release:git}"
