@@ -1261,6 +1261,8 @@ fn upsert_status(
                     sha: sha.to_string(),
                     context: context.to_string(),
                     state: state.to_string(),
+                    target_url: target_url.map(str::to_string),
+                    description: description.map(str::to_string),
                 }),
             },
         )?;

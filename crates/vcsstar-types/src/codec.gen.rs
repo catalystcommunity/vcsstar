@@ -12563,11 +12563,17 @@ pub fn decode_ref_payload(csil_data: &[u8]) -> Result<RefPayload, CsilCborError>
 
 /// Build the canonical CBOR value tree for a PrPayload.
 fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(9);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(12);
     if let Some(csil_inner) = &csil_v.state {
         csil_entries.push((cbor_text("state"), cbor_text(csil_inner)));
     }
     csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    if let Some(csil_inner) = &csil_v.review {
+        csil_entries.push((cbor_text("review"), csil_enc_review(csil_inner)?));
+    }
+    if let Some(csil_inner) = &csil_v.comment {
+        csil_entries.push((cbor_text("comment"), csil_enc_comment(csil_inner)?));
+    }
     if let Some(csil_inner) = &csil_v.base_ref {
         csil_entries.push((cbor_text("base_ref"), cbor_text(csil_inner)));
     }
@@ -12588,6 +12594,12 @@ fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborErro
     }
     if let Some(csil_inner) = &csil_v.merge_kind {
         csil_entries.push((cbor_text("merge_kind"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.pull_request {
+        csil_entries.push((
+            cbor_text("pull_request"),
+            csil_enc_pull_request(csil_inner)?,
+        ));
     }
     Ok(CsilCborValue::Map(csil_entries))
 }
@@ -12656,6 +12668,27 @@ fn csil_dec_pr_payload(csil_root: &CsilCborValue) -> Result<PrPayload, CsilCborE
         }
         None => None,
     };
+    let pull_request = match cbor_map_get(csil_root, "pull_request") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_pull_request;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let review = match cbor_map_get(csil_root, "review") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_review;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let comment = match cbor_map_get(csil_root, "comment") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_comment;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(PrPayload {
         base_sha,
         merge_sha,
@@ -12666,6 +12699,9 @@ fn csil_dec_pr_payload(csil_root: &CsilCborValue) -> Result<PrPayload, CsilCborE
         merge_kind,
         comment_id,
         review_id,
+        pull_request,
+        review,
+        comment,
     })
 }
 
@@ -12830,10 +12866,16 @@ pub fn decode_settings_payload(csil_data: &[u8]) -> Result<SettingsPayload, Csil
 
 /// Build the canonical CBOR value tree for a StatusPayload.
 fn csil_enc_status_payload(csil_v: &StatusPayload) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(5);
     csil_entries.push((cbor_text("sha"), cbor_text(&csil_v.sha)));
     csil_entries.push((cbor_text("state"), cbor_text(&csil_v.state)));
     csil_entries.push((cbor_text("context"), cbor_text(&csil_v.context)));
+    if let Some(csil_inner) = &csil_v.target_url {
+        csil_entries.push((cbor_text("target_url"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.description {
+        csil_entries.push((cbor_text("description"), cbor_text(csil_inner)));
+    }
     Ok(CsilCborValue::Map(csil_entries))
 }
 
@@ -12855,10 +12897,26 @@ fn csil_dec_status_payload(csil_root: &CsilCborValue) -> Result<StatusPayload, C
         let csil_decode = cbor_as_text;
         csil_decode(csil_field)?
     };
+    let target_url = match cbor_map_get(csil_root, "target_url") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let description = match cbor_map_get(csil_root, "description") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(StatusPayload {
         sha,
         context,
         state,
+        target_url,
+        description,
     })
 }
 

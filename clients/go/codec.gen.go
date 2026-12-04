@@ -16117,11 +16117,18 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
-	csilEntries := make(cborMap, 0, 9)
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 12)
 	if csilV.State != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText((*csilV.State))})
 	}
 	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	if csilV.Review != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("review"), csilE.val(csilEncReview((*csilV.Review), csilDepth+1))})
+	}
+	if csilV.Comment != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("comment"), csilE.val(csilEncComment((*csilV.Comment), csilDepth+1))})
+	}
 	if csilV.BaseRef != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("base_ref"), cborText((*csilV.BaseRef))})
 	}
@@ -16143,7 +16150,10 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 	if csilV.MergeKind != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("merge_kind"), cborText((*csilV.MergeKind))})
 	}
-	return csilEntries, nil
+	if csilV.PullRequest != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("pull_request"), csilE.val(csilEncPullRequest((*csilV.PullRequest), csilDepth+1))})
+	}
+	return csilE.result(csilEntries)
 }
 
 // csilDecPrPayload reconstructs a PrPayload from a decoded CBOR value tree.
@@ -16215,6 +16225,27 @@ func csilDecPrPayload(csilRoot cborValue) (PrPayload, error) {
 			return csilOut, csilErr
 		}
 		csilOut.ReviewId = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "pull_request"); csilOk {
+		csilVal, csilErr := (csilDecPullRequest)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.PullRequest = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "review"); csilOk {
+		csilVal, csilErr := (csilDecReview)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Review = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "comment"); csilOk {
+		csilVal, csilErr := (csilDecComment)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Comment = &csilVal
 	}
 	return csilOut, nil
 }
@@ -16434,10 +16465,16 @@ func csilEncStatusPayload(csilV StatusPayload, csilDepth int) (cborValue, error)
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
-	csilEntries := make(cborMap, 0, 3)
+	csilEntries := make(cborMap, 0, 5)
 	csilEntries = append(csilEntries, cborEntry{cborText("sha"), cborText(csilV.Sha)})
 	csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText(csilV.State)})
 	csilEntries = append(csilEntries, cborEntry{cborText("context"), cborText(csilV.Context)})
+	if csilV.TargetUrl != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("target_url"), cborText((*csilV.TargetUrl))})
+	}
+	if csilV.Description != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("description"), cborText((*csilV.Description))})
+	}
 	return csilEntries, nil
 }
 
@@ -16476,6 +16513,20 @@ func csilDecStatusPayload(csilRoot cborValue) (StatusPayload, error) {
 			return csilOut, csilErr
 		}
 		csilOut.State = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "target_url"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.TargetUrl = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "description"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Description = &csilVal
 	}
 	return csilOut, nil
 }

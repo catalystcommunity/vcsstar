@@ -195,8 +195,63 @@ pub(crate) fn pr_event_about<'a>(
             merge_kind: pr.merge_kind.clone(),
             comment_id: comment_id.map(|id| id.to_string()),
             review_id: review_id.map(|id| id.to_string()),
+            // `outbox::emit` adds the records (`complete_payload`).
+            pull_request: None,
+            review: None,
+            comment: None,
         }),
     }
+}
+
+/// Add the pull request, and the review or comment that the event names,
+/// to a PR event payload. It runs in the transaction of the change, so it
+/// reads the records as the change left them. A record that no longer
+/// exists (a deleted comment) stays out.
+pub(crate) fn complete_payload(
+    conn: &mut PgConnection,
+    repo_id: uuid::Uuid,
+    p: &mut vcsstar_types::PrPayload,
+) -> Result<(), Error> {
+    if p.pull_request.is_some() {
+        return Ok(());
+    }
+    let Some((repo, org)): Option<(RepoRow, OrgRow)> = repos::table
+        .inner_join(vcsstar_db::schema::orgs::table)
+        .filter(repos::id.eq(repo_id))
+        .select((RepoRow::as_select(), OrgRow::as_select()))
+        .first(conn)
+        .optional()?
+    else {
+        return Ok(());
+    };
+    let pr = match load_pr(conn, repo_id, p.number) {
+        Ok(pr) => pr,
+        Err(e) if e.code == Code::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    p.pull_request = Some(to_wire(conn, &org, &repo, &pr)?);
+    let id = |s: &Option<String>| s.as_deref().and_then(|s| uuid::Uuid::parse_str(s).ok());
+    if let Some(id) = id(&p.review_id) {
+        let row: Option<ReviewRow> = pr_reviews::table
+            .find(id)
+            .select(ReviewRow::as_select())
+            .first(conn)
+            .optional()?;
+        if let Some(row) = row {
+            p.review = Some(review_wire(conn, &pr, &row)?);
+        }
+    }
+    if let Some(id) = id(&p.comment_id) {
+        let row: Option<CommentRow> = pr_comments::table
+            .find(id)
+            .select(CommentRow::as_select())
+            .first(conn)
+            .optional()?;
+        if let Some(row) = row {
+            p.comment = Some(comment_wire(conn, &pr, &row)?);
+        }
+    }
+    Ok(())
 }
 
 /// Bring the head commit into the base repo's cache (fork PRs) and record

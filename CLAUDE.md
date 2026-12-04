@@ -192,6 +192,14 @@ helm/                    chart for the catalyst cluster
   is the truth and the warm pass rebuilds the cache after a restart.
   Metrics `vcsstar_cache_warm_total{outcome}`, `vcsstar_repack_total{outcome}`.
 - Queues: `hooks:{endpoint_id}`, `mirror:{org}/{repo}`, `ingest:github`, `sync:item`, `sync:webhook`.
+- Hook endpoints get the outbox `Event` (CBOR, or JSON from
+  `events_json::event_to_json`). A PR event payload (`PrPayload`) carries
+  `pull_request` (title, description, author, head branch and repository,
+  GitHub number and URL), and `review` or `comment` for the row named by
+  `review_id` or `comment_id`. `outbox::emit` adds them
+  (`prs::complete_payload`) in the transaction of the change; a deleted
+  comment has none. A `status_set` payload carries `target_url` and
+  `description`. Older stored events have only the IDs.
   Task payloads are CBOR pointers; the desired state is read from Postgres
   when the task runs.
 - Mirror credentials: `secret_ref` is `env:<VAR>` or `stored` (sealed with

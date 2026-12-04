@@ -1380,6 +1380,10 @@ PushPayload = {
 RefPayload = { ref: text, ? before: text, ? after: text }
 ;;; `comment_id` on `pr_comment`, `review_id` on `pr_review`: the row the
 ;;; event is about, so a consumer (and the GitHub sync) can fetch exactly it.
+;;; `pull_request`, `review`, and `comment` are the records as they were
+;;; when the event was written (title, description, author, head branch,
+;;; review state and text, comment text and place). Events written before
+;;; these fields existed do not have them.
 PrPayload = {
     ? base_sha: text,
     ? merge_sha: text,
@@ -1389,12 +1393,21 @@ PrPayload = {
     ? state: text,
     ? merge_kind: text,
     ? comment_id: text,
-    ? review_id: text
+    ? review_id: text,
+    ? pull_request: PullRequest,
+    ? review: Review,
+    ? comment: Comment
 }
 ReleasePayload = { tag: text, name: text, ? body: text, draft: bool, prerelease: bool }
 MirrorPayload = { object_key: text, ? error: text, action_kind: text }
 SettingsPayload = { changed: [* text] }
-StatusPayload = { sha: text, context: text, state: text }
+StatusPayload = {
+    sha: text,
+    context: text,
+    state: text,
+    ? target_url: text,
+    ? description: text
+}
 MembershipPayload = { identity: text, ? role: text, ? team: text }
 EventPayload = PushPayload / RefPayload / PrPayload / ReleasePayload
              / MirrorPayload / SettingsPayload / StatusPayload / MembershipPayload
