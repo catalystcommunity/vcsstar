@@ -1264,6 +1264,362 @@ func (c *ReposClient) GetRole(ctx context.Context, req GetRoleRequest) (RepoRole
 	return value, nil
 }
 
+// LabelsClient is a typed client for the Labels service. The client owns
+// (de)serialization via the generated codec; the transport only moves bytes.
+type LabelsClient struct {
+	transport Transport
+}
+
+func NewLabelsClient(transport Transport) *LabelsClient {
+	return &LabelsClient{transport: transport}
+}
+
+func (c *LabelsClient) List(ctx context.Context, req GetRepoRequest) (LabelList, error) {
+	var csilZero LabelList
+	csilReq, csilErr := EncodeGetRepoRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Labels", "list", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Labels", "list", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeLabelList(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *LabelsClient) Create(ctx context.Context, req CreateLabelRequest) (Label, error) {
+	var csilZero Label
+	csilReq, csilErr := EncodeCreateLabelRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Labels", "create", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Labels", "create", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeLabel(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *LabelsClient) Update(ctx context.Context, req UpdateLabelRequest) (Label, error) {
+	var csilZero Label
+	csilReq, csilErr := EncodeUpdateLabelRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Labels", "update", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Labels", "update", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeLabel(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *LabelsClient) Delete(ctx context.Context, req LabelRef) (Ok, error) {
+	var csilZero Ok
+	csilReq, csilErr := EncodeLabelRef(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Labels", "delete", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Labels", "delete", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeOk(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *LabelsClient) SetLabels(ctx context.Context, req SetLabelsRequest) (LabelList, error) {
+	var csilZero LabelList
+	csilReq, csilErr := EncodeSetLabelsRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Labels", "set-labels", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Labels", "set-labels", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeLabelList(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *LabelsClient) SetAssignees(ctx context.Context, req SetAssigneesRequest) (Identities, error) {
+	var csilZero Identities
+	csilReq, csilErr := EncodeSetAssigneesRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Labels", "set-assignees", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Labels", "set-assignees", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIdentities(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+// IssuesClient is a typed client for the Issues service. The client owns
+// (de)serialization via the generated codec; the transport only moves bytes.
+type IssuesClient struct {
+	transport Transport
+}
+
+func NewIssuesClient(transport Transport) *IssuesClient {
+	return &IssuesClient{transport: transport}
+}
+
+func (c *IssuesClient) Open(ctx context.Context, req OpenIssueRequest) (Issue, error) {
+	var csilZero Issue
+	csilReq, csilErr := EncodeOpenIssueRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "open", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "open", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIssue(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) Get(ctx context.Context, req IssueRef) (Issue, error) {
+	var csilZero Issue
+	csilReq, csilErr := EncodeIssueRef(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "get", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "get", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIssue(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) List(ctx context.Context, req ListIssuesRequest) (IssuePage, error) {
+	var csilZero IssuePage
+	csilReq, csilErr := EncodeListIssuesRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "list", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "list", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIssuePage(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) Update(ctx context.Context, req UpdateIssueRequest) (Issue, error) {
+	var csilZero Issue
+	csilReq, csilErr := EncodeUpdateIssueRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "update", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "update", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIssue(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) Close(ctx context.Context, req IssueRef) (Issue, error) {
+	var csilZero Issue
+	csilReq, csilErr := EncodeIssueRef(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "close", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "close", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIssue(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) Reopen(ctx context.Context, req IssueRef) (Issue, error) {
+	var csilZero Issue
+	csilReq, csilErr := EncodeIssueRef(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "reopen", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "reopen", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeIssue(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) Comment(ctx context.Context, req IssueCommentRequest) (Comment, error) {
+	var csilZero Comment
+	csilReq, csilErr := EncodeIssueCommentRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "comment", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "comment", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeComment(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) ListComments(ctx context.Context, req IssueRef) (ListCommentsResponse, error) {
+	var csilZero ListCommentsResponse
+	csilReq, csilErr := EncodeIssueRef(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "list-comments", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "list-comments", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeListCommentsResponse(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) EditComment(ctx context.Context, req EditCommentRequest) (Comment, error) {
+	var csilZero Comment
+	csilReq, csilErr := EncodeEditCommentRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "edit-comment", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "edit-comment", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeComment(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *IssuesClient) DeleteComment(ctx context.Context, req DeleteCommentRequest) (Ok, error) {
+	var csilZero Ok
+	csilReq, csilErr := EncodeDeleteCommentRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Issues", "delete-comment", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Issues", "delete-comment", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeOk(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
 // PullRequestsClient is a typed client for the PullRequests service. The client owns
 // (de)serialization via the generated codec; the transport only moves bytes.
 type PullRequestsClient struct {
@@ -1562,6 +1918,48 @@ func (c *PullRequestsClient) DeleteComment(ctx context.Context, req DeleteCommen
 		return csilZero, csilErr
 	}
 	value, err := DecodeOk(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *PullRequestsClient) SetDraft(ctx context.Context, req SetDraftRequest) (PullRequest, error) {
+	var csilZero PullRequest
+	csilReq, csilErr := EncodeSetDraftRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "PullRequests", "set-draft", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("PullRequests", "set-draft", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodePullRequest(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
+func (c *PullRequestsClient) RequestReviewers(ctx context.Context, req RequestReviewersRequest) (PullRequest, error) {
+	var csilZero PullRequest
+	csilReq, csilErr := EncodeRequestReviewersRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "PullRequests", "request-reviewers", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("PullRequests", "request-reviewers", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodePullRequest(csilResp)
 	if err != nil {
 		return csilZero, &RPCDecodeError{err}
 	}

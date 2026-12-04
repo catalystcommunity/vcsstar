@@ -113,6 +113,19 @@ fn key_for(
     }) {
         return key.clone();
     }
+    // A label is one per name at both ends. At first contact, a local label
+    // with the same name (case ignored) that no remote label holds yet is
+    // the same label.
+    if r.item.kind == "label" {
+        let name = text(&r.item.data, "name").trim().to_lowercase();
+        if let Some((key, _)) = known.iter().find(|(key, item)| {
+            item.kind == "label"
+                && text(&item.data, "name").trim().to_lowercase() == name
+                && !remote_keys.values().any(|mapped| mapped == key)
+        }) {
+            return key.clone();
+        }
+    }
     format!("{}:{}", r.item.kind, Uuid::new_v5(&c.id, r.id.as_bytes()))
 }
 fn legacy_keys(
@@ -240,6 +253,13 @@ fn unsynced(
             .and_then(|id| id.strip_prefix("pr:"))
             .and_then(|n| n.parse().ok())
     };
+    let issue_number = |key: &str| -> Option<u64> {
+        by_key
+            .get(key)
+            .and_then(|r| r.remote_id.as_deref())
+            .and_then(|id| id.strip_prefix("issue:"))
+            .and_then(|n| n.parse().ok())
+    };
     let mut extra = remote::Extra::default();
     for (key, item) in known {
         // A conflict waits for its resolution, which requests a full pass.
@@ -253,9 +273,12 @@ fn unsynced(
         }
         match item.kind.as_str() {
             "pr" => extra.pulls.extend(number(key)),
+            "issue" => extra.issues.extend(issue_number(key)),
+            "label" => extra.labels = true,
             "comment" | "review" => {
                 if let Some(parent) = item.data.get("parent").and_then(Value::as_str) {
                     extra.pulls.extend(number(parent));
+                    extra.issues.extend(issue_number(parent));
                 }
             }
             "status" => {
@@ -299,8 +322,13 @@ fn in_scope(
                 .and_then(|p| p.remote_id.as_deref())
                 .is_some_and(|id| scope.pulls.contains(id))
     };
-    if key.starts_with("pr:") {
+    if key.starts_with("pr:") || key.starts_with("issue:") {
         return Ok(scoped_pr(key));
+    }
+    // Labels are read by a full pass, or by a partial pass when a local
+    // label waits (`Extra.labels`); then the remote list is complete.
+    if key.starts_with("label:") {
+        return Ok(scope.labels);
     }
     let parent = |item: Option<Item>| {
         item.and_then(|i| {
@@ -452,8 +480,15 @@ fn lock_native(conn: &mut PgConnection, repo: Uuid, key: &str) -> Result<(), Err
     if let Ok(id) = Uuid::parse_str(id) {
         let table = match kind {
             "pr" => "pull_requests",
-            "comment" => "pr_comments",
+            "comment" => {
+                diesel::sql_query("SELECT id FROM issue_comments WHERE id=$1 FOR UPDATE")
+                    .bind::<SqlUuid, _>(id)
+                    .execute(conn)?;
+                "pr_comments"
+            }
             "review" => "pr_reviews",
+            "issue" => "issues",
+            "label" => "labels",
             _ => return Ok(()),
         };
         diesel::sql_query(format!("SELECT id FROM {table} WHERE id=$1 FOR UPDATE"))
@@ -1180,9 +1215,9 @@ fn run_locked(
             3
         } else if k.starts_with("ref:") {
             0
-        } else if k == "settings" {
+        } else if k == "settings" || k.starts_with("label:") {
             1
-        } else if k.starts_with("pr:") {
+        } else if k.starts_with("pr:") || k.starts_with("issue:") {
             2
         } else {
             4

@@ -315,6 +315,7 @@ fn hook_transaction_moves_refs_and_writes_events() {
         &app,
         &ctx,
         vcsstar_types::OpenPrRequest {
+            draft: None,
             ctx: wire_ctx(),
             repo: repo_ref.clone(),
             base_ref: "main".into(),

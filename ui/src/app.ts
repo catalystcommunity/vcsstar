@@ -13,6 +13,7 @@ import { MePage } from "./pages/me";
 import { OrgPage } from "./pages/org";
 import { RepoPage } from "./pages/repo";
 import { PullPage } from "./pages/pull";
+import { IssuePage } from "./pages/issue";
 
 type Route = { key: string; make: () => Page };
 
@@ -148,6 +149,9 @@ export class VcsstarApp {
     if (parts.length === 1) return { key: `org:${parts[0]}`, make: () => createPage("vcs-org-page", OrgPage, context) };
     if (parts.length === 4 && parts[2] === "pulls" && /^\d+$/.test(parts[3]!)) {
       return { key: `pull:${parts[0]}/${parts[1]}#${parts[3]}`, make: () => createPage("vcs-pull-page", PullPage, context) };
+    }
+    if (parts.length === 4 && parts[2] === "issues" && /^\d+$/.test(parts[3]!)) {
+      return { key: `issue:${parts[0]}/${parts[1]}#${parts[3]}`, make: () => createPage("vcs-issue-page", IssuePage, context) };
     }
     return { key: `repo:${parts[0]}/${parts[1]}`, make: () => createPage("vcs-repo-page", RepoPage, context) };
   }

@@ -479,6 +479,7 @@ diesel::table! {
         closed_at -> Nullable<Timestamptz>,
         github_number -> Nullable<Int4>,
         github_updated_at -> Nullable<Timestamptz>,
+        draft -> Bool,
     }
 }
 
@@ -615,6 +616,83 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    issue_assignees (issue_id, identity_id) {
+        issue_id -> Uuid,
+        identity_id -> Uuid,
+    }
+}
+
+diesel::table! {
+    issue_comments (id) {
+        id -> Uuid,
+        issue_id -> Uuid,
+        author -> Uuid,
+        body -> Text,
+        created_at -> Timestamptz,
+        edited_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    issue_labels (issue_id, label_id) {
+        issue_id -> Uuid,
+        label_id -> Uuid,
+    }
+}
+
+diesel::table! {
+    issues (id) {
+        id -> Uuid,
+        repo_id -> Uuid,
+        number -> Int4,
+        title -> Text,
+        body -> Nullable<Text>,
+        author_identity_id -> Uuid,
+        state -> Text,
+        closed_by -> Nullable<Uuid>,
+        github_number -> Nullable<Int4>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+        closed_at -> Nullable<Timestamptz>,
+    }
+}
+
+diesel::table! {
+    labels (id) {
+        id -> Uuid,
+        repo_id -> Uuid,
+        name -> Text,
+        color -> Text,
+        description -> Nullable<Text>,
+        created_at -> Timestamptz,
+        updated_at -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    pr_assignees (pr_id, identity_id) {
+        pr_id -> Uuid,
+        identity_id -> Uuid,
+    }
+}
+
+diesel::table! {
+    pr_labels (pr_id, label_id) {
+        pr_id -> Uuid,
+        label_id -> Uuid,
+    }
+}
+
+diesel::table! {
+    pr_review_requests (pr_id, identity_id) {
+        pr_id -> Uuid,
+        identity_id -> Uuid,
+        requested_by -> Nullable<Uuid>,
+        created_at -> Timestamptz,
+    }
+}
+
 diesel::joinable!(act_as_grants -> identities (identity_id));
 diesel::joinable!(api_tokens -> identities (identity_id));
 diesel::joinable!(app_key_cache -> identities (identity_id));
@@ -661,6 +739,20 @@ diesel::joinable!(team_members -> teams (team_id));
 diesel::joinable!(teams -> orgs (org_id));
 diesel::joinable!(user_preferences -> identities (identity_id));
 
+diesel::joinable!(issue_assignees -> identities (identity_id));
+diesel::joinable!(issue_assignees -> issues (issue_id));
+diesel::joinable!(issue_comments -> identities (author));
+diesel::joinable!(issue_comments -> issues (issue_id));
+diesel::joinable!(issue_labels -> issues (issue_id));
+diesel::joinable!(issue_labels -> labels (label_id));
+diesel::joinable!(issues -> repos (repo_id));
+diesel::joinable!(labels -> repos (repo_id));
+diesel::joinable!(pr_assignees -> identities (identity_id));
+diesel::joinable!(pr_assignees -> pull_requests (pr_id));
+diesel::joinable!(pr_labels -> labels (label_id));
+diesel::joinable!(pr_labels -> pull_requests (pr_id));
+diesel::joinable!(pr_review_requests -> pull_requests (pr_id));
+
 diesel::allow_tables_to_appear_in_same_query!(
     act_as_grants,
     act_as_nonces,
@@ -682,6 +774,11 @@ diesel::allow_tables_to_appear_in_same_query!(
     identity_claims,
     instance_keys,
     instance_roles,
+    issue_assignees,
+    issue_comments,
+    issue_labels,
+    issues,
+    labels,
     lane_counters,
     mirror_actions,
     mirror_attempts,
@@ -690,10 +787,13 @@ diesel::allow_tables_to_appear_in_same_query!(
     org_members,
     orgs,
     pending_logins,
+    pr_assignees,
     pr_comments,
-    pr_snapshot_updates,
     pr_counters,
+    pr_labels,
+    pr_review_requests,
     pr_reviews,
+    pr_snapshot_updates,
     pull_requests,
     repo_grants,
     repo_refs,

@@ -79,6 +79,28 @@ pub fn covered(kind: &str) -> bool {
             | "ref_delete"
             | "tag_create"
             | "tag_delete"
+            | "pr_labeled"
+            | "pr_unlabeled"
+            | "pr_assigned"
+            | "pr_unassigned"
+            | "pr_review_requested"
+            | "pr_review_request_removed"
+            | "pr_ready_for_review"
+            | "pr_converted_to_draft"
+            | "issue_opened"
+            | "issue_updated"
+            | "issue_closed"
+            | "issue_reopened"
+            | "issue_comment"
+            | "issue_comment_edited"
+            | "issue_comment_deleted"
+            | "issue_labeled"
+            | "issue_unlabeled"
+            | "issue_assigned"
+            | "issue_unassigned"
+            | "label_created"
+            | "label_updated"
+            | "label_deleted"
     )
 }
 
@@ -127,6 +149,30 @@ pub fn event_keys(
                 }
             }
         }
+        EventPayload::Variant8(p) => {
+            if let Some(id) = p
+                .comment_id
+                .as_deref()
+                .filter(|_| kind.starts_with("issue_comment"))
+            {
+                vec![format!("comment:{id}")]
+            } else {
+                use vcsstar_db::schema::issues;
+                let number = i32::try_from(p.number).map_err(|_| Error::invalid("issue number"))?;
+                match issues::table
+                    .filter(issues::repo_id.eq(repo_id))
+                    .filter(issues::number.eq(number))
+                    .select(issues::id)
+                    .first::<Uuid>(conn)
+                    .optional()?
+                {
+                    Some(id) => vec![format!("issue:{id}")],
+                    None => vec![],
+                }
+            }
+        }
+        // A deleted label still names its key; the label id is the key.
+        EventPayload::Variant9(p) => vec![format!("label:{}", p.label.id)],
         _ => return Ok(None),
     };
     Ok(Some(keys))
@@ -405,7 +451,10 @@ fn locked(
     let creates = replica.as_ref().is_none_or(|p| p.remote_id.is_none())
         && local.is_some()
         && r.is_none()
-        && matches!(key.split(':').next(), Some("pr" | "comment" | "review"));
+        && matches!(
+            key.split(':').next(),
+            Some("pr" | "comment" | "review" | "issue" | "label")
+        );
     if let Some(p) = replica.clone().filter(|p| !p.placeholder()) {
         replicas.insert(key.to_string(), p);
     }
@@ -472,14 +521,29 @@ pub fn webhook_targets(c: &store::Connection, body: &Value) -> Option<Vec<String
         return match event {
             "push" => Some(vec![format!("ref:{}", text(body, "ref"))]),
             "pull_request" => Some(vec![format!("pr:{}", number(&body["number"])?)]),
-            "issue_comment" => {
-                body.pointer("/issue/pull_request")?;
-                Some(vec![format!(
-                    "comment:{}:{}",
-                    number(&body["issue"]["number"])?,
-                    number(&body["comment"]["id"])?
-                )])
+            "issue_comment" => Some(vec![format!(
+                "{}:{}:{}",
+                if body
+                    .pointer("/issue/pull_request")
+                    .is_some_and(|v| !v.is_null())
+                {
+                    "comment"
+                } else {
+                    "issue-comment"
+                },
+                number(&body["issue"]["number"])?,
+                number(&body["comment"]["id"])?
+            )]),
+            "issues" => {
+                if body
+                    .pointer("/issue/pull_request")
+                    .is_some_and(|v| !v.is_null())
+                {
+                    return Some(vec![format!("pr:{}", number(&body["issue"]["number"])?)]);
+                }
+                Some(vec![format!("issue:{}", number(&body["issue"]["number"])?)])
             }
+            "label" => Some(vec![format!("label:{}", number(&body["label"]["id"])?)]),
             "pull_request_review_comment" => Some(vec![format!(
                 "inline:{}:{}",
                 number(&body["pull_request"]["number"])?,

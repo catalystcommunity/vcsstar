@@ -2,6 +2,7 @@
 //! are never part of the synchronized representation.
 use super::{store, text, Item};
 use crate::services::{
+    issues::{self as iss, IssueCommentRow, IssueRow, LabelRow, Target},
     prs::{CommentRow, PrRow, ReviewRow},
     statuses::StatusRow,
 };
@@ -14,10 +15,71 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 use vcsstar_db::{
     models::{Identity, NewIdentity, Org, Repo},
-    schema::{identities, pr_comments, pr_reviews, pull_requests, repos, statuses},
+    schema::{
+        identities, issue_comments, issues, labels, pr_comments, pr_reviews, pull_requests, repos,
+        statuses,
+    },
 };
 use vcsstar_store::refs::{self, RefUpdate};
 use vcsstar_vcs::RevId;
+
+/// Label names of a request or an issue, sorted with case ignored.
+fn label_names(conn: &mut PgConnection, t: Target) -> Result<Vec<String>, Error> {
+    Ok(iss::labels_of(conn, t)?
+        .into_iter()
+        .map(|l| l.name)
+        .collect())
+}
+/// Identity ids, sorted: the provider-neutral form of people.
+fn people(ids: Vec<Identity>) -> Vec<String> {
+    let mut v: Vec<String> = ids.into_iter().map(|i| i.id.to_string()).collect();
+    v.sort();
+    v
+}
+fn uuids(v: &Value) -> Vec<Uuid> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(|s| Uuid::parse_str(s).ok())
+        .collect()
+}
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+/// Apply the attributes that the record carries. A provider without
+/// them (GitLab) sends none, and the local values stay.
+fn apply_attributes(
+    conn: &mut PgConnection,
+    repo: &Repo,
+    t: Target,
+    data: &Value,
+) -> Result<(), Error> {
+    if let Some(v) = data.get("labels") {
+        iss::set_labels(conn, repo.id, t, &strings(v))?;
+    }
+    if let Some(v) = data.get("assignees") {
+        let mut ids = uuids(v);
+        ids.truncate(iss::MAX_ASSIGNEES);
+        iss::set_assignees(conn, t, &ids)?;
+    }
+    if let Target::Pr(id) = t {
+        if let Some(v) = data.get("reviewers") {
+            iss::set_reviewers(conn, id, &uuids(v), None)?;
+        }
+        if let Some(d) = data.get("draft").and_then(Value::as_bool) {
+            diesel::update(pull_requests::table.find(id))
+                .set(pull_requests::draft.eq(d))
+                .execute(conn)?;
+        }
+    }
+    Ok(())
+}
 
 pub fn load_repo(conn: &mut PgConnection, id: Uuid) -> Result<(Org, Repo), Error> {
     Ok(repos::table
@@ -109,7 +171,38 @@ fn read_items(
             query = query.filter(pull_requests::id.eq(key_id(key)?));
         }
         for pr in query.load::<PrRow>(conn)? {
-            items.insert(format!("pr:{}",pr.id),row(conn,"pr",json!({"title":pr.title,"body":pr.body.unwrap_or_default(),"head_ref":pr.head_ref,"base_ref":pr.base_ref,"head_sha":pr.head_sha,"base_sha":pr.base_sha,"state":pr.state,"merge_sha":pr.merged_commit_sha.unwrap_or_default(),"head_remote":pr.head_remote.unwrap_or_default()}),Some(pr.author_identity_id),crate::to_ms(pr.created_at))?);
+            let t = Target::Pr(pr.id);
+            let labels = label_names(conn, t)?;
+            let assignees = people(iss::assignees_of(conn, t)?);
+            let reviewers = people(iss::reviewers_of(conn, pr.id)?);
+            items.insert(format!("pr:{}",pr.id),row(conn,"pr",json!({"title":pr.title,"body":pr.body.unwrap_or_default(),"head_ref":pr.head_ref,"base_ref":pr.base_ref,"head_sha":pr.head_sha,"base_sha":pr.base_sha,"state":pr.state,"merge_sha":pr.merged_commit_sha.unwrap_or_default(),"head_remote":pr.head_remote.unwrap_or_default(),"draft":pr.draft,"labels":labels,"assignees":assignees,"reviewers":reviewers}),Some(pr.author_identity_id),crate::to_ms(pr.created_at))?);
+        }
+    }
+    if wants("issue") {
+        let mut query = issues::table
+            .filter(issues::repo_id.eq(repo.id))
+            .select(IssueRow::as_select())
+            .into_boxed();
+        if let Some(key) = key {
+            query = query.filter(issues::id.eq(key_id(key)?));
+        }
+        for i in query.load::<IssueRow>(conn)? {
+            let t = Target::Issue(i.id);
+            let labels = label_names(conn, t)?;
+            let assignees = people(iss::assignees_of(conn, t)?);
+            items.insert(format!("issue:{}",i.id),row(conn,"issue",json!({"title":i.title,"body":i.body.unwrap_or_default(),"state":i.state,"labels":labels,"assignees":assignees}),Some(i.author_identity_id),crate::to_ms(i.created_at))?);
+        }
+    }
+    if wants("label") {
+        let mut query = labels::table
+            .filter(labels::repo_id.eq(repo.id))
+            .select(LabelRow::as_select())
+            .into_boxed();
+        if let Some(key) = key {
+            query = query.filter(labels::id.eq(key_id(key)?));
+        }
+        for l in query.load::<LabelRow>(conn)? {
+            items.insert(format!("label:{}",l.id),row(conn,"label",json!({"name":l.name,"color":l.color,"description":l.description.unwrap_or_default()}),None,crate::to_ms(l.created_at))?);
         }
     }
     if wants("comment") {
@@ -123,6 +216,17 @@ fn read_items(
         }
         for c in query.load::<CommentRow>(conn)? {
             items.insert(format!("comment:{}",c.id),row(conn,"comment",json!({"parent":format!("pr:{}",c.pr_id),"body":c.body,"path":c.path,"line":c.line,"commit_sha":c.commit_sha}),Some(c.author),crate::to_ms(c.created_at))?);
+        }
+        let mut query = issue_comments::table
+            .inner_join(issues::table)
+            .filter(issues::repo_id.eq(repo.id))
+            .select(IssueCommentRow::as_select())
+            .into_boxed();
+        if let Some(key) = key {
+            query = query.filter(issue_comments::id.eq(key_id(key)?));
+        }
+        for c in query.load::<IssueCommentRow>(conn)? {
+            items.insert(format!("comment:{}",c.id),row(conn,"comment",json!({"parent":format!("issue:{}",c.issue_id),"body":c.body,"path":null,"line":null,"commit_sha":null}),Some(c.author),crate::to_ms(c.created_at))?);
         }
     }
     if wants("review") {
@@ -323,7 +427,8 @@ pub fn apply(
             data["id"]=json!(if kind=="settings" {repo.id} else if kind=="status" {Uuid::now_v7()} else {key_id(key)?});
             data["actor"]=json!(item.actor);
             data["created_at"]=json!(crate::from_ms(item.created_at).to_rfc3339());
-            if matches!(kind,"pr"|"comment"|"review") && item.actor.is_none() {return Err(Error::invalid("collaboration record has no author"));}
+            if matches!(kind,"pr"|"comment"|"review"|"issue") && item.actor.is_none() {return Err(Error::invalid("collaboration record has no author"));}
+            let issue_parent = kind=="comment" && text(&data,"parent").starts_with("issue:");
             let sql=match kind {
                 "settings" => "UPDATE repos SET description=$2->>'description',default_branch=$2->>'default_branch',archived=($2->>'archived')::boolean WHERE id=$1",
                 "pr" => {
@@ -335,6 +440,30 @@ pub fn apply(
                     }};
                     data["number"]=json!(number);
                     "INSERT INTO pull_requests(id,repo_id,number,title,body,author_identity_id,head_repo_id,head_remote,head_ref,base_ref,head_sha,base_sha,state,merged_commit_sha,created_at,closed_at) VALUES(($2->>'id')::uuid,$1,($2->>'number')::integer,$2->>'title',$2->>'body',($2->>'actor')::uuid,$1,NULLIF($2->>'head_remote',''),$2->>'head_ref',$2->>'base_ref',$2->>'head_sha',$2->>'base_sha',$2->>'state',NULLIF($2->>'merge_sha',''),($2->>'created_at')::timestamptz,CASE WHEN $2->>'state'='open' THEN NULL ELSE now() END) ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,head_ref=EXCLUDED.head_ref,base_ref=EXCLUDED.base_ref,head_sha=EXCLUDED.head_sha,base_sha=EXCLUDED.base_sha,state=EXCLUDED.state,merged_commit_sha=EXCLUDED.merged_commit_sha,merge_base_sha=CASE WHEN pull_requests.head_sha<>EXCLUDED.head_sha OR pull_requests.base_sha<>EXCLUDED.base_sha THEN NULL ELSE pull_requests.merge_base_sha END,updated_at=now(),closed_at=EXCLUDED.closed_at WHERE pull_requests.repo_id=$1"
+                },
+                "issue" => {
+                    let id=key_id(key)?;
+                    let number:Option<i32>=issues::table.find(id).select(issues::number).first(conn).optional()?;
+                    let number=match number {Some(n)=>n,None=>iss::next_number(conn,repo.id)?};
+                    data["number"]=json!(number);
+                    "INSERT INTO issues(id,repo_id,number,title,body,author_identity_id,state,created_at,closed_at) VALUES(($2->>'id')::uuid,$1,($2->>'number')::integer,$2->>'title',$2->>'body',($2->>'actor')::uuid,$2->>'state',($2->>'created_at')::timestamptz,CASE WHEN $2->>'state'='open' THEN NULL ELSE now() END) ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title,body=EXCLUDED.body,state=EXCLUDED.state,updated_at=now(),closed_at=CASE WHEN EXCLUDED.state='open' THEN NULL ELSE COALESCE(issues.closed_at,now()) END,closed_by=CASE WHEN EXCLUDED.state='open' THEN NULL ELSE issues.closed_by END WHERE issues.repo_id=$1"
+                },
+                "label" => {
+                    let name=iss::check_label_name(text(&data,"name"))?;
+                    let color=iss::check_color(text(&data,"color")).unwrap_or_else(|_|iss::DEFAULT_COLOR.into());
+                    if let Some(other)=iss::label_by_name(conn,repo.id,&name,false)? {
+                        if other.id!=key_id(key)? {return Err(Error::new(crate::Code::Conflict,format!("label {name} exists here with another identity")));}
+                    }
+                    data["name"]=json!(name);
+                    data["color"]=json!(color);
+                    "INSERT INTO labels(id,repo_id,name,color,description) VALUES(($2->>'id')::uuid,$1,$2->>'name',$2->>'color',NULLIF($2->>'description','')) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,color=EXCLUDED.color,description=EXCLUDED.description,updated_at=now() WHERE labels.repo_id=$1"
+                },
+                "comment" if issue_parent => {
+                    let parent=key_id(text(&data,"parent"))?;
+                    let valid=issues::table.find(parent).filter(issues::repo_id.eq(repo.id)).select(issues::id).first::<Uuid>(conn).optional()?.is_some();
+                    if !valid {return Err(Error::invalid("parent issue is not in this repository"));}
+                    data["parent_id"]=json!(parent);
+                    "INSERT INTO issue_comments(id,issue_id,author,body,created_at) VALUES(($2->>'id')::uuid,($2->>'parent_id')::uuid,($2->>'actor')::uuid,$2->>'body',($2->>'created_at')::timestamptz) ON CONFLICT(id) DO UPDATE SET body=EXCLUDED.body,edited_at=now() WHERE issue_comments.issue_id IN (SELECT id FROM issues WHERE repo_id=$1)"
                 },
                 "comment"|"review"=>{
                     let parent=key_id(text(&data,"parent"))?;
@@ -348,6 +477,11 @@ pub fn apply(
                 _=>return Err(Error::invalid("unsupported sync kind"))
             };
             diesel::sql_query(sql).bind::<SqlUuid,_>(repo.id).bind::<Jsonb,_>(data).execute(conn)?;
+            match kind {
+                "pr" => apply_attributes(conn,repo,Target::Pr(key_id(key)?),&item.data)?,
+                "issue" => apply_attributes(conn,repo,Target::Issue(key_id(key)?),&item.data)?,
+                _ => {}
+            }
             if kind == "pr" {
                 let pr: PrRow = pull_requests::table.find(key_id(key)?).select(PrRow::as_select()).first(conn)?;
                 let dir = app.store.repo_dir(repo.id);
@@ -375,6 +509,11 @@ pub fn apply(
                     .select(pr_reviews::id).load::<Uuid>(conn)?;
                 deleted.extend(reviews.into_iter().map(|id| format!("review:{id}")));
             }
+            if kind == "issue" {
+                let comments = issue_comments::table.filter(issue_comments::issue_id.eq(key_id(key)?))
+                    .select(issue_comments::id).load::<Uuid>(conn)?;
+                deleted.extend(comments.into_iter().map(|id| format!("comment:{id}")));
+            }
             for deleted_key in deleted {
                 if let Some(saved) = current(conn, repo, &deleted_key)? {
                     store::save_object(conn,repo.id,&deleted_key,Some(&saved),source)?;
@@ -382,7 +521,9 @@ pub fn apply(
                 }
             }
             let sql=match kind {
-                "comment"=>"DELETE FROM pr_comments WHERE id=$2 AND pr_id IN (SELECT id FROM pull_requests WHERE repo_id=$1)",
+                "comment"=>"WITH a AS (DELETE FROM pr_comments WHERE id=$2 AND pr_id IN (SELECT id FROM pull_requests WHERE repo_id=$1)) DELETE FROM issue_comments WHERE id=$2 AND issue_id IN (SELECT id FROM issues WHERE repo_id=$1)",
+                "issue"=>"DELETE FROM issues WHERE repo_id=$1 AND id=$2",
+                "label"=>"DELETE FROM labels WHERE repo_id=$1 AND id=$2",
                 "review"=>"DELETE FROM pr_reviews WHERE id=$2 AND pr_id IN (SELECT id FROM pull_requests WHERE repo_id=$1)",
                 "pr"=>"DELETE FROM pull_requests WHERE repo_id=$1 AND id=$2",
                 _=>return Ok(())
@@ -409,8 +550,10 @@ pub(super) fn emit_collaboration_change(
     let Some(item) = after.or(before) else {
         return Ok(());
     };
-    if !matches!(item.kind.as_str(), "pr" | "comment" | "review")
-        || before.zip(after).is_some_and(|(a, b)| a.equivalent(b))
+    if !matches!(
+        item.kind.as_str(),
+        "pr" | "comment" | "review" | "issue" | "label"
+    ) || before.zip(after).is_some_and(|(a, b)| a.equivalent(b))
     {
         return Ok(());
     }
@@ -419,60 +562,6 @@ pub(super) fn emit_collaboration_change(
     if before.is_none() && item.created_at / 1000 < c.created_at.unix_timestamp() {
         return Ok(());
     }
-    let kinds = match item.kind.as_str() {
-        "pr" => {
-            let Some(new) = after else { return Ok(()) };
-            let state = text(&new.data, "state");
-            if before.is_none_or(|old| text(&old.data, "state") != state) {
-                vec![match state {
-                    "open" if before.is_some() => "pr_reopened",
-                    "open" => "pr_opened",
-                    "merged" => "pr_merged",
-                    "closed" => "pr_closed",
-                    _ => return Err(Error::invalid("unknown pull request state")),
-                }]
-            } else {
-                let old = &before.expect("existing PR").data;
-                let mut kinds = Vec::new();
-                if state == "open" && old["head_sha"] != new.data["head_sha"] {
-                    kinds.push("pr_head_moved");
-                }
-                if state == "open" && old["base_ref"] != new.data["base_ref"] {
-                    kinds.push("pr_retargeted");
-                }
-                if old["title"] != new.data["title"] || old["body"] != new.data["body"] {
-                    kinds.push("pr_updated");
-                }
-                kinds
-            }
-        }
-        "comment" => vec![match (before, after) {
-            (_, None) => "pr_comment_deleted",
-            (None, _) => "pr_comment",
-            _ => "pr_comment_edited",
-        }],
-        "review"
-            if after.is_some()
-                && before.is_none_or(|old| old.data["state"] != item.data["state"]) =>
-        {
-            vec!["pr_review"]
-        }
-        _ => return Ok(()),
-    };
-    if kinds.is_empty() {
-        return Ok(());
-    }
-    let id = key_id(key)?;
-    let parent = if item.kind == "pr" {
-        id
-    } else {
-        key_id(text(&item.data, "parent"))?
-    };
-    let pr = pull_requests::table
-        .find(parent)
-        .filter(pull_requests::repo_id.eq(repo.id))
-        .select(PrRow::as_select())
-        .first(conn)?;
     let actor = after
         .and_then(|i| i.actor)
         .map(|id| {
@@ -482,20 +571,205 @@ pub(super) fn emit_collaboration_change(
                 .first(conn)
         })
         .transpose()?;
+    let id = key_id(key)?;
+    if item.kind == "label" {
+        let kind = match (before, after) {
+            (_, None) => "label_deleted",
+            (None, _) => "label_created",
+            _ => "label_updated",
+        };
+        let label = match after {
+            Some(a) => LabelRow {
+                id,
+                repo_id: repo.id,
+                name: text(&a.data, "name").to_string(),
+                color: text(&a.data, "color").to_string(),
+                description: Some(text(&a.data, "description").to_string()),
+                created_at: time::OffsetDateTime::now_utc(),
+                updated_at: time::OffsetDateTime::now_utc(),
+            },
+            None => LabelRow {
+                id,
+                repo_id: repo.id,
+                name: text(&item.data, "name").to_string(),
+                color: text(&item.data, "color").to_string(),
+                description: None,
+                created_at: time::OffsetDateTime::now_utc(),
+                updated_at: time::OffsetDateTime::now_utc(),
+            },
+        };
+        let old_name = before
+            .zip(after)
+            .map(|(b, _)| text(&b.data, "name").to_string())
+            .filter(|n| *n != label.name);
+        return outbox::with_origin(&c.id.to_string(), || {
+            outbox::emit(
+                conn,
+                iss::label_event(org, repo, None, kind, &label, old_name),
+            )?;
+            Ok(())
+        });
+    }
+    let parent_key = if matches!(item.kind.as_str(), "pr" | "issue") {
+        key.to_string()
+    } else {
+        text(&item.data, "parent").to_string()
+    };
+    let on_issue = parent_key.starts_with("issue:");
+    let parent = key_id(&parent_key)?;
+    let mut kinds: Vec<&'static str> = Vec::new();
+    match item.kind.as_str() {
+        "pr" | "issue" => {
+            let Some(new) = after else { return Ok(()) };
+            let state = text(&new.data, "state");
+            if before.is_none_or(|old| text(&old.data, "state") != state) {
+                kinds.push(match (on_issue, state) {
+                    (false, "open") if before.is_some() => "pr_reopened",
+                    (false, "open") => "pr_opened",
+                    (false, "merged") => "pr_merged",
+                    (false, "closed") => "pr_closed",
+                    (true, "open") if before.is_some() => "issue_reopened",
+                    (true, "open") => "issue_opened",
+                    (true, "closed") => "issue_closed",
+                    _ => return Err(Error::invalid("unknown state")),
+                });
+            }
+            if let Some(old) = before.map(|b| &b.data) {
+                if !on_issue && state == "open" && old["head_sha"] != new.data["head_sha"] {
+                    kinds.push("pr_head_moved");
+                }
+                if !on_issue && state == "open" && old["base_ref"] != new.data["base_ref"] {
+                    kinds.push("pr_retargeted");
+                }
+                if old["title"] != new.data["title"] || old["body"] != new.data["body"] {
+                    kinds.push(if on_issue {
+                        "issue_updated"
+                    } else {
+                        "pr_updated"
+                    });
+                }
+                let draft = |d: &Value| d["draft"].as_bool().unwrap_or(false);
+                if !on_issue && draft(old) != draft(&new.data) {
+                    kinds.push(if draft(&new.data) {
+                        "pr_converted_to_draft"
+                    } else {
+                        "pr_ready_for_review"
+                    });
+                }
+            }
+        }
+        "comment" => kinds.push(match (before, after, on_issue) {
+            (_, None, false) => "pr_comment_deleted",
+            (None, _, false) => "pr_comment",
+            (_, _, false) => "pr_comment_edited",
+            (_, None, true) => "issue_comment_deleted",
+            (None, _, true) => "issue_comment",
+            (_, _, true) => "issue_comment_edited",
+        }),
+        "review"
+            if after.is_some()
+                && before.is_none_or(|old| old.data["state"] != item.data["state"]) =>
+        {
+            kinds.push("pr_review")
+        }
+        _ => {}
+    }
     outbox::with_origin(&c.id.to_string(), || {
-        for kind in kinds {
-            let mut event = crate::services::prs::pr_event_about(
-                org,
-                repo,
-                None,
-                kind,
-                &pr,
-                (item.kind == "comment").then_some(id),
-                (item.kind == "review").then_some(id),
-            );
+        for kind in &kinds {
+            let mut event = if on_issue {
+                let issue = issues::table
+                    .find(parent)
+                    .filter(issues::repo_id.eq(repo.id))
+                    .select(IssueRow::as_select())
+                    .first(conn)?;
+                iss::issue_event(
+                    org,
+                    repo,
+                    None,
+                    kind,
+                    &issue,
+                    (item.kind == "comment").then_some(id),
+                )
+            } else {
+                let pr = pull_requests::table
+                    .find(parent)
+                    .filter(pull_requests::repo_id.eq(repo.id))
+                    .select(PrRow::as_select())
+                    .first(conn)?;
+                crate::services::prs::pr_event_about(
+                    org,
+                    repo,
+                    None,
+                    kind,
+                    &pr,
+                    (item.kind == "comment").then_some(id),
+                    (item.kind == "review").then_some(id),
+                )
+            };
             event.actor_id = actor.as_ref().map(|a| a.id);
             event.actor = actor.as_ref().map(crate::principal::identity_to_wire);
             outbox::emit(conn, event)?;
+        }
+        // Label, assignee, and reviewer changes of a request or an issue.
+        if let (Some(new), true) = (after, matches!(item.kind.as_str(), "pr" | "issue")) {
+            let empty = Value::Null;
+            let old = before.map(|b| &b.data).unwrap_or(&empty);
+            let t = if on_issue {
+                Target::Issue(parent)
+            } else {
+                Target::Pr(parent)
+            };
+            let diff = |field: &str, lower: bool| {
+                let norm = |v: &Value| -> Vec<String> {
+                    strings(v)
+                        .into_iter()
+                        .map(|s| if lower { s.to_lowercase() } else { s })
+                        .collect()
+                };
+                let (o, n) = (norm(&old[field]), norm(&new.data[field]));
+                let added: Vec<String> = n.iter().filter(|x| !o.contains(x)).cloned().collect();
+                let removed: Vec<String> = o.iter().filter(|x| !n.contains(x)).cloned().collect();
+                (added, removed)
+            };
+            let (la, lr) = diff("labels", true);
+            let mut labels_added = Vec::new();
+            for n in la {
+                labels_added.extend(iss::label_by_name(conn, repo.id, &n, false)?);
+            }
+            let mut labels_removed = Vec::new();
+            for n in lr {
+                labels_removed.extend(iss::label_by_name(conn, repo.id, &n, false)?);
+            }
+            let mut people = |ids: Vec<String>| -> Result<Vec<Identity>, Error> {
+                let mut out = Vec::new();
+                for id in ids.iter().filter_map(|s| Uuid::parse_str(s).ok()) {
+                    out.extend(
+                        identities::table
+                            .find(id)
+                            .select(Identity::as_select())
+                            .first(conn)
+                            .optional()?,
+                    );
+                }
+                Ok(out)
+            };
+            let (aa, ar) = diff("assignees", false);
+            let (aa, ar) = (people(aa)?, people(ar)?);
+            let (ra, rr) = diff("reviewers", false);
+            let (ra, rr) = (people(ra)?, people(rr)?);
+            if before.is_some() || !labels_added.is_empty() || !aa.is_empty() || !ra.is_empty() {
+                iss::emit_attribute_changes(
+                    conn,
+                    org,
+                    repo,
+                    None,
+                    actor.as_ref(),
+                    t,
+                    (&labels_added, &labels_removed),
+                    (&aa, &ar),
+                    (&ra, &rr),
+                )?;
+            }
         }
         Ok(())
     })

@@ -5990,6 +5990,988 @@ pub fn decode_repo_role_response(csil_data: &[u8]) -> Result<RepoRoleResponse, C
     csil_dec_repo_role_response(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a Label.
+fn csil_enc_label(csil_v: &Label) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    csil_entries.push((cbor_text("id"), cbor_text(&csil_v.id)));
+    csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
+    csil_entries.push((cbor_text("color"), cbor_text(&csil_v.color)));
+    if let Some(csil_inner) = &csil_v.description {
+        csil_entries.push((cbor_text("description"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a Label from a decoded CBOR value tree.
+fn csil_dec_label(csil_root: &CsilCborValue) -> Result<Label, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let id = {
+        let csil_field = cbor_require(csil_root, "id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let name = {
+        let csil_field = cbor_require(csil_root, "name")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let color = {
+        let csil_field = cbor_require(csil_root, "color")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let description = match cbor_map_get(csil_root, "description") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(Label {
+        id,
+        name,
+        color,
+        description,
+    })
+}
+
+/// Encode a Label to canonical CSIL CBOR bytes.
+pub fn encode_label(csil_v: &Label) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_label(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a Label.
+pub fn decode_label(csil_data: &[u8]) -> Result<Label, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_label(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a LabelList.
+fn csil_enc_label_list(csil_v: &LabelList) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(1);
+    csil_entries.push((
+        cbor_text("labels"),
+        cbor_enc_array(&csil_v.labels, csil_enc_label)?,
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a LabelList from a decoded CBOR value tree.
+fn csil_dec_label_list(csil_root: &CsilCborValue) -> Result<LabelList, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let labels = {
+        let csil_field = cbor_require(csil_root, "labels")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_label);
+        csil_decode(csil_field)?
+    };
+    Ok(LabelList { labels })
+}
+
+/// Encode a LabelList to canonical CSIL CBOR bytes.
+pub fn encode_label_list(csil_v: &LabelList) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_label_list(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a LabelList.
+pub fn decode_label_list(csil_data: &[u8]) -> Result<LabelList, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_label_list(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a CreateLabelRequest.
+fn csil_enc_create_label_request(
+    csil_v: &CreateLabelRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(5);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    if let Some(csil_inner) = &csil_v.color {
+        csil_entries.push((cbor_text("color"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.description {
+        csil_entries.push((cbor_text("description"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a CreateLabelRequest from a decoded CBOR value tree.
+fn csil_dec_create_label_request(
+    csil_root: &CsilCborValue,
+) -> Result<CreateLabelRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let name = {
+        let csil_field = cbor_require(csil_root, "name")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let color = match cbor_map_get(csil_root, "color") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let description = match cbor_map_get(csil_root, "description") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(CreateLabelRequest {
+        ctx,
+        repo,
+        name,
+        color,
+        description,
+    })
+}
+
+/// Encode a CreateLabelRequest to canonical CSIL CBOR bytes.
+pub fn encode_create_label_request(csil_v: &CreateLabelRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_create_label_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a CreateLabelRequest.
+pub fn decode_create_label_request(csil_data: &[u8]) -> Result<CreateLabelRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_create_label_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a UpdateLabelRequest.
+fn csil_enc_update_label_request(
+    csil_v: &UpdateLabelRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
+    csil_entries.push((cbor_text("id"), cbor_text(&csil_v.id)));
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    if let Some(csil_inner) = &csil_v.name {
+        csil_entries.push((cbor_text("name"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    if let Some(csil_inner) = &csil_v.color {
+        csil_entries.push((cbor_text("color"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.description {
+        csil_entries.push((cbor_text("description"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a UpdateLabelRequest from a decoded CBOR value tree.
+fn csil_dec_update_label_request(
+    csil_root: &CsilCborValue,
+) -> Result<UpdateLabelRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let id = {
+        let csil_field = cbor_require(csil_root, "id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let name = match cbor_map_get(csil_root, "name") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let color = match cbor_map_get(csil_root, "color") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let description = match cbor_map_get(csil_root, "description") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(UpdateLabelRequest {
+        ctx,
+        repo,
+        id,
+        name,
+        color,
+        description,
+    })
+}
+
+/// Encode a UpdateLabelRequest to canonical CSIL CBOR bytes.
+pub fn encode_update_label_request(csil_v: &UpdateLabelRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_update_label_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a UpdateLabelRequest.
+pub fn decode_update_label_request(csil_data: &[u8]) -> Result<UpdateLabelRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_update_label_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a LabelRef.
+fn csil_enc_label_ref(csil_v: &LabelRef) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    csil_entries.push((cbor_text("id"), cbor_text(&csil_v.id)));
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a LabelRef from a decoded CBOR value tree.
+fn csil_dec_label_ref(csil_root: &CsilCborValue) -> Result<LabelRef, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let id = {
+        let csil_field = cbor_require(csil_root, "id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    Ok(LabelRef { ctx, repo, id })
+}
+
+/// Encode a LabelRef to canonical CSIL CBOR bytes.
+pub fn encode_label_ref(csil_v: &LabelRef) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_label_ref(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a LabelRef.
+pub fn decode_label_ref(csil_data: &[u8]) -> Result<LabelRef, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_label_ref(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a SetLabelsRequest.
+fn csil_enc_set_labels_request(csil_v: &SetLabelsRequest) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((
+        cbor_text("labels"),
+        cbor_enc_array(&csil_v.labels, |csil_elem| Ok(cbor_text(csil_elem)))?,
+    ));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a SetLabelsRequest from a decoded CBOR value tree.
+fn csil_dec_set_labels_request(
+    csil_root: &CsilCborValue,
+) -> Result<SetLabelsRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let labels = {
+        let csil_field = cbor_require(csil_root, "labels")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+        csil_decode(csil_field)?
+    };
+    Ok(SetLabelsRequest {
+        ctx,
+        repo,
+        number,
+        labels,
+    })
+}
+
+/// Encode a SetLabelsRequest to canonical CSIL CBOR bytes.
+pub fn encode_set_labels_request(csil_v: &SetLabelsRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_set_labels_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a SetLabelsRequest.
+pub fn decode_set_labels_request(csil_data: &[u8]) -> Result<SetLabelsRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_set_labels_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a SetAssigneesRequest.
+fn csil_enc_set_assignees_request(
+    csil_v: &SetAssigneesRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    csil_entries.push((
+        cbor_text("assignees"),
+        cbor_enc_array(&csil_v.assignees, |csil_elem| Ok(cbor_text(csil_elem)))?,
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a SetAssigneesRequest from a decoded CBOR value tree.
+fn csil_dec_set_assignees_request(
+    csil_root: &CsilCborValue,
+) -> Result<SetAssigneesRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let assignees = {
+        let csil_field = cbor_require(csil_root, "assignees")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+        csil_decode(csil_field)?
+    };
+    Ok(SetAssigneesRequest {
+        ctx,
+        repo,
+        number,
+        assignees,
+    })
+}
+
+/// Encode a SetAssigneesRequest to canonical CSIL CBOR bytes.
+pub fn encode_set_assignees_request(
+    csil_v: &SetAssigneesRequest,
+) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_set_assignees_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a SetAssigneesRequest.
+pub fn decode_set_assignees_request(
+    csil_data: &[u8],
+) -> Result<SetAssigneesRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_set_assignees_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a Identities.
+fn csil_enc_identities(csil_v: &Identities) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(1);
+    csil_entries.push((
+        cbor_text("identities"),
+        cbor_enc_array(&csil_v.identities, csil_enc_identity)?,
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a Identities from a decoded CBOR value tree.
+fn csil_dec_identities(csil_root: &CsilCborValue) -> Result<Identities, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let identities = {
+        let csil_field = cbor_require(csil_root, "identities")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_identity);
+        csil_decode(csil_field)?
+    };
+    Ok(Identities { identities })
+}
+
+/// Encode a Identities to canonical CSIL CBOR bytes.
+pub fn encode_identities(csil_v: &Identities) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_identities(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a Identities.
+pub fn decode_identities(csil_data: &[u8]) -> Result<Identities, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_identities(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a Issue.
+fn csil_enc_issue(csil_v: &Issue) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(15);
+    if let Some(csil_inner) = &csil_v.body {
+        csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("state"), cbor_text(&csil_v.state)));
+    csil_entries.push((cbor_text("title"), cbor_text(&csil_v.title)));
+    csil_entries.push((cbor_text("author"), csil_enc_identity(&csil_v.author)?));
+    csil_entries.push((
+        cbor_text("labels"),
+        cbor_enc_array(&csil_v.labels, csil_enc_label)?,
+    ));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    csil_entries.push((cbor_text("comments"), cbor_uint(csil_v.comments)));
+    csil_entries.push((
+        cbor_text("assignees"),
+        cbor_enc_array(&csil_v.assignees, csil_enc_identity)?,
+    ));
+    if let Some(csil_inner) = &csil_v.closed_at {
+        csil_entries.push((cbor_text("closed_at"), cbor_int(*csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.closed_by {
+        csil_entries.push((cbor_text("closed_by"), csil_enc_identity(csil_inner)?));
+    }
+    csil_entries.push((cbor_text("created_at"), cbor_int(csil_v.created_at)));
+    if let Some(csil_inner) = &csil_v.github_url {
+        csil_entries.push((cbor_text("github_url"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("updated_at"), cbor_int(csil_v.updated_at)));
+    if let Some(csil_inner) = &csil_v.github_number {
+        csil_entries.push((cbor_text("github_number"), cbor_uint(*csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a Issue from a decoded CBOR value tree.
+fn csil_dec_issue(csil_root: &CsilCborValue) -> Result<Issue, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let title = {
+        let csil_field = cbor_require(csil_root, "title")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let body = match cbor_map_get(csil_root, "body") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let author = {
+        let csil_field = cbor_require(csil_root, "author")?;
+        let csil_decode = csil_dec_identity;
+        csil_decode(csil_field)?
+    };
+    let state = {
+        let csil_field = cbor_require(csil_root, "state")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let labels = {
+        let csil_field = cbor_require(csil_root, "labels")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_label);
+        csil_decode(csil_field)?
+    };
+    let assignees = {
+        let csil_field = cbor_require(csil_root, "assignees")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_identity);
+        csil_decode(csil_field)?
+    };
+    let comments = {
+        let csil_field = cbor_require(csil_root, "comments")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let created_at = {
+        let csil_field = cbor_require(csil_root, "created_at")?;
+        let csil_decode = cbor_as_i64;
+        csil_decode(csil_field)?
+    };
+    let updated_at = {
+        let csil_field = cbor_require(csil_root, "updated_at")?;
+        let csil_decode = cbor_as_i64;
+        csil_decode(csil_field)?
+    };
+    let closed_at = match cbor_map_get(csil_root, "closed_at") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_i64;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let closed_by = match cbor_map_get(csil_root, "closed_by") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_identity;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let github_number = match cbor_map_get(csil_root, "github_number") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_u64;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let github_url = match cbor_map_get(csil_root, "github_url") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(Issue {
+        repo,
+        number,
+        title,
+        body,
+        author,
+        state,
+        labels,
+        assignees,
+        comments,
+        created_at,
+        updated_at,
+        closed_at,
+        closed_by,
+        github_number,
+        github_url,
+    })
+}
+
+/// Encode a Issue to canonical CSIL CBOR bytes.
+pub fn encode_issue(csil_v: &Issue) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_issue(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a Issue.
+pub fn decode_issue(csil_data: &[u8]) -> Result<Issue, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_issue(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a IssueRef.
+fn csil_enc_issue_ref(csil_v: &IssueRef) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a IssueRef from a decoded CBOR value tree.
+fn csil_dec_issue_ref(csil_root: &CsilCborValue) -> Result<IssueRef, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    Ok(IssueRef { ctx, repo, number })
+}
+
+/// Encode a IssueRef to canonical CSIL CBOR bytes.
+pub fn encode_issue_ref(csil_v: &IssueRef) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_issue_ref(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a IssueRef.
+pub fn decode_issue_ref(csil_data: &[u8]) -> Result<IssueRef, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_issue_ref(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a OpenIssueRequest.
+fn csil_enc_open_issue_request(csil_v: &OpenIssueRequest) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    if let Some(csil_inner) = &csil_v.body {
+        csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("title"), cbor_text(&csil_v.title)));
+    if let Some(csil_inner) = &csil_v.labels {
+        csil_entries.push((
+            cbor_text("labels"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
+    }
+    if let Some(csil_inner) = &csil_v.assignees {
+        csil_entries.push((
+            cbor_text("assignees"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a OpenIssueRequest from a decoded CBOR value tree.
+fn csil_dec_open_issue_request(
+    csil_root: &CsilCborValue,
+) -> Result<OpenIssueRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let title = {
+        let csil_field = cbor_require(csil_root, "title")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let body = match cbor_map_get(csil_root, "body") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let labels = match cbor_map_get(csil_root, "labels") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let assignees = match cbor_map_get(csil_root, "assignees") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(OpenIssueRequest {
+        ctx,
+        repo,
+        title,
+        body,
+        labels,
+        assignees,
+    })
+}
+
+/// Encode a OpenIssueRequest to canonical CSIL CBOR bytes.
+pub fn encode_open_issue_request(csil_v: &OpenIssueRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_open_issue_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a OpenIssueRequest.
+pub fn decode_open_issue_request(csil_data: &[u8]) -> Result<OpenIssueRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_open_issue_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a ListIssuesRequest.
+fn csil_enc_list_issues_request(
+    csil_v: &ListIssuesRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(5);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    if let Some(csil_inner) = &csil_v.page {
+        csil_entries.push((cbor_text("page"), csil_enc_page(csil_inner)?));
+    }
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    if let Some(csil_inner) = &csil_v.label {
+        csil_entries.push((cbor_text("label"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.state {
+        csil_entries.push((cbor_text("state"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a ListIssuesRequest from a decoded CBOR value tree.
+fn csil_dec_list_issues_request(
+    csil_root: &CsilCborValue,
+) -> Result<ListIssuesRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let state = match cbor_map_get(csil_root, "state") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let label = match cbor_map_get(csil_root, "label") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let page = match cbor_map_get(csil_root, "page") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_page;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(ListIssuesRequest {
+        ctx,
+        repo,
+        state,
+        label,
+        page,
+    })
+}
+
+/// Encode a ListIssuesRequest to canonical CSIL CBOR bytes.
+pub fn encode_list_issues_request(csil_v: &ListIssuesRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_list_issues_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a ListIssuesRequest.
+pub fn decode_list_issues_request(csil_data: &[u8]) -> Result<ListIssuesRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_list_issues_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a IssuePage.
+fn csil_enc_issue_page(csil_v: &IssuePage) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    csil_entries.push((
+        cbor_text("issues"),
+        cbor_enc_array(&csil_v.issues, csil_enc_issue)?,
+    ));
+    if let Some(csil_inner) = &csil_v.next_cursor {
+        csil_entries.push((cbor_text("next_cursor"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a IssuePage from a decoded CBOR value tree.
+fn csil_dec_issue_page(csil_root: &CsilCborValue) -> Result<IssuePage, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let issues = {
+        let csil_field = cbor_require(csil_root, "issues")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_issue);
+        csil_decode(csil_field)?
+    };
+    let next_cursor = match cbor_map_get(csil_root, "next_cursor") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(IssuePage {
+        issues,
+        next_cursor,
+    })
+}
+
+/// Encode a IssuePage to canonical CSIL CBOR bytes.
+pub fn encode_issue_page(csil_v: &IssuePage) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_issue_page(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a IssuePage.
+pub fn decode_issue_page(csil_data: &[u8]) -> Result<IssuePage, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_issue_page(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a UpdateIssueRequest.
+fn csil_enc_update_issue_request(
+    csil_v: &UpdateIssueRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(5);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    if let Some(csil_inner) = &csil_v.body {
+        csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    if let Some(csil_inner) = &csil_v.title {
+        csil_entries.push((cbor_text("title"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a UpdateIssueRequest from a decoded CBOR value tree.
+fn csil_dec_update_issue_request(
+    csil_root: &CsilCborValue,
+) -> Result<UpdateIssueRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let title = match cbor_map_get(csil_root, "title") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let body = match cbor_map_get(csil_root, "body") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(UpdateIssueRequest {
+        ctx,
+        repo,
+        number,
+        title,
+        body,
+    })
+}
+
+/// Encode a UpdateIssueRequest to canonical CSIL CBOR bytes.
+pub fn encode_update_issue_request(csil_v: &UpdateIssueRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_update_issue_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a UpdateIssueRequest.
+pub fn decode_update_issue_request(csil_data: &[u8]) -> Result<UpdateIssueRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_update_issue_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a IssueCommentRequest.
+fn csil_enc_issue_comment_request(
+    csil_v: &IssueCommentRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("body"), cbor_text(&csil_v.body)));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a IssueCommentRequest from a decoded CBOR value tree.
+fn csil_dec_issue_comment_request(
+    csil_root: &CsilCborValue,
+) -> Result<IssueCommentRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let body = {
+        let csil_field = cbor_require(csil_root, "body")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    Ok(IssueCommentRequest {
+        ctx,
+        repo,
+        number,
+        body,
+    })
+}
+
+/// Encode a IssueCommentRequest to canonical CSIL CBOR bytes.
+pub fn encode_issue_comment_request(
+    csil_v: &IssueCommentRequest,
+) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_issue_comment_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a IssueCommentRequest.
+pub fn decode_issue_comment_request(
+    csil_data: &[u8],
+) -> Result<IssueCommentRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_issue_comment_request(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a PrHead.
 fn csil_enc_pr_head(csil_v: &PrHead) -> Result<CsilCborValue, CsilCborError> {
     let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
@@ -6028,19 +7010,34 @@ pub fn decode_pr_head(csil_data: &[u8]) -> Result<PrHead, CsilCborError> {
 
 /// Build the canonical CBOR value tree for a PullRequest.
 fn csil_enc_pull_request(csil_v: &PullRequest) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(20);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(24);
     if let Some(csil_inner) = &csil_v.body {
         csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
     }
     csil_entries.push((cbor_text("head"), csil_enc_pr_head(&csil_v.head)?));
     csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    if let Some(csil_inner) = &csil_v.draft {
+        csil_entries.push((cbor_text("draft"), cbor_bool(*csil_inner)));
+    }
     csil_entries.push((cbor_text("state"), cbor_text(&csil_v.state)));
     csil_entries.push((cbor_text("title"), cbor_text(&csil_v.title)));
     csil_entries.push((cbor_text("author"), csil_enc_identity(&csil_v.author)?));
+    if let Some(csil_inner) = &csil_v.labels {
+        csil_entries.push((
+            cbor_text("labels"),
+            cbor_enc_array(csil_inner, csil_enc_label)?,
+        ));
+    }
     csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
     csil_entries.push((cbor_text("base_ref"), cbor_text(&csil_v.base_ref)));
     csil_entries.push((cbor_text("base_sha"), cbor_text(&csil_v.base_sha)));
     csil_entries.push((cbor_text("head_sha"), cbor_text(&csil_v.head_sha)));
+    if let Some(csil_inner) = &csil_v.assignees {
+        csil_entries.push((
+            cbor_text("assignees"),
+            cbor_enc_array(csil_inner, csil_enc_identity)?,
+        ));
+    }
     if let Some(csil_inner) = &csil_v.closed_at {
         csil_entries.push((cbor_text("closed_at"), cbor_int(*csil_inner)));
     }
@@ -6064,6 +7061,12 @@ fn csil_enc_pull_request(csil_v: &PullRequest) -> Result<CsilCborValue, CsilCbor
     }
     if let Some(csil_inner) = &csil_v.merge_base_sha {
         csil_entries.push((cbor_text("merge_base_sha"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.requested_reviewers {
+        csil_entries.push((
+            cbor_text("requested_reviewers"),
+            cbor_enc_array(csil_inner, csil_enc_identity)?,
+        ));
     }
     Ok(CsilCborValue::Map(csil_entries))
 }
@@ -6187,6 +7190,34 @@ fn csil_dec_pull_request(csil_root: &CsilCborValue) -> Result<PullRequest, CsilC
         }
         None => None,
     };
+    let draft = match cbor_map_get(csil_root, "draft") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_bool;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let labels = match cbor_map_get(csil_root, "labels") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_label);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let assignees = match cbor_map_get(csil_root, "assignees") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_identity);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let requested_reviewers = match cbor_map_get(csil_root, "requested_reviewers") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, csil_dec_identity);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(PullRequest {
         repo,
         number,
@@ -6208,6 +7239,10 @@ fn csil_dec_pull_request(csil_root: &CsilCborValue) -> Result<PullRequest, CsilC
         closed_at,
         github_number,
         github_url,
+        draft,
+        labels,
+        assignees,
+        requested_reviewers,
     })
 }
 
@@ -6265,15 +7300,135 @@ pub fn decode_pr_ref(csil_data: &[u8]) -> Result<PrRef, CsilCborError> {
     csil_dec_pr_ref(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a SetDraftRequest.
+fn csil_enc_set_draft_request(csil_v: &SetDraftRequest) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("draft"), cbor_bool(csil_v.draft)));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a SetDraftRequest from a decoded CBOR value tree.
+fn csil_dec_set_draft_request(csil_root: &CsilCborValue) -> Result<SetDraftRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let draft = {
+        let csil_field = cbor_require(csil_root, "draft")?;
+        let csil_decode = cbor_as_bool;
+        csil_decode(csil_field)?
+    };
+    Ok(SetDraftRequest {
+        ctx,
+        repo,
+        number,
+        draft,
+    })
+}
+
+/// Encode a SetDraftRequest to canonical CSIL CBOR bytes.
+pub fn encode_set_draft_request(csil_v: &SetDraftRequest) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_set_draft_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a SetDraftRequest.
+pub fn decode_set_draft_request(csil_data: &[u8]) -> Result<SetDraftRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_set_draft_request(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a RequestReviewersRequest.
+fn csil_enc_request_reviewers_request(
+    csil_v: &RequestReviewersRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    csil_entries.push((
+        cbor_text("reviewers"),
+        cbor_enc_array(&csil_v.reviewers, |csil_elem| Ok(cbor_text(csil_elem)))?,
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a RequestReviewersRequest from a decoded CBOR value tree.
+fn csil_dec_request_reviewers_request(
+    csil_root: &CsilCborValue,
+) -> Result<RequestReviewersRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let repo = {
+        let csil_field = cbor_require(csil_root, "repo")?;
+        let csil_decode = csil_dec_repo_ref;
+        csil_decode(csil_field)?
+    };
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let reviewers = {
+        let csil_field = cbor_require(csil_root, "reviewers")?;
+        let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+        csil_decode(csil_field)?
+    };
+    Ok(RequestReviewersRequest {
+        ctx,
+        repo,
+        number,
+        reviewers,
+    })
+}
+
+/// Encode a RequestReviewersRequest to canonical CSIL CBOR bytes.
+pub fn encode_request_reviewers_request(
+    csil_v: &RequestReviewersRequest,
+) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_request_reviewers_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a RequestReviewersRequest.
+pub fn decode_request_reviewers_request(
+    csil_data: &[u8],
+) -> Result<RequestReviewersRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_request_reviewers_request(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a OpenPrRequest.
 fn csil_enc_open_pr_request(csil_v: &OpenPrRequest) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
     csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
     if let Some(csil_inner) = &csil_v.body {
         csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
     }
     csil_entries.push((cbor_text("head"), csil_enc_pr_head(&csil_v.head)?));
     csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
+    if let Some(csil_inner) = &csil_v.draft {
+        csil_entries.push((cbor_text("draft"), cbor_bool(*csil_inner)));
+    }
     csil_entries.push((cbor_text("title"), cbor_text(&csil_v.title)));
     csil_entries.push((cbor_text("base_ref"), cbor_text(&csil_v.base_ref)));
     Ok(CsilCborValue::Map(csil_entries))
@@ -6314,6 +7469,13 @@ fn csil_dec_open_pr_request(csil_root: &CsilCborValue) -> Result<OpenPrRequest, 
         let csil_decode = csil_dec_pr_head;
         csil_decode(csil_field)?
     };
+    let draft = match cbor_map_get(csil_root, "draft") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_bool;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(OpenPrRequest {
         ctx,
         repo,
@@ -6321,6 +7483,7 @@ fn csil_dec_open_pr_request(csil_root: &CsilCborValue) -> Result<OpenPrRequest, 
         body,
         base_ref,
         head,
+        draft,
     })
 }
 
@@ -12563,7 +13726,10 @@ pub fn decode_ref_payload(csil_data: &[u8]) -> Result<RefPayload, CsilCborError>
 
 /// Build the canonical CBOR value tree for a PrPayload.
 fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(12);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(15);
+    if let Some(csil_inner) = &csil_v.label {
+        csil_entries.push((cbor_text("label"), csil_enc_label(csil_inner)?));
+    }
     if let Some(csil_inner) = &csil_v.state {
         csil_entries.push((cbor_text("state"), cbor_text(csil_inner)));
     }
@@ -12573,6 +13739,9 @@ fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborErro
     }
     if let Some(csil_inner) = &csil_v.comment {
         csil_entries.push((cbor_text("comment"), csil_enc_comment(csil_inner)?));
+    }
+    if let Some(csil_inner) = &csil_v.assignee {
+        csil_entries.push((cbor_text("assignee"), csil_enc_identity(csil_inner)?));
     }
     if let Some(csil_inner) = &csil_v.base_ref {
         csil_entries.push((cbor_text("base_ref"), cbor_text(csil_inner)));
@@ -12599,6 +13768,12 @@ fn csil_enc_pr_payload(csil_v: &PrPayload) -> Result<CsilCborValue, CsilCborErro
         csil_entries.push((
             cbor_text("pull_request"),
             csil_enc_pull_request(csil_inner)?,
+        ));
+    }
+    if let Some(csil_inner) = &csil_v.requested_reviewer {
+        csil_entries.push((
+            cbor_text("requested_reviewer"),
+            csil_enc_identity(csil_inner)?,
         ));
     }
     Ok(CsilCborValue::Map(csil_entries))
@@ -12689,6 +13864,27 @@ fn csil_dec_pr_payload(csil_root: &CsilCborValue) -> Result<PrPayload, CsilCborE
         }
         None => None,
     };
+    let label = match cbor_map_get(csil_root, "label") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_label;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let assignee = match cbor_map_get(csil_root, "assignee") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_identity;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let requested_reviewer = match cbor_map_get(csil_root, "requested_reviewer") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_identity;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(PrPayload {
         base_sha,
         merge_sha,
@@ -12702,6 +13898,9 @@ fn csil_dec_pr_payload(csil_root: &CsilCborValue) -> Result<PrPayload, CsilCborE
         pull_request,
         review,
         comment,
+        label,
+        assignee,
+        requested_reviewer,
     })
 }
 
@@ -12715,6 +13914,133 @@ pub fn encode_pr_payload(csil_v: &PrPayload) -> Result<Vec<u8>, CsilCborError> {
 pub fn decode_pr_payload(csil_data: &[u8]) -> Result<PrPayload, CsilCborError> {
     let csil_root = cbor_decode(csil_data)?;
     csil_dec_pr_payload(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a IssuePayload.
+fn csil_enc_issue_payload(csil_v: &IssuePayload) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
+    if let Some(csil_inner) = &csil_v.issue {
+        csil_entries.push((cbor_text("issue"), csil_enc_issue(csil_inner)?));
+    }
+    if let Some(csil_inner) = &csil_v.label {
+        csil_entries.push((cbor_text("label"), csil_enc_label(csil_inner)?));
+    }
+    csil_entries.push((cbor_text("number"), cbor_uint(csil_v.number)));
+    if let Some(csil_inner) = &csil_v.comment {
+        csil_entries.push((cbor_text("comment"), csil_enc_comment(csil_inner)?));
+    }
+    if let Some(csil_inner) = &csil_v.assignee {
+        csil_entries.push((cbor_text("assignee"), csil_enc_identity(csil_inner)?));
+    }
+    if let Some(csil_inner) = &csil_v.comment_id {
+        csil_entries.push((cbor_text("comment_id"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a IssuePayload from a decoded CBOR value tree.
+fn csil_dec_issue_payload(csil_root: &CsilCborValue) -> Result<IssuePayload, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let number = {
+        let csil_field = cbor_require(csil_root, "number")?;
+        let csil_decode = cbor_as_u64;
+        csil_decode(csil_field)?
+    };
+    let issue = match cbor_map_get(csil_root, "issue") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_issue;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let comment_id = match cbor_map_get(csil_root, "comment_id") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let comment = match cbor_map_get(csil_root, "comment") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_comment;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let label = match cbor_map_get(csil_root, "label") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_label;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let assignee = match cbor_map_get(csil_root, "assignee") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_identity;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(IssuePayload {
+        number,
+        issue,
+        comment_id,
+        comment,
+        label,
+        assignee,
+    })
+}
+
+/// Encode a IssuePayload to canonical CSIL CBOR bytes.
+pub fn encode_issue_payload(csil_v: &IssuePayload) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_issue_payload(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a IssuePayload.
+pub fn decode_issue_payload(csil_data: &[u8]) -> Result<IssuePayload, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_issue_payload(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a LabelPayload.
+fn csil_enc_label_payload(csil_v: &LabelPayload) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    csil_entries.push((cbor_text("label"), csil_enc_label(&csil_v.label)?));
+    if let Some(csil_inner) = &csil_v.old_name {
+        csil_entries.push((cbor_text("old_name"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a LabelPayload from a decoded CBOR value tree.
+fn csil_dec_label_payload(csil_root: &CsilCborValue) -> Result<LabelPayload, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let label = {
+        let csil_field = cbor_require(csil_root, "label")?;
+        let csil_decode = csil_dec_label;
+        csil_decode(csil_field)?
+    };
+    let old_name = match cbor_map_get(csil_root, "old_name") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(LabelPayload { label, old_name })
+}
+
+/// Encode a LabelPayload to canonical CSIL CBOR bytes.
+pub fn encode_label_payload(csil_v: &LabelPayload) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_label_payload(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a LabelPayload.
+pub fn decode_label_payload(csil_data: &[u8]) -> Result<LabelPayload, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_label_payload(&csil_root)
 }
 
 /// Build the canonical CBOR value tree for a ReleasePayload.
@@ -13292,6 +14618,14 @@ fn csil_enc_event_payload(csil_v: &EventPayload) -> Result<CsilCborValue, CsilCb
             CsilCborValue::Uint(7),
             csil_enc_membership_payload(csil_x)?,
         ]),
+        EventPayload::Variant8(csil_x) => CsilCborValue::Array(vec![
+            CsilCborValue::Uint(8),
+            csil_enc_issue_payload(csil_x)?,
+        ]),
+        EventPayload::Variant9(csil_x) => CsilCborValue::Array(vec![
+            CsilCborValue::Uint(9),
+            csil_enc_label_payload(csil_x)?,
+        ]),
     })
 }
 
@@ -13341,6 +14675,14 @@ fn csil_dec_event_payload(csil_v: &CsilCborValue) -> Result<EventPayload, CsilCb
         7 => {
             let csil_decode = csil_dec_membership_payload;
             Ok(EventPayload::Variant7(csil_decode(csil_payload)?))
+        }
+        8 => {
+            let csil_decode = csil_dec_issue_payload;
+            Ok(EventPayload::Variant8(csil_decode(csil_payload)?))
+        }
+        9 => {
+            let csil_decode = csil_dec_label_payload;
+            Ok(EventPayload::Variant9(csil_decode(csil_payload)?))
         }
         csil_other => Err(CsilCborError(format!(
             "csil cbor: unknown EventPayload variant {csil_other}"
@@ -13987,6 +15329,153 @@ pub fn encode_repos_get_role_reply(
     })
 }
 
+pub fn encode_labels_list_reply(
+    reply: Result<LabelList, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("LabelList", encode_label_list(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_labels_create_reply(
+    reply: Result<Label, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Label", encode_label(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_labels_update_reply(
+    reply: Result<Label, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Label", encode_label(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_labels_delete_reply(
+    reply: Result<Ok, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Ok", encode_ok(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_labels_set_labels_reply(
+    reply: Result<LabelList, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("LabelList", encode_label_list(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_labels_set_assignees_reply(
+    reply: Result<Identities, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Identities", encode_identities(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_open_reply(
+    reply: Result<Issue, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Issue", encode_issue(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_get_reply(
+    reply: Result<Issue, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Issue", encode_issue(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_list_reply(
+    reply: Result<IssuePage, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("IssuePage", encode_issue_page(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_update_reply(
+    reply: Result<Issue, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Issue", encode_issue(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_close_reply(
+    reply: Result<Issue, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Issue", encode_issue(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_reopen_reply(
+    reply: Result<Issue, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Issue", encode_issue(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_comment_reply(
+    reply: Result<Comment, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Comment", encode_comment(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_list_comments_reply(
+    reply: Result<ListCommentsResponse, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => (
+            "ListCommentsResponse",
+            encode_list_comments_response(&value)?,
+        ),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_edit_comment_reply(
+    reply: Result<Comment, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Comment", encode_comment(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_issues_delete_comment_reply(
+    reply: Result<Ok, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Ok", encode_ok(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
 pub fn encode_pull_requests_open_reply(
     reply: Result<PullRequest, ServiceError>,
 ) -> Result<(&'static str, Vec<u8>), CsilCborError> {
@@ -14112,6 +15601,24 @@ pub fn encode_pull_requests_delete_comment_reply(
 ) -> Result<(&'static str, Vec<u8>), CsilCborError> {
     Ok(match reply {
         Ok(value) => ("Ok", encode_ok(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_pull_requests_set_draft_reply(
+    reply: Result<PullRequest, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("PullRequest", encode_pull_request(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_pull_requests_request_reviewers_reply(
+    reply: Result<PullRequest, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("PullRequest", encode_pull_request(&value)?),
         Err(value) => ("ServiceError", encode_service_error(&value)?),
     })
 }

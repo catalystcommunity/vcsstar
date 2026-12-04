@@ -1,21 +1,24 @@
 # GitLab and repository sync
 
-VCSStar connects one repository to multiple GitHub and GitLab repositories.
+VcsStar connects one repository to multiple GitHub and GitLab repositories.
 Changes to unprotected branches can start in any connected repository.
 A protected branch accepts updates only from its configured authority.
 The worker sends accepted changes to the other connections. GitLab.com and self-hosted GitLab use the
-same adapter. Connections to other VCSStar instances are future work.
+same adapter. Connections to other VcsStar instances are future work.
 
 ## Scope
 
 Sync includes branches, tags, requests, comments, reviews, and commit
-statuses. The first pass reads all request pages, including closed and
+statuses. With GitHub, sync also includes issues, issue comments, labels,
+assignees, requested reviewers, and draft state (see
+[Issues, labels, and drafts](#issues-labels-and-drafts)). These records do
+not sync with GitLab (see [GitLab quirks](#gitlab-quirks)). The first pass reads all request pages, including closed and
 merged requests. It reads commit status history for branches, tags, and
 request commits. Each source keeps a complete status history record. Other
 destinations receive that record as an attributed summary. Later passes compare each item with its last accepted
 copy at that connection.
 
-VCSStar stores native collaboration records and the original provider
+VcsStar stores native collaboration records and the original provider
 responses. A deletion removes the active local item where the data model
 permits it. The stored record remains available through **Stored records**
 on the repository **Sync** tab and `Mirror/list-sync-records`.
@@ -27,8 +30,8 @@ on the repository **Sync** tab and `Mirror/list-sync-records`.
 | Branch and tag protection rules | Keep local to each destination |
 | Authentication and authorization | Each system controls its own rules |
 
-A permission refusal blocks the affected operation. VCSStar does not change
-access rules to make sync succeed. Local ref imports also obey VCSStar
+A permission refusal blocks the affected operation. VcsStar does not change
+access rules to make sync succeed. Local ref imports also obey VcsStar
 branch protections. A resolver assignment does not grant remote access.
 A preferred conflict source does not change the merge authority.
 
@@ -53,7 +56,7 @@ is refused even if the conflict policy selects it.
 
 The configured GitHub or GitLab authority supplies ref state through its
 authenticated provider connection. Configure its branch rules there.
-VCSStar does not translate a copied review into local content approval.
+VcsStar does not translate a copied review into local content approval.
 Imported statuses do not retain a local base-SHA binding.
 
 Options include the approval count, allowed approver accounts, author
@@ -78,7 +81,7 @@ each direction on the repository Sync tab. No deployment bootstrap file is
 required. A connection switch does not change branch authority or bypass
 protection rules.
 
-VCSStar-to-VCSStar connections are not implemented. Future connections
+VcsStar-to-VcsStar connections are not implemented. Future connections
 must use LinkKeys to authenticate instance metadata about Git objects and
 events. The destination must verify the source, repository, branch, old
 and new object IDs, and approval result before it updates a protected ref.
@@ -88,7 +91,7 @@ GitLab connections do not require LinkKeys.
 ## Conflicts
 
 Each repository selects a preferred source or a resolver identity or team.
-A preferred source can be VCSStar or a connection. A new connection uses
+A preferred source can be VcsStar or a connection. A new connection uses
 its creator as the resolver until an administrator changes the policy.
 An adopted legacy mirror without a policy uses repository administrators
 as resolvers.
@@ -99,7 +102,7 @@ item. Unrelated items continue. Deletions use the same policy.
 
 The comparison ignores differences that come from storage, not from a
 change: white space at the end of a body, white space around a title, the
-mirror's `[VCSStar: author]` text at the end of a status description, and
+mirror's `[VcsStar: author]` text at the end of a status description, and
 `github:<deleted>` against an empty fork name. Three rules decide some
 changes on both sides without a resolver:
 
@@ -111,8 +114,8 @@ changes on both sides without a resolver:
   target URL, and the URL is not empty.
 - When each field that one side changed has the same value on the other
   side, the other side has both changes and wins. Example: the GitHub
-  mirror moves the head of a pull request to the VCSStar head, and the
-  pull request merges on VCSStar before the next pass.
+  mirror moves the head of a pull request to the VcsStar head, and the
+  pull request merges on VcsStar before the next pass.
 
 An open conflict stays open only while both sides still have different
 changes. It closes when its sides become equal, when one of these rules
@@ -150,7 +153,7 @@ A destination does not always support the original record:
 
 If neither the record nor a summary can be sent because of an API
 capability limit, the worker marks that destination copy as omitted and
-complete. VCSStar keeps the full record. Missing permissions, rate limits,
+complete. VcsStar keeps the full record. Missing permissions, rate limits,
 and network failures are errors; they are not successful omissions.
 
 Markers and connection mappings let a retry find a copy that it already
@@ -176,12 +179,12 @@ summary can therefore differ from the native record without a sync loop.
    The initial remote visibility is private. Teams manage visibility after
    creation. Leave the option clear to connect an existing repository.
 7. Set the conflict policy. An identity can use `user_id@domain`. A team
-   uses its VCSStar team ID.
+   uses its VcsStar team ID.
 8. Use **Webhook setup** to get the URL and secret. Create the webhook at
    the destination. Manual setup is the default. Select automatic setup
-   only when VCSStar should create or update its own webhook.
+   only when VcsStar should create or update its own webhook.
 9. Set branch authority and override accounts. Enable **Inbound** to apply
-   remote changes to VCSStar. Enable **Outbound** to send VCSStar changes
+   remote changes to VcsStar. Enable **Outbound** to send VcsStar changes
    to the remote. You can enable either direction, both, or neither.
 
 Repository admins can change either switch at any time. New connections
@@ -260,6 +263,69 @@ Legacy configure, pause, resume, reconcile, and backfill operations direct
 callers to the connection operations after adoption. The legacy import
 contract keeps its `github_repo` field for both providers.
 
+## Issues, labels, and drafts
+
+Issues and pull requests use one number sequence in a VcsStar repository,
+as on GitHub. Issue numbers at GitHub can be different from local numbers.
+
+| Record | GitHub reads | GitHub writes |
+| --- | --- | --- |
+| Issue | The repository issue list (full pass), the issues updated after the watermark (partial pass), one issue (webhook) | `POST` or `PATCH /issues` |
+| Issue comment | The repository comment list (full pass), the comments of each changed issue (partial pass) | `POST`, `PATCH`, or `DELETE /issues/comments` |
+| Label | `GET /labels` (full pass, or a partial pass behind a local label change) | `POST`, `PATCH`, or `DELETE /labels/{name}` |
+| Labels and assignees of a request or issue | The pull request and issue lists that the pass reads already | One `PATCH /issues/{n}`, only when they changed |
+| Requested reviewers | The pull request list | `POST` or `DELETE /pulls/{n}/requested_reviewers` |
+| Draft state | The pull request list | GraphQL `convertPullRequestToDraft` or `markPullRequestReadyForReview` |
+
+Rules:
+
+- The replica of a label keeps the GitHub label ID. A rename at either end
+  changes the same label. At first contact, a local label and a GitHub
+  label with the same name (case ignored) are one label.
+- A person syncs to GitHub only with a GitHub login: a linked account, or
+  the GitHub user of a shadow identity. Other people stay local, and the
+  sync history records a note (`note:<key>:assignees` or
+  `note:<key>:reviewers`). Team review requests do not sync.
+- GitHub accepts a review request only for a collaborator. A refused
+  request stays local, and the sync history records a note.
+- A review removes the request for that reviewer, as on GitHub.
+- A draft pull request cannot merge. A closed request keeps its draft
+  state.
+- GitHub cannot delete an issue through the API. A local issue deletion
+  closes the GitHub issue with a notice.
+- History stand-ins are not issues. An issue with a `[VcsStar history]`
+  or `[VCSStar history]` title, a summary marker, or a summary mapping
+  stays a summary.
+- Webhook events `issues`, `issue_comment`, `label`, and the
+  `pull_request` actions `labeled`, `unlabeled`, `assigned`,
+  `unassigned`, `review_requested`, `review_request_removed`,
+  `ready_for_review`, and `converted_to_draft` start one record task.
+
+Outbox events (hook endpoints, the event stream, and `sync:item` tasks):
+`issue_opened`, `issue_updated`, `issue_closed`, `issue_reopened`,
+`issue_comment`, `issue_comment_edited`, `issue_comment_deleted`,
+`issue_labeled`, `issue_unlabeled`, `issue_assigned`, `issue_unassigned`,
+`label_created`, `label_updated`, `label_deleted`, `pr_labeled`,
+`pr_unlabeled`, `pr_assigned`, `pr_unassigned`, `pr_review_requested`,
+`pr_review_request_removed`, `pr_ready_for_review`, and
+`pr_converted_to_draft`. An issue event carries `IssuePayload` with the
+issue record. A PR event carries the label, assignee, or requested
+reviewer that changed.
+
+## GitLab quirks
+
+- Issues, issue comments, labels, assignees, requested reviewers, and
+  draft state do not sync with GitLab. The worker marks a local issue or
+  label as skipped for a GitLab connection. GitLab merge request reads do
+  not change local labels, assignees, reviewers, or draft state.
+- GitLab has a separate number sequence for issues and merge requests
+  (`iid`). A GitLab adapter for issues must map numbers. VcsStar does not
+  keep GitLab numbers.
+- GitLab draft state is a title prefix (`Draft:`), not a field. A GitLab
+  adapter must remove the prefix from the title and set the draft state.
+- GitLab labels are names without IDs in merge request data. Group labels
+  can also apply. A GitLab adapter must map labels by name.
+
 ## Prototype limits and validation
 
 The implementation uses GitLab API v4 and HTTPS with certificate checks.
@@ -275,7 +341,7 @@ the requests that GitLab returns for `updated_after`. Pagination errors
 stop deletion detection and the pass retries. Object tasks do not read
 GitLab inline discussions or approvals one at a time; those changes wait
 for a pass. If a provider no longer exposes the Git objects of a closed
-request, VCSStar keeps the request data and available history.
+request, VcsStar keeps the request data and available history.
 
 Local validation uses PostgreSQL, temporary Git repositories, and mock
 provider APIs. It covers history, conflict resolution, deletion retention,

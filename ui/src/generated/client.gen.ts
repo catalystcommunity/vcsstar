@@ -2,8 +2,8 @@
 // Source: <csil spec>
 // Target: typescript-client
 
-import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, DeleteCommentRequest, DeleteRepoRequest, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, FedHello, FedHelloAck, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallationList, GithubLink, GithubRepoPage, Grant, HeadInfo, HeadQuery, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, KeyRef, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MergeRequest, MergeResult, MirrorStatus, Ok, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, PrPage, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, ReconcileReport, RefInfo, RegisterKeyRequest, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRoleResponse, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAuditSettingsRequest, SetCredentialRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SignedActAsScopeSet, SshKeyInfo, StreamControl, StreamMessage, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, TreeRequest, TreeResponse, UnlinkProviderRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
-import { fromApiTokenCbor, fromAuditSettingsCbor, fromBeginLoginResponseCbor, fromBlobResponseCbor, fromBranchProtectionCbor, fromCaptureReportCbor, fromCommentCbor, fromCommitCbor, fromCommitPageCbor, fromCommitStatusCbor, fromCredentialCbor, fromDeliveryPageCbor, fromDeviceCodeCbor, fromDevicePollResponseCbor, fromDiffResponseCbor, fromEndpointCbor, fromFedHelloAckCbor, fromGithubHealthCbor, fromGithubInstallationListCbor, fromGithubLinkCbor, fromGithubRepoPageCbor, fromGrantCbor, fromHeadInfoCbor, fromImportAllResultCbor, fromInstanceRoleGrantCbor, fromInstanceRoleListCbor, fromListBlockedResponseCbor, fromListCommentsResponseCbor, fromListCredentialsResponseCbor, fromListEndpointsResponseCbor, fromListGrantsResponseCbor, fromListKeysResponseCbor, fromListProtectionsResponseCbor, fromListRefsResponseCbor, fromListReviewsResponseCbor, fromListServiceAccountsResponseCbor, fromListStatusResponseCbor, fromListTeamsResponseCbor, fromListTokensResponseCbor, fromLocalAccountCbor, fromMergeResultCbor, fromMirrorStatusCbor, fromOkCbor, fromOrgCbor, fromOrgMemberCbor, fromOrgMemberPageCbor, fromOrgPageCbor, fromPrPageCbor, fromPreferencesCbor, fromProviderLinkCbor, fromProviderLinksCbor, fromPullRequestCbor, fromReconcileReportCbor, fromRefInfoCbor, fromReplayResultCbor, fromRepoCbor, fromRepoPageCbor, fromRepoRoleResponseCbor, fromReviewCbor, fromScopedBearerCbor, fromServerInfoCbor, fromServiceAccountCbor, fromSessionCbor, fromSignedActAsScopeSetCbor, fromSshKeyInfoCbor, fromSyncConflictsCbor, fromSyncConnectionCbor, fromSyncConnectionsCbor, fromSyncPolicyCbor, fromSyncRecordsCbor, fromSyncWebhookSecretCbor, fromTeamCbor, fromTreeResponseCbor, fromWhoAmICbor, resolveRpcReply, toActAsExchangeRequestCbor, toBeginDeviceRequestCbor, toBeginLoginRequestCbor, toBlobRequestCbor, toChangeLocalPasswordRequestCbor, toCommentRequestCbor, toCompleteLoginRequestCbor, toConfigureMirrorRequestCbor, toConnectRemoteRequestCbor, toCreateEndpointRequestCbor, toCreateLocalAccountRequestCbor, toCreateOrgRequestCbor, toCreateRepoRequestCbor, toCreateServiceAccountRequestCbor, toCreateServiceAccountTokenRequestCbor, toCreateTeamRequestCbor, toCreateTokenRequestCbor, toCredentialRefCbor, toDeleteCommentRequestCbor, toDeleteRepoRequestCbor, toDeliveryQueryCbor, toDeliveryRefCbor, toDeviceApproveRequestCbor, toDevicePollRequestCbor, toDiffRequestCbor, toEditCommentRequestCbor, toEmptyCbor, toEndpointRefCbor, toFedHelloCbor, toForkRequestCbor, toGetCommitRequestCbor, toGetOrgRequestCbor, toGetRepoRequestCbor, toGetRoleRequestCbor, toHeadQueryCbor, toImportAllRequestCbor, toImportRequestCbor, toKeyRefCbor, toLinkProviderRequestCbor, toListCredentialsRequestCbor, toListEndpointsRequestCbor, toListGithubReposRequestCbor, toListOrgMembersRequestCbor, toListOrgsRequestCbor, toListPrRequestCbor, toListRefsRequestCbor, toListReposRequestCbor, toListStatusRequestCbor, toLocalLoginRequestCbor, toLogRequestCbor, toMergeRequestCbor, toOpenPrRequestCbor, toPrRefCbor, toRegisterKeyRequestCbor, toRemoveGrantRequestCbor, toRemoveInstanceRoleRequestCbor, toRemoveOrgMemberRequestCbor, toRemoveProtectionRequestCbor, toReplayRequestCbor, toResetLocalPasswordRequestCbor, toResolveSyncConflictRequestCbor, toRetargetRequestCbor, toReviewRequestCbor, toRevokeServiceAccountTokenRequestCbor, toRevokeTokenRequestCbor, toScopeSetRequestCbor, toServiceAccountRefCbor, toSetAuditSettingsRequestCbor, toSetCredentialRequestCbor, toSetGithubTokenRequestCbor, toSetGrantRequestCbor, toSetInstanceRoleRequestCbor, toSetMirrorScheduleRequestCbor, toSetOrgMemberRequestCbor, toSetPreferencesRequestCbor, toSetProtectionRequestCbor, toSetStatusRequestCbor, toSetSyncPolicyRequestCbor, toSetTeamMemberRequestCbor, toSyncConnectionRefCbor, toSyncRecordsRequestCbor, toTeamRefCbor, toTreeRequestCbor, toUnlinkProviderRequestCbor, toUpdateConnectionRequestCbor, toUpdateEndpointRequestCbor, toUpdateOrgRequestCbor, toUpdatePrRequestCbor, toUpdateRefRequestCbor, toUpdateRepoRequestCbor, toVerifyHeadRequestCbor } from "./codec.gen.ts";
+import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLabelRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, DeleteCommentRequest, DeleteRepoRequest, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, FedHello, FedHelloAck, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallationList, GithubLink, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identities, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, Issue, IssueCommentRequest, IssuePage, IssueRef, KeyRef, Label, LabelList, LabelRef, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListIssuesRequest, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MergeRequest, MergeResult, MirrorStatus, Ok, OpenIssueRequest, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, PrPage, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, ReconcileReport, RefInfo, RegisterKeyRequest, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRoleResponse, RequestReviewersRequest, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAssigneesRequest, SetAuditSettingsRequest, SetCredentialRequest, SetDraftRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetLabelsRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SignedActAsScopeSet, SshKeyInfo, StreamControl, StreamMessage, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, TreeRequest, TreeResponse, UnlinkProviderRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateIssueRequest, UpdateLabelRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
+import { fromApiTokenCbor, fromAuditSettingsCbor, fromBeginLoginResponseCbor, fromBlobResponseCbor, fromBranchProtectionCbor, fromCaptureReportCbor, fromCommentCbor, fromCommitCbor, fromCommitPageCbor, fromCommitStatusCbor, fromCredentialCbor, fromDeliveryPageCbor, fromDeviceCodeCbor, fromDevicePollResponseCbor, fromDiffResponseCbor, fromEndpointCbor, fromFedHelloAckCbor, fromGithubHealthCbor, fromGithubInstallationListCbor, fromGithubLinkCbor, fromGithubRepoPageCbor, fromGrantCbor, fromHeadInfoCbor, fromIdentitiesCbor, fromImportAllResultCbor, fromInstanceRoleGrantCbor, fromInstanceRoleListCbor, fromIssueCbor, fromIssuePageCbor, fromLabelCbor, fromLabelListCbor, fromListBlockedResponseCbor, fromListCommentsResponseCbor, fromListCredentialsResponseCbor, fromListEndpointsResponseCbor, fromListGrantsResponseCbor, fromListKeysResponseCbor, fromListProtectionsResponseCbor, fromListRefsResponseCbor, fromListReviewsResponseCbor, fromListServiceAccountsResponseCbor, fromListStatusResponseCbor, fromListTeamsResponseCbor, fromListTokensResponseCbor, fromLocalAccountCbor, fromMergeResultCbor, fromMirrorStatusCbor, fromOkCbor, fromOrgCbor, fromOrgMemberCbor, fromOrgMemberPageCbor, fromOrgPageCbor, fromPrPageCbor, fromPreferencesCbor, fromProviderLinkCbor, fromProviderLinksCbor, fromPullRequestCbor, fromReconcileReportCbor, fromRefInfoCbor, fromReplayResultCbor, fromRepoCbor, fromRepoPageCbor, fromRepoRoleResponseCbor, fromReviewCbor, fromScopedBearerCbor, fromServerInfoCbor, fromServiceAccountCbor, fromSessionCbor, fromSignedActAsScopeSetCbor, fromSshKeyInfoCbor, fromSyncConflictsCbor, fromSyncConnectionCbor, fromSyncConnectionsCbor, fromSyncPolicyCbor, fromSyncRecordsCbor, fromSyncWebhookSecretCbor, fromTeamCbor, fromTreeResponseCbor, fromWhoAmICbor, resolveRpcReply, toActAsExchangeRequestCbor, toBeginDeviceRequestCbor, toBeginLoginRequestCbor, toBlobRequestCbor, toChangeLocalPasswordRequestCbor, toCommentRequestCbor, toCompleteLoginRequestCbor, toConfigureMirrorRequestCbor, toConnectRemoteRequestCbor, toCreateEndpointRequestCbor, toCreateLabelRequestCbor, toCreateLocalAccountRequestCbor, toCreateOrgRequestCbor, toCreateRepoRequestCbor, toCreateServiceAccountRequestCbor, toCreateServiceAccountTokenRequestCbor, toCreateTeamRequestCbor, toCreateTokenRequestCbor, toCredentialRefCbor, toDeleteCommentRequestCbor, toDeleteRepoRequestCbor, toDeliveryQueryCbor, toDeliveryRefCbor, toDeviceApproveRequestCbor, toDevicePollRequestCbor, toDiffRequestCbor, toEditCommentRequestCbor, toEmptyCbor, toEndpointRefCbor, toFedHelloCbor, toForkRequestCbor, toGetCommitRequestCbor, toGetOrgRequestCbor, toGetRepoRequestCbor, toGetRoleRequestCbor, toHeadQueryCbor, toImportAllRequestCbor, toImportRequestCbor, toIssueCommentRequestCbor, toIssueRefCbor, toKeyRefCbor, toLabelRefCbor, toLinkProviderRequestCbor, toListCredentialsRequestCbor, toListEndpointsRequestCbor, toListGithubReposRequestCbor, toListIssuesRequestCbor, toListOrgMembersRequestCbor, toListOrgsRequestCbor, toListPrRequestCbor, toListRefsRequestCbor, toListReposRequestCbor, toListStatusRequestCbor, toLocalLoginRequestCbor, toLogRequestCbor, toMergeRequestCbor, toOpenIssueRequestCbor, toOpenPrRequestCbor, toPrRefCbor, toRegisterKeyRequestCbor, toRemoveGrantRequestCbor, toRemoveInstanceRoleRequestCbor, toRemoveOrgMemberRequestCbor, toRemoveProtectionRequestCbor, toReplayRequestCbor, toRequestReviewersRequestCbor, toResetLocalPasswordRequestCbor, toResolveSyncConflictRequestCbor, toRetargetRequestCbor, toReviewRequestCbor, toRevokeServiceAccountTokenRequestCbor, toRevokeTokenRequestCbor, toScopeSetRequestCbor, toServiceAccountRefCbor, toSetAssigneesRequestCbor, toSetAuditSettingsRequestCbor, toSetCredentialRequestCbor, toSetDraftRequestCbor, toSetGithubTokenRequestCbor, toSetGrantRequestCbor, toSetInstanceRoleRequestCbor, toSetLabelsRequestCbor, toSetMirrorScheduleRequestCbor, toSetOrgMemberRequestCbor, toSetPreferencesRequestCbor, toSetProtectionRequestCbor, toSetStatusRequestCbor, toSetSyncPolicyRequestCbor, toSetTeamMemberRequestCbor, toSyncConnectionRefCbor, toSyncRecordsRequestCbor, toTeamRefCbor, toTreeRequestCbor, toUnlinkProviderRequestCbor, toUpdateConnectionRequestCbor, toUpdateEndpointRequestCbor, toUpdateIssueRequestCbor, toUpdateLabelRequestCbor, toUpdateOrgRequestCbor, toUpdatePrRequestCbor, toUpdateRefRequestCbor, toUpdateRepoRequestCbor, toVerifyHeadRequestCbor } from "./codec.gen.ts";
 
 export interface ServiceTransport {
   call(service: string, op: string, req: Uint8Array): Uint8Array;
@@ -487,6 +487,182 @@ export class InstanceClient {
     const csilReply = this.t.callReply("Instance", "set-audit-settings", toSetAuditSettingsRequestCbor(req));
     const csilResp = resolveRpcReply("Instance", "set-audit-settings", csilReply.variant, csilReply.payload);
     return fromAuditSettingsCbor(csilResp);
+  }
+}
+
+export class IssuesClient {
+  private readonly t: ServiceTransport;
+
+  constructor(t: ServiceTransport) {
+    this.t = t;
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  open(req: OpenIssueRequest): Issue {
+    const csilReply = this.t.callReply("Issues", "open", toOpenIssueRequestCbor(req));
+    const csilResp = resolveRpcReply("Issues", "open", csilReply.variant, csilReply.payload);
+    return fromIssueCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  get(req: IssueRef): Issue {
+    const csilReply = this.t.callReply("Issues", "get", toIssueRefCbor(req));
+    const csilResp = resolveRpcReply("Issues", "get", csilReply.variant, csilReply.payload);
+    return fromIssueCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  list(req: ListIssuesRequest): IssuePage {
+    const csilReply = this.t.callReply("Issues", "list", toListIssuesRequestCbor(req));
+    const csilResp = resolveRpcReply("Issues", "list", csilReply.variant, csilReply.payload);
+    return fromIssuePageCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  update(req: UpdateIssueRequest): Issue {
+    const csilReply = this.t.callReply("Issues", "update", toUpdateIssueRequestCbor(req));
+    const csilResp = resolveRpcReply("Issues", "update", csilReply.variant, csilReply.payload);
+    return fromIssueCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  close(req: IssueRef): Issue {
+    const csilReply = this.t.callReply("Issues", "close", toIssueRefCbor(req));
+    const csilResp = resolveRpcReply("Issues", "close", csilReply.variant, csilReply.payload);
+    return fromIssueCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  reopen(req: IssueRef): Issue {
+    const csilReply = this.t.callReply("Issues", "reopen", toIssueRefCbor(req));
+    const csilResp = resolveRpcReply("Issues", "reopen", csilReply.variant, csilReply.payload);
+    return fromIssueCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  comment(req: IssueCommentRequest): Comment {
+    const csilReply = this.t.callReply("Issues", "comment", toIssueCommentRequestCbor(req));
+    const csilResp = resolveRpcReply("Issues", "comment", csilReply.variant, csilReply.payload);
+    return fromCommentCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  listComments(req: IssueRef): ListCommentsResponse {
+    const csilReply = this.t.callReply("Issues", "list-comments", toIssueRefCbor(req));
+    const csilResp = resolveRpcReply("Issues", "list-comments", csilReply.variant, csilReply.payload);
+    return fromListCommentsResponseCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  editComment(req: EditCommentRequest): Comment {
+    const csilReply = this.t.callReply("Issues", "edit-comment", toEditCommentRequestCbor(req));
+    const csilResp = resolveRpcReply("Issues", "edit-comment", csilReply.variant, csilReply.payload);
+    return fromCommentCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  deleteComment(req: DeleteCommentRequest): Ok {
+    const csilReply = this.t.callReply("Issues", "delete-comment", toDeleteCommentRequestCbor(req));
+    const csilResp = resolveRpcReply("Issues", "delete-comment", csilReply.variant, csilReply.payload);
+    return fromOkCbor(csilResp);
+  }
+}
+
+export class LabelsClient {
+  private readonly t: ServiceTransport;
+
+  constructor(t: ServiceTransport) {
+    this.t = t;
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  list(req: GetRepoRequest): LabelList {
+    const csilReply = this.t.callReply("Labels", "list", toGetRepoRequestCbor(req));
+    const csilResp = resolveRpcReply("Labels", "list", csilReply.variant, csilReply.payload);
+    return fromLabelListCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  create(req: CreateLabelRequest): Label {
+    const csilReply = this.t.callReply("Labels", "create", toCreateLabelRequestCbor(req));
+    const csilResp = resolveRpcReply("Labels", "create", csilReply.variant, csilReply.payload);
+    return fromLabelCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  update(req: UpdateLabelRequest): Label {
+    const csilReply = this.t.callReply("Labels", "update", toUpdateLabelRequestCbor(req));
+    const csilResp = resolveRpcReply("Labels", "update", csilReply.variant, csilReply.payload);
+    return fromLabelCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  delete(req: LabelRef): Ok {
+    const csilReply = this.t.callReply("Labels", "delete", toLabelRefCbor(req));
+    const csilResp = resolveRpcReply("Labels", "delete", csilReply.variant, csilReply.payload);
+    return fromOkCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  setLabels(req: SetLabelsRequest): LabelList {
+    const csilReply = this.t.callReply("Labels", "set-labels", toSetLabelsRequestCbor(req));
+    const csilResp = resolveRpcReply("Labels", "set-labels", csilReply.variant, csilReply.payload);
+    return fromLabelListCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  setAssignees(req: SetAssigneesRequest): Identities {
+    const csilReply = this.t.callReply("Labels", "set-assignees", toSetAssigneesRequestCbor(req));
+    const csilResp = resolveRpcReply("Labels", "set-assignees", csilReply.variant, csilReply.payload);
+    return fromIdentitiesCbor(csilResp);
   }
 }
 
@@ -1091,6 +1267,26 @@ export class PullRequestsClient {
     const csilResp = resolveRpcReply("PullRequests", "delete-comment", csilReply.variant, csilReply.payload);
     return fromOkCbor(csilResp);
   }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  setDraft(req: SetDraftRequest): PullRequest {
+    const csilReply = this.t.callReply("PullRequests", "set-draft", toSetDraftRequestCbor(req));
+    const csilResp = resolveRpcReply("PullRequests", "set-draft", csilReply.variant, csilReply.payload);
+    return fromPullRequestCbor(csilResp);
+  }
+
+  /**
+   * @throws {ServiceErrorRefusal} for the declared application error
+   * @throws transport errors (network, timeout) raised by the transport
+   */
+  requestReviewers(req: RequestReviewersRequest): PullRequest {
+    const csilReply = this.t.callReply("PullRequests", "request-reviewers", toRequestReviewersRequestCbor(req));
+    const csilResp = resolveRpcReply("PullRequests", "request-reviewers", csilReply.variant, csilReply.payload);
+    return fromPullRequestCbor(csilResp);
+  }
 }
 
 export class ReposClient {
@@ -1440,6 +1636,8 @@ export class ApiClient {
   readonly federation: FederationClient;
   readonly hooks: HooksClient;
   readonly instance: InstanceClient;
+  readonly issues: IssuesClient;
+  readonly labels: LabelsClient;
   readonly meta: MetaClient;
   readonly mirror: MirrorClient;
   readonly orgs: OrgsClient;
@@ -1452,6 +1650,8 @@ export class ApiClient {
     this.federation = new FederationClient(t);
     this.hooks = new HooksClient(t);
     this.instance = new InstanceClient(t);
+    this.issues = new IssuesClient(t);
+    this.labels = new LabelsClient(t);
     this.meta = new MetaClient(t);
     this.mirror = new MirrorClient(t);
     this.orgs = new OrgsClient(t);

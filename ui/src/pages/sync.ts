@@ -12,8 +12,8 @@ export function syncTab(c: { org: string; name: string; can(role: "read" | "writ
   const project = textField("Project path", { required: true, placeholder: "group/project" });
   const create = checkBox("Create the remote repository", { checked: false });
   const automatic = checkBox("Configure the webhook automatically", { checked: false });
-  const inbound = checkBox("Enable inbound: remote to VCSStar", { checked: false });
-  const outbound = checkBox("Enable outbound: VCSStar to remote", { checked: false });
+  const inbound = checkBox("Enable inbound: remote to VcsStar", { checked: false });
+  const outbound = checkBox("Enable outbound: VcsStar to remote", { checked: false });
   const run = (work: () => Promise<unknown>) => void act(work, { feedback, after: () => void load() });
   async function load() {
     try {
@@ -43,15 +43,15 @@ export function syncTab(c: { org: string; name: string; can(role: "read" | "writ
         }
       }
       if (c.can("admin") && !policyBox.childElementCount) {
-        const source = comboBox("Conflict policy", [{ value: "resolver", label: "Require a resolver" }, { value: "local", label: "Prefer VCSStar" }, ...list.connections.map(s => ({ value: s.id, label: `Prefer ${s.host}/${s.project}` }))], { value: policy.preferredSource ?? "resolver" });
+        const source = comboBox("Conflict policy", [{ value: "resolver", label: "Require a resolver" }, { value: "local", label: "Prefer VcsStar" }, ...list.connections.map(s => ({ value: s.id, label: `Prefer ${s.host}/${s.project}` }))], { value: policy.preferredSource ?? "resolver" });
         const identity = textField("Resolver identity (user_id@domain)", { value: policy.resolverIdentity ?? "" });
         const team = textField("Resolver team ID", { value: policy.resolverTeam ?? "" });
         fill(policyBox, section("Conflict policy", "Only the affected item stops. Other items continue. Select a preferred source, or set a resolver identity or team.",
           form({ onSubmit: () => run(() => api.mirror.setPolicy({ ctx: ctx(), repo, policy: source.value === "resolver" ? { resolverIdentity: identity.value || undefined, resolverTeam: team.value || undefined } : { preferredSource: source.value } })) }, source, identity, team, button("Save policy", { type: "submit" }))));
       }
       fill(conflicts, section("Conflicts", "The assigned resolver can select a version. The selected version will be sent through enabled directions.",
-        ...blocked.conflicts.map(f => panel(mono(f.objectKey), h("details", null, h("summary", null, "Compare versions"), h("h4", null, "VCSStar"), h("pre", null, f.localJson), h("h4", null, "Remote"), h("pre", null, f.remoteJson)),
-          button("Keep VCSStar version", { onClick: () => run(() => api.mirror.resolveConflict({ ctx: ctx(), repo, conflictId: f.id, choice: "local" })) }),
+        ...blocked.conflicts.map(f => panel(mono(f.objectKey), h("details", null, h("summary", null, "Compare versions"), h("h4", null, "VcsStar"), h("pre", null, f.localJson), h("h4", null, "Remote"), h("pre", null, f.remoteJson)),
+          button("Keep VcsStar version", { onClick: () => run(() => api.mirror.resolveConflict({ ctx: ctx(), repo, conflictId: f.id, choice: "local" })) }),
           button("Use remote version", { onClick: () => run(() => api.mirror.resolveConflict({ ctx: ctx(), repo, conflictId: f.id, choice: "remote" })) }))),
         blocked.conflicts.length === 0 && empty("No conflicts.")));
     } catch (error) { feedback.error(error); }
@@ -69,8 +69,8 @@ export function syncTab(c: { org: string; name: string; can(role: "read" | "writ
     } catch (error) { feedback.error(error); }
   }
   void load();
-  return { element: h("div", null, feedback.element, section("Remote connections", "Inbound applies remote changes to VCSStar. Outbound sends VCSStar changes to the remote. You can change either switch at any time. An item already in progress can finish. Branch protection rules still apply.", connections), add, policyBox, conflicts,
-    section("Stored records", "VCSStar keeps the full record when a destination can store only a summary or link.", button("Load records", { onClick: () => void loadRecords() }), records)), update() {}, refresh() { void load(); } };
+  return { element: h("div", null, feedback.element, section("Remote connections", "Inbound applies remote changes to VcsStar. Outbound sends VcsStar changes to the remote. You can change either switch at any time. An item already in progress can finish. Branch protection rules still apply.", connections), add, policyBox, conflicts,
+    section("Stored records", "VcsStar keeps the full record when a destination can store only a summary or link.", button("Load records", { onClick: () => void loadRecords() }), records)), update() {}, refresh() { void load(); } };
 }
 
 export function providerLinks() {
@@ -87,5 +87,5 @@ export function providerLinks() {
     await api.mirror.linkProvider({ ctx: ctx(), provider: "gitlab", host: host.value, token: token.value }); token.value = "";
   }, { feedback, after: () => void load() }) }, host, token, button("Link GitLab account", { type: "submit" })));
   void load();
-  return section("GitLab accounts", "Use your linked account for remote changes. If that account is not available, VCSStar uses a bot and includes attribution.", root);
+  return section("GitLab accounts", "Use your linked account for remote changes. If that account is not available, VcsStar uses a bot and includes attribution.", root);
 }

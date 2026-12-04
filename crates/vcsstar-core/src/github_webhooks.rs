@@ -19,12 +19,13 @@ const EVENTS: &[(&str, &[&str])] = &[
     ("pull_request_review", &["pull_request", "review"]),
     ("pull_request_review_comment", &["pull_request", "comment"]),
     ("issue_comment", &["issue", "comment"]),
+    ("issues", &["issue"]),
     ("check_run", &["check_run"]),
     ("status", &["sha", "context", "state"]),
     ("ping", &["zen", "hook_id"]),
 ];
 pub fn supported(event: &str) -> bool {
-    EVENTS.iter().any(|(name, _)| *name == event)
+    event == "label" || EVENTS.iter().any(|(name, _)| *name == event)
 }
 
 // These are the distinctive top-level fields of the events we consume.
@@ -49,6 +50,11 @@ pub fn classify(body: &Value) -> Option<&'static str> {
         "hook_id",
     ];
     let has = |k: &str| body.get(k).is_some_and(|v| !v.is_null());
+    // A label definition event has no other marker. Request and issue
+    // events with a `label` field are `pull_request` and `issues`.
+    if has("label") && body["action"].is_string() && MARKERS.iter().all(|key| !has(key)) {
+        return Some("label");
+    }
     EVENTS.iter().find_map(|(event, required)| {
         let synchronize = *event == "pull_request" && body["action"] == "synchronize";
         let matches = MARKERS.iter().all(|key| {
@@ -227,6 +233,24 @@ mod tests {
             Some("check_run")
         );
         assert_eq!(classify(&json!({"zen":"hello","hook_id":1})), Some("ping"));
+        assert_eq!(
+            classify(&json!({"action":"opened","issue":{"number":3}})),
+            Some("issues")
+        );
+        assert_eq!(
+            classify(&json!({"action":"labeled","issue":{"number":3},"label":{"id":9}})),
+            Some("issues")
+        );
+        assert_eq!(
+            classify(&json!({"action":"labeled","pull_request":{"id":1},"label":{"id":9}})),
+            Some("pull_request")
+        );
+        assert_eq!(
+            classify(&json!({"action":"edited","label":{"id":9,"name":"bug"}})),
+            Some("label")
+        );
+        assert_eq!(classify(&json!({"action":"edited","repository":{}})), None);
+        assert!(supported("label") && supported("issues"));
     }
     #[test]
     fn scoped_keys_and_current_mapping_are_independent() {

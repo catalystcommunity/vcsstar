@@ -8,7 +8,7 @@ use vcsstar_types as t;
 
 use crate::principal::{self, ReqCtx};
 use crate::services::{
-    actas, auth, hooks, instance, keys, local_login, login, meta, mirror, orgs, prs, repos,
+    actas, auth, hooks, instance, issues, keys, local_login, login, meta, mirror, orgs, prs, repos,
     service_accounts, statuses, vcs_ops,
 };
 use crate::{App, Error};
@@ -217,6 +217,24 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ("PullRequests", "edit-comment"),
     ("PullRequests", "delete-comment"),
     ("PullRequests", "list-comments"),
+    ("Issues", "open"),
+    ("Issues", "get"),
+    ("Issues", "list"),
+    ("Issues", "update"),
+    ("Issues", "close"),
+    ("Issues", "reopen"),
+    ("Issues", "comment"),
+    ("Issues", "list-comments"),
+    ("Issues", "edit-comment"),
+    ("Issues", "delete-comment"),
+    ("Labels", "list"),
+    ("Labels", "create"),
+    ("Labels", "update"),
+    ("Labels", "delete"),
+    ("Labels", "set-labels"),
+    ("Labels", "set-assignees"),
+    ("PullRequests", "set-draft"),
+    ("PullRequests", "request-reviewers"),
     ("Auth", "exchange-act-as-credential"),
     ("Auth", "scope-set"),
 ];
@@ -1342,6 +1360,168 @@ impl Dispatcher for AppDispatcher {
                 prs::list_comments
             ),
 
+            ("Issues", "open") => op!(
+                app,
+                peer,
+                payload,
+                decode_open_issue_request,
+                encode_issue,
+                "Issue",
+                issues::open
+            ),
+            ("Issues", "get") => op!(
+                app,
+                peer,
+                payload,
+                decode_issue_ref,
+                encode_issue,
+                "Issue",
+                issues::get
+            ),
+            ("Issues", "list") => op!(
+                app,
+                peer,
+                payload,
+                decode_list_issues_request,
+                encode_issue_page,
+                "IssuePage",
+                issues::list
+            ),
+            ("Issues", "update") => op!(
+                app,
+                peer,
+                payload,
+                decode_update_issue_request,
+                encode_issue,
+                "Issue",
+                issues::update
+            ),
+            ("Issues", "close") => op!(
+                app,
+                peer,
+                payload,
+                decode_issue_ref,
+                encode_issue,
+                "Issue",
+                issues::close
+            ),
+            ("Issues", "reopen") => op!(
+                app,
+                peer,
+                payload,
+                decode_issue_ref,
+                encode_issue,
+                "Issue",
+                issues::reopen
+            ),
+            ("Issues", "comment") => op!(
+                app,
+                peer,
+                payload,
+                decode_issue_comment_request,
+                encode_comment,
+                "Comment",
+                issues::comment
+            ),
+            ("Issues", "list-comments") => op!(
+                app,
+                peer,
+                payload,
+                decode_issue_ref,
+                encode_list_comments_response,
+                "ListCommentsResponse",
+                issues::list_comments
+            ),
+            ("Issues", "edit-comment") => op!(
+                app,
+                peer,
+                payload,
+                decode_edit_comment_request,
+                encode_comment,
+                "Comment",
+                issues::edit_comment
+            ),
+            ("Issues", "delete-comment") => op!(
+                app,
+                peer,
+                payload,
+                decode_delete_comment_request,
+                encode_ok,
+                "Ok",
+                issues::delete_comment
+            ),
+            ("Labels", "list") => op!(
+                app,
+                peer,
+                payload,
+                decode_get_repo_request,
+                encode_label_list,
+                "LabelList",
+                issues::list_labels
+            ),
+            ("Labels", "create") => op!(
+                app,
+                peer,
+                payload,
+                decode_create_label_request,
+                encode_label,
+                "Label",
+                issues::create_label
+            ),
+            ("Labels", "update") => op!(
+                app,
+                peer,
+                payload,
+                decode_update_label_request,
+                encode_label,
+                "Label",
+                issues::update_label
+            ),
+            ("Labels", "delete") => op!(
+                app,
+                peer,
+                payload,
+                decode_label_ref,
+                encode_ok,
+                "Ok",
+                issues::delete_label
+            ),
+            ("Labels", "set-labels") => op!(
+                app,
+                peer,
+                payload,
+                decode_set_labels_request,
+                encode_label_list,
+                "LabelList",
+                issues::set_labels_op
+            ),
+            ("Labels", "set-assignees") => op!(
+                app,
+                peer,
+                payload,
+                decode_set_assignees_request,
+                encode_identities,
+                "Identities",
+                issues::set_assignees_op
+            ),
+            ("PullRequests", "set-draft") => op!(
+                app,
+                peer,
+                payload,
+                decode_set_draft_request,
+                encode_pull_request,
+                "PullRequest",
+                prs::set_draft
+            ),
+            ("PullRequests", "request-reviewers") => op!(
+                app,
+                peer,
+                payload,
+                decode_request_reviewers_request,
+                encode_pull_request,
+                "PullRequest",
+                prs::request_reviewers
+            ),
             ("Auth", "scope-set") => op!(
                 app,
                 peer,

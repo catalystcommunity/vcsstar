@@ -2,7 +2,7 @@
 // Source: <csil spec>
 // Target: typescript-codec
 
-import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BlockedAction, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CommitSummary, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, Ctx, DeleteCommentRequest, DeleteRepoRequest, Delivery, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, Event, EventPayload, FedCapabilities, FedHello, FedHelloAck, FileDiff, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallation, GithubInstallationList, GithubLink, GithubRepoInfo, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identity, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, KeyRef, LaneHealth, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MembershipPayload, MergeRequest, MergeResult, MirrorPayload, MirrorStatus, Ok, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, OrgRef, OrgRepoRef, Page, PrHead, PrPage, PrPayload, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, PushPayload, RateLimitInfo, ReconcileReport, RefInfo, RefPayload, RegisterKeyRequest, ReleasePayload, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRef, RepoRoleResponse, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAuditSettingsRequest, SetCredentialRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SettingsPayload, Signature, SignedActAsScopeSet, SshKeyInfo, StatusPayload, StreamAck, StreamControl, StreamMessage, SubscribeRequest, SyncConflict, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecord, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, Timestamp, TreeEntry, TreeRequest, TreeResponse, UnlinkProviderRequest, UnsribeMarker, UnsubscribeRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
+import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BlockedAction, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CommitSummary, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLabelRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, Ctx, DeleteCommentRequest, DeleteRepoRequest, Delivery, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, Event, EventPayload, FedCapabilities, FedHello, FedHelloAck, FileDiff, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallation, GithubInstallationList, GithubLink, GithubRepoInfo, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identities, Identity, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, Issue, IssueCommentRequest, IssuePage, IssuePayload, IssueRef, KeyRef, Label, LabelList, LabelPayload, LabelRef, LaneHealth, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListIssuesRequest, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MembershipPayload, MergeRequest, MergeResult, MirrorPayload, MirrorStatus, Ok, OpenIssueRequest, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, OrgRef, OrgRepoRef, Page, PrHead, PrPage, PrPayload, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, PushPayload, RateLimitInfo, ReconcileReport, RefInfo, RefPayload, RegisterKeyRequest, ReleasePayload, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRef, RepoRoleResponse, RequestReviewersRequest, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAssigneesRequest, SetAuditSettingsRequest, SetCredentialRequest, SetDraftRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetLabelsRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SettingsPayload, Signature, SignedActAsScopeSet, SshKeyInfo, StatusPayload, StreamAck, StreamControl, StreamMessage, SubscribeRequest, SyncConflict, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecord, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, Timestamp, TreeEntry, TreeRequest, TreeResponse, UnlinkProviderRequest, UnsribeMarker, UnsubscribeRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateIssueRequest, UpdateLabelRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
 
 /** A CBOR semantic tag wrapping an inner value (e.g. tag 0 timestamp, tag 4 decimal). */
 export type CborTag = { readonly tag: number; readonly value: CborValue };
@@ -2997,6 +2997,427 @@ export function fromRepoRoleResponseCbor(bytes: Uint8Array): RepoRoleResponse {
   return fromRepoRoleResponseCborValue(decode(bytes));
 }
 
+export function toLabelCborValue(v: Label): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("id", v.id);
+  csilMap.set("name", v.name);
+  csilMap.set("color", v.color);
+  if (v.description !== undefined) csilMap.set("description", v.description);
+  return csilMap;
+}
+
+export function fromLabelCborValue(value: CborValue): Label {
+  asMap(value);
+  return {
+    id: asString(requireKey(value, "id")),
+    name: asString(requireKey(value, "name")),
+    color: asString(requireKey(value, "color")),
+    description: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "description")),
+  };
+}
+
+export function toLabelCbor(v: Label): Uint8Array {
+  return encodeValue(toLabelCborValue(v));
+}
+
+export function fromLabelCbor(bytes: Uint8Array): Label {
+  return fromLabelCborValue(decode(bytes));
+}
+
+export function toLabelListCborValue(v: LabelList): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("labels", v.labels.map((csilE): CborValue => toLabelCborValue(csilE)));
+  return csilMap;
+}
+
+export function fromLabelListCborValue(value: CborValue): LabelList {
+  asMap(value);
+  return {
+    labels: asArray(requireKey(value, "labels")).map((csilE) => fromLabelCborValue(csilE)),
+  };
+}
+
+export function toLabelListCbor(v: LabelList): Uint8Array {
+  return encodeValue(toLabelListCborValue(v));
+}
+
+export function fromLabelListCbor(bytes: Uint8Array): LabelList {
+  return fromLabelListCborValue(decode(bytes));
+}
+
+export function toCreateLabelRequestCborValue(v: CreateLabelRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("name", v.name);
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  if (v.color !== undefined) csilMap.set("color", v.color);
+  if (v.description !== undefined) csilMap.set("description", v.description);
+  return csilMap;
+}
+
+export function fromCreateLabelRequestCborValue(value: CborValue): CreateLabelRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    name: asString(requireKey(value, "name")),
+    color: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "color")),
+    description: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "description")),
+  };
+}
+
+export function toCreateLabelRequestCbor(v: CreateLabelRequest): Uint8Array {
+  return encodeValue(toCreateLabelRequestCborValue(v));
+}
+
+export function fromCreateLabelRequestCbor(bytes: Uint8Array): CreateLabelRequest {
+  return fromCreateLabelRequestCborValue(decode(bytes));
+}
+
+export function toUpdateLabelRequestCborValue(v: UpdateLabelRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("id", v.id);
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  if (v.name !== undefined) csilMap.set("name", v.name);
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  if (v.color !== undefined) csilMap.set("color", v.color);
+  if (v.description !== undefined) csilMap.set("description", v.description);
+  return csilMap;
+}
+
+export function fromUpdateLabelRequestCborValue(value: CborValue): UpdateLabelRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    id: asString(requireKey(value, "id")),
+    name: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "name")),
+    color: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "color")),
+    description: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "description")),
+  };
+}
+
+export function toUpdateLabelRequestCbor(v: UpdateLabelRequest): Uint8Array {
+  return encodeValue(toUpdateLabelRequestCborValue(v));
+}
+
+export function fromUpdateLabelRequestCbor(bytes: Uint8Array): UpdateLabelRequest {
+  return fromUpdateLabelRequestCborValue(decode(bytes));
+}
+
+export function toLabelRefCborValue(v: LabelRef): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("id", v.id);
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  return csilMap;
+}
+
+export function fromLabelRefCborValue(value: CborValue): LabelRef {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    id: asString(requireKey(value, "id")),
+  };
+}
+
+export function toLabelRefCbor(v: LabelRef): Uint8Array {
+  return encodeValue(toLabelRefCborValue(v));
+}
+
+export function fromLabelRefCbor(bytes: Uint8Array): LabelRef {
+  return fromLabelRefCborValue(decode(bytes));
+}
+
+export function toSetLabelsRequestCborValue(v: SetLabelsRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("labels", v.labels);
+  csilMap.set("number", v.number);
+  return csilMap;
+}
+
+export function fromSetLabelsRequestCborValue(value: CborValue): SetLabelsRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    labels: asArray(requireKey(value, "labels")).map((csilE) => asString(csilE)),
+  };
+}
+
+export function toSetLabelsRequestCbor(v: SetLabelsRequest): Uint8Array {
+  return encodeValue(toSetLabelsRequestCborValue(v));
+}
+
+export function fromSetLabelsRequestCbor(bytes: Uint8Array): SetLabelsRequest {
+  return fromSetLabelsRequestCborValue(decode(bytes));
+}
+
+export function toSetAssigneesRequestCborValue(v: SetAssigneesRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("number", v.number);
+  csilMap.set("assignees", v.assignees);
+  return csilMap;
+}
+
+export function fromSetAssigneesRequestCborValue(value: CborValue): SetAssigneesRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    assignees: asArray(requireKey(value, "assignees")).map((csilE) => asString(csilE)),
+  };
+}
+
+export function toSetAssigneesRequestCbor(v: SetAssigneesRequest): Uint8Array {
+  return encodeValue(toSetAssigneesRequestCborValue(v));
+}
+
+export function fromSetAssigneesRequestCbor(bytes: Uint8Array): SetAssigneesRequest {
+  return fromSetAssigneesRequestCborValue(decode(bytes));
+}
+
+export function toIdentitiesCborValue(v: Identities): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("identities", v.identities.map((csilE): CborValue => toIdentityCborValue(csilE)));
+  return csilMap;
+}
+
+export function fromIdentitiesCborValue(value: CborValue): Identities {
+  asMap(value);
+  return {
+    identities: asArray(requireKey(value, "identities")).map((csilE) => fromIdentityCborValue(csilE)),
+  };
+}
+
+export function toIdentitiesCbor(v: Identities): Uint8Array {
+  return encodeValue(toIdentitiesCborValue(v));
+}
+
+export function fromIdentitiesCbor(bytes: Uint8Array): Identities {
+  return fromIdentitiesCborValue(decode(bytes));
+}
+
+export function toIssueCborValue(v: Issue): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  if (v.body !== undefined) csilMap.set("body", v.body);
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("state", v.state);
+  csilMap.set("title", v.title);
+  csilMap.set("author", toIdentityCborValue(v.author));
+  csilMap.set("labels", v.labels.map((csilE): CborValue => toLabelCborValue(csilE)));
+  csilMap.set("number", v.number);
+  csilMap.set("comments", v.comments);
+  csilMap.set("assignees", v.assignees.map((csilE): CborValue => toIdentityCborValue(csilE)));
+  if (v.closedAt !== undefined) csilMap.set("closed_at", v.closedAt);
+  if (v.closedBy !== undefined) csilMap.set("closed_by", toIdentityCborValue(v.closedBy));
+  csilMap.set("created_at", v.createdAt);
+  if (v.githubUrl !== undefined) csilMap.set("github_url", v.githubUrl);
+  csilMap.set("updated_at", v.updatedAt);
+  if (v.githubNumber !== undefined) csilMap.set("github_number", v.githubNumber);
+  return csilMap;
+}
+
+export function fromIssueCborValue(value: CborValue): Issue {
+  asMap(value);
+  return {
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    title: asString(requireKey(value, "title")),
+    body: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "body")),
+    author: fromIdentityCborValue(requireKey(value, "author")),
+    state: asString(requireKey(value, "state")),
+    labels: asArray(requireKey(value, "labels")).map((csilE) => fromLabelCborValue(csilE)),
+    assignees: asArray(requireKey(value, "assignees")).map((csilE) => fromIdentityCborValue(csilE)),
+    comments: asNumber(requireKey(value, "comments")),
+    createdAt: asNumber(requireKey(value, "created_at")),
+    updatedAt: asNumber(requireKey(value, "updated_at")),
+    closedAt: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asNumber(csilV))(mapGet(value, "closed_at")),
+    closedBy: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromIdentityCborValue(csilV))(mapGet(value, "closed_by")),
+    githubNumber: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asNumber(csilV))(mapGet(value, "github_number")),
+    githubUrl: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "github_url")),
+  };
+}
+
+export function toIssueCbor(v: Issue): Uint8Array {
+  return encodeValue(toIssueCborValue(v));
+}
+
+export function fromIssueCbor(bytes: Uint8Array): Issue {
+  return fromIssueCborValue(decode(bytes));
+}
+
+export function toIssueRefCborValue(v: IssueRef): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("number", v.number);
+  return csilMap;
+}
+
+export function fromIssueRefCborValue(value: CborValue): IssueRef {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+  };
+}
+
+export function toIssueRefCbor(v: IssueRef): Uint8Array {
+  return encodeValue(toIssueRefCborValue(v));
+}
+
+export function fromIssueRefCbor(bytes: Uint8Array): IssueRef {
+  return fromIssueRefCborValue(decode(bytes));
+}
+
+export function toOpenIssueRequestCborValue(v: OpenIssueRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  if (v.body !== undefined) csilMap.set("body", v.body);
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("title", v.title);
+  if (v.labels !== undefined) csilMap.set("labels", v.labels);
+  if (v.assignees !== undefined) csilMap.set("assignees", v.assignees);
+  return csilMap;
+}
+
+export function fromOpenIssueRequestCborValue(value: CborValue): OpenIssueRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    title: asString(requireKey(value, "title")),
+    body: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "body")),
+    labels: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asArray(csilV).map((csilE) => asString(csilE)))(mapGet(value, "labels")),
+    assignees: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asArray(csilV).map((csilE) => asString(csilE)))(mapGet(value, "assignees")),
+  };
+}
+
+export function toOpenIssueRequestCbor(v: OpenIssueRequest): Uint8Array {
+  return encodeValue(toOpenIssueRequestCborValue(v));
+}
+
+export function fromOpenIssueRequestCbor(bytes: Uint8Array): OpenIssueRequest {
+  return fromOpenIssueRequestCborValue(decode(bytes));
+}
+
+export function toListIssuesRequestCborValue(v: ListIssuesRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  if (v.page !== undefined) csilMap.set("page", toPageCborValue(v.page));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  if (v.label !== undefined) csilMap.set("label", v.label);
+  if (v.state !== undefined) csilMap.set("state", v.state);
+  return csilMap;
+}
+
+export function fromListIssuesRequestCborValue(value: CborValue): ListIssuesRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    state: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "state")),
+    label: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "label")),
+    page: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromPageCborValue(csilV))(mapGet(value, "page")),
+  };
+}
+
+export function toListIssuesRequestCbor(v: ListIssuesRequest): Uint8Array {
+  return encodeValue(toListIssuesRequestCborValue(v));
+}
+
+export function fromListIssuesRequestCbor(bytes: Uint8Array): ListIssuesRequest {
+  return fromListIssuesRequestCborValue(decode(bytes));
+}
+
+export function toIssuePageCborValue(v: IssuePage): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("issues", v.issues.map((csilE): CborValue => toIssueCborValue(csilE)));
+  if (v.nextCursor !== undefined) csilMap.set("next_cursor", v.nextCursor);
+  return csilMap;
+}
+
+export function fromIssuePageCborValue(value: CborValue): IssuePage {
+  asMap(value);
+  return {
+    issues: asArray(requireKey(value, "issues")).map((csilE) => fromIssueCborValue(csilE)),
+    nextCursor: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "next_cursor")),
+  };
+}
+
+export function toIssuePageCbor(v: IssuePage): Uint8Array {
+  return encodeValue(toIssuePageCborValue(v));
+}
+
+export function fromIssuePageCbor(bytes: Uint8Array): IssuePage {
+  return fromIssuePageCborValue(decode(bytes));
+}
+
+export function toUpdateIssueRequestCborValue(v: UpdateIssueRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  if (v.body !== undefined) csilMap.set("body", v.body);
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  if (v.title !== undefined) csilMap.set("title", v.title);
+  csilMap.set("number", v.number);
+  return csilMap;
+}
+
+export function fromUpdateIssueRequestCborValue(value: CborValue): UpdateIssueRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    title: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "title")),
+    body: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "body")),
+  };
+}
+
+export function toUpdateIssueRequestCbor(v: UpdateIssueRequest): Uint8Array {
+  return encodeValue(toUpdateIssueRequestCborValue(v));
+}
+
+export function fromUpdateIssueRequestCbor(bytes: Uint8Array): UpdateIssueRequest {
+  return fromUpdateIssueRequestCborValue(decode(bytes));
+}
+
+export function toIssueCommentRequestCborValue(v: IssueCommentRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("body", v.body);
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("number", v.number);
+  return csilMap;
+}
+
+export function fromIssueCommentRequestCborValue(value: CborValue): IssueCommentRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    body: asString(requireKey(value, "body")),
+  };
+}
+
+export function toIssueCommentRequestCbor(v: IssueCommentRequest): Uint8Array {
+  return encodeValue(toIssueCommentRequestCborValue(v));
+}
+
+export function fromIssueCommentRequestCbor(bytes: Uint8Array): IssueCommentRequest {
+  return fromIssueCommentRequestCborValue(decode(bytes));
+}
+
 export function toPrHeadCborValue(v: PrHead): CborValue {
   const csilMap = new Map<CborValue, CborValue>();
   csilMap.set("ref", v.ref);
@@ -3025,13 +3446,16 @@ export function toPullRequestCborValue(v: PullRequest): CborValue {
   if (v.body !== undefined) csilMap.set("body", v.body);
   csilMap.set("head", toPrHeadCborValue(v.head));
   csilMap.set("repo", toRepoRefCborValue(v.repo));
+  if (v.draft !== undefined) csilMap.set("draft", v.draft);
   csilMap.set("state", v.state);
   csilMap.set("title", v.title);
   csilMap.set("author", toIdentityCborValue(v.author));
+  if (v.labels !== undefined) csilMap.set("labels", v.labels.map((csilE): CborValue => toLabelCborValue(csilE)));
   csilMap.set("number", v.number);
   csilMap.set("base_ref", v.baseRef);
   csilMap.set("base_sha", v.baseSha);
   csilMap.set("head_sha", v.headSha);
+  if (v.assignees !== undefined) csilMap.set("assignees", v.assignees.map((csilE): CborValue => toIdentityCborValue(csilE)));
   if (v.closedAt !== undefined) csilMap.set("closed_at", v.closedAt);
   csilMap.set("mergeable", v.mergeable);
   if (v.mergedBy !== undefined) csilMap.set("merged_by", toIdentityCborValue(v.mergedBy));
@@ -3042,6 +3466,7 @@ export function toPullRequestCborValue(v: PullRequest): CborValue {
   if (v.githubNumber !== undefined) csilMap.set("github_number", v.githubNumber);
   if (v.mergedCommit !== undefined) csilMap.set("merged_commit", v.mergedCommit);
   if (v.mergeBaseSha !== undefined) csilMap.set("merge_base_sha", v.mergeBaseSha);
+  if (v.requestedReviewers !== undefined) csilMap.set("requested_reviewers", v.requestedReviewers.map((csilE): CborValue => toIdentityCborValue(csilE)));
   return csilMap;
 }
 
@@ -3068,6 +3493,10 @@ export function fromPullRequestCborValue(value: CborValue): PullRequest {
     closedAt: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asNumber(csilV))(mapGet(value, "closed_at")),
     githubNumber: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asNumber(csilV))(mapGet(value, "github_number")),
     githubUrl: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "github_url")),
+    draft: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asBool(csilV))(mapGet(value, "draft")),
+    labels: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asArray(csilV).map((csilE) => fromLabelCborValue(csilE)))(mapGet(value, "labels")),
+    assignees: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asArray(csilV).map((csilE) => fromIdentityCborValue(csilE)))(mapGet(value, "assignees")),
+    requestedReviewers: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asArray(csilV).map((csilE) => fromIdentityCborValue(csilE)))(mapGet(value, "requested_reviewers")),
   };
 }
 
@@ -3104,12 +3533,67 @@ export function fromPrRefCbor(bytes: Uint8Array): PrRef {
   return fromPrRefCborValue(decode(bytes));
 }
 
+export function toSetDraftRequestCborValue(v: SetDraftRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("draft", v.draft);
+  csilMap.set("number", v.number);
+  return csilMap;
+}
+
+export function fromSetDraftRequestCborValue(value: CborValue): SetDraftRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    draft: asBool(requireKey(value, "draft")),
+  };
+}
+
+export function toSetDraftRequestCbor(v: SetDraftRequest): Uint8Array {
+  return encodeValue(toSetDraftRequestCborValue(v));
+}
+
+export function fromSetDraftRequestCbor(bytes: Uint8Array): SetDraftRequest {
+  return fromSetDraftRequestCborValue(decode(bytes));
+}
+
+export function toRequestReviewersRequestCborValue(v: RequestReviewersRequest): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("ctx", toCtxCborValue(v.ctx));
+  csilMap.set("repo", toRepoRefCborValue(v.repo));
+  csilMap.set("number", v.number);
+  csilMap.set("reviewers", v.reviewers);
+  return csilMap;
+}
+
+export function fromRequestReviewersRequestCborValue(value: CborValue): RequestReviewersRequest {
+  asMap(value);
+  return {
+    ctx: fromCtxCborValue(requireKey(value, "ctx")),
+    repo: fromRepoRefCborValue(requireKey(value, "repo")),
+    number: asNumber(requireKey(value, "number")),
+    reviewers: asArray(requireKey(value, "reviewers")).map((csilE) => asString(csilE)),
+  };
+}
+
+export function toRequestReviewersRequestCbor(v: RequestReviewersRequest): Uint8Array {
+  return encodeValue(toRequestReviewersRequestCborValue(v));
+}
+
+export function fromRequestReviewersRequestCbor(bytes: Uint8Array): RequestReviewersRequest {
+  return fromRequestReviewersRequestCborValue(decode(bytes));
+}
+
 export function toOpenPrRequestCborValue(v: OpenPrRequest): CborValue {
   const csilMap = new Map<CborValue, CborValue>();
   csilMap.set("ctx", toCtxCborValue(v.ctx));
   if (v.body !== undefined) csilMap.set("body", v.body);
   csilMap.set("head", toPrHeadCborValue(v.head));
   csilMap.set("repo", toRepoRefCborValue(v.repo));
+  if (v.draft !== undefined) csilMap.set("draft", v.draft);
   csilMap.set("title", v.title);
   csilMap.set("base_ref", v.baseRef);
   return csilMap;
@@ -3124,6 +3608,7 @@ export function fromOpenPrRequestCborValue(value: CborValue): OpenPrRequest {
     body: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "body")),
     baseRef: asString(requireKey(value, "base_ref")),
     head: fromPrHeadCborValue(requireKey(value, "head")),
+    draft: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asBool(csilV))(mapGet(value, "draft")),
   };
 }
 
@@ -5752,10 +6237,12 @@ export function fromRefPayloadCbor(bytes: Uint8Array): RefPayload {
 
 export function toPrPayloadCborValue(v: PrPayload): CborValue {
   const csilMap = new Map<CborValue, CborValue>();
+  if (v.label !== undefined) csilMap.set("label", toLabelCborValue(v.label));
   if (v.state !== undefined) csilMap.set("state", v.state);
   csilMap.set("number", v.number);
   if (v.review !== undefined) csilMap.set("review", toReviewCborValue(v.review));
   if (v.comment !== undefined) csilMap.set("comment", toCommentCborValue(v.comment));
+  if (v.assignee !== undefined) csilMap.set("assignee", toIdentityCborValue(v.assignee));
   if (v.baseRef !== undefined) csilMap.set("base_ref", v.baseRef);
   if (v.baseSha !== undefined) csilMap.set("base_sha", v.baseSha);
   if (v.headSha !== undefined) csilMap.set("head_sha", v.headSha);
@@ -5764,6 +6251,7 @@ export function toPrPayloadCborValue(v: PrPayload): CborValue {
   if (v.commentId !== undefined) csilMap.set("comment_id", v.commentId);
   if (v.mergeKind !== undefined) csilMap.set("merge_kind", v.mergeKind);
   if (v.pullRequest !== undefined) csilMap.set("pull_request", toPullRequestCborValue(v.pullRequest));
+  if (v.requestedReviewer !== undefined) csilMap.set("requested_reviewer", toIdentityCborValue(v.requestedReviewer));
   return csilMap;
 }
 
@@ -5782,6 +6270,9 @@ export function fromPrPayloadCborValue(value: CborValue): PrPayload {
     pullRequest: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromPullRequestCborValue(csilV))(mapGet(value, "pull_request")),
     review: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromReviewCborValue(csilV))(mapGet(value, "review")),
     comment: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromCommentCborValue(csilV))(mapGet(value, "comment")),
+    label: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromLabelCborValue(csilV))(mapGet(value, "label")),
+    assignee: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromIdentityCborValue(csilV))(mapGet(value, "assignee")),
+    requestedReviewer: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromIdentityCborValue(csilV))(mapGet(value, "requested_reviewer")),
   };
 }
 
@@ -5791,6 +6282,60 @@ export function toPrPayloadCbor(v: PrPayload): Uint8Array {
 
 export function fromPrPayloadCbor(bytes: Uint8Array): PrPayload {
   return fromPrPayloadCborValue(decode(bytes));
+}
+
+export function toIssuePayloadCborValue(v: IssuePayload): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  if (v.issue !== undefined) csilMap.set("issue", toIssueCborValue(v.issue));
+  if (v.label !== undefined) csilMap.set("label", toLabelCborValue(v.label));
+  csilMap.set("number", v.number);
+  if (v.comment !== undefined) csilMap.set("comment", toCommentCborValue(v.comment));
+  if (v.assignee !== undefined) csilMap.set("assignee", toIdentityCborValue(v.assignee));
+  if (v.commentId !== undefined) csilMap.set("comment_id", v.commentId);
+  return csilMap;
+}
+
+export function fromIssuePayloadCborValue(value: CborValue): IssuePayload {
+  asMap(value);
+  return {
+    number: asNumber(requireKey(value, "number")),
+    issue: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromIssueCborValue(csilV))(mapGet(value, "issue")),
+    commentId: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "comment_id")),
+    comment: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromCommentCborValue(csilV))(mapGet(value, "comment")),
+    label: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromLabelCborValue(csilV))(mapGet(value, "label")),
+    assignee: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromIdentityCborValue(csilV))(mapGet(value, "assignee")),
+  };
+}
+
+export function toIssuePayloadCbor(v: IssuePayload): Uint8Array {
+  return encodeValue(toIssuePayloadCborValue(v));
+}
+
+export function fromIssuePayloadCbor(bytes: Uint8Array): IssuePayload {
+  return fromIssuePayloadCborValue(decode(bytes));
+}
+
+export function toLabelPayloadCborValue(v: LabelPayload): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("label", toLabelCborValue(v.label));
+  if (v.oldName !== undefined) csilMap.set("old_name", v.oldName);
+  return csilMap;
+}
+
+export function fromLabelPayloadCborValue(value: CborValue): LabelPayload {
+  asMap(value);
+  return {
+    label: fromLabelCborValue(requireKey(value, "label")),
+    oldName: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "old_name")),
+  };
+}
+
+export function toLabelPayloadCbor(v: LabelPayload): Uint8Array {
+  return encodeValue(toLabelPayloadCborValue(v));
+}
+
+export function fromLabelPayloadCbor(bytes: Uint8Array): LabelPayload {
+  return fromLabelPayloadCborValue(decode(bytes));
 }
 
 export function toReleasePayloadCborValue(v: ReleasePayload): CborValue {
@@ -5925,12 +6470,14 @@ export function fromMembershipPayloadCbor(bytes: Uint8Array): MembershipPayload 
 export function toEventPayloadCborValue(v: EventPayload): CborValue {
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "ref") && (typeof (v as unknown as Record<string, unknown>)["ref"] === "string") && Object.prototype.hasOwnProperty.call(v, "before") && (typeof (v as unknown as Record<string, unknown>)["before"] === "string") && Object.prototype.hasOwnProperty.call(v, "after") && (typeof (v as unknown as Record<string, unknown>)["after"] === "string") && Object.prototype.hasOwnProperty.call(v, "forced") && (typeof (v as unknown as Record<string, unknown>)["forced"] === "boolean") && Object.prototype.hasOwnProperty.call(v, "commits") && (Array.isArray((v as unknown as Record<string, unknown>)["commits"]) && ((v as unknown as Record<string, unknown>)["commits"] as unknown[]).every((csilFit1: unknown) => typeof csilFit1 === "object" && csilFit1 !== null && !Array.isArray(csilFit1) && !(csilFit1 instanceof Uint8Array) && !(csilFit1 instanceof Map) && !(csilFit1 instanceof Date) && Object.prototype.hasOwnProperty.call(csilFit1, "id") && Object.prototype.hasOwnProperty.call(csilFit1, "authorName") && Object.prototype.hasOwnProperty.call(csilFit1, "authorEmail") && Object.prototype.hasOwnProperty.call(csilFit1, "messageHead") && Object.prototype.hasOwnProperty.call(csilFit1, "signature")))) { const csilV = v as PushPayload; return [0, toPushPayloadCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "ref") && (typeof (v as unknown as Record<string, unknown>)["ref"] === "string") && ((v as unknown as Record<string, unknown>)["before"] === undefined || typeof (v as unknown as Record<string, unknown>)["before"] === "string") && ((v as unknown as Record<string, unknown>)["after"] === undefined || typeof (v as unknown as Record<string, unknown>)["after"] === "string")) { const csilV = v as RefPayload; return [1, toRefPayloadCborValue(csilV)]; }
-  if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && ((v as unknown as Record<string, unknown>)["baseSha"] === undefined || typeof (v as unknown as Record<string, unknown>)["baseSha"] === "string") && ((v as unknown as Record<string, unknown>)["mergeSha"] === undefined || typeof (v as unknown as Record<string, unknown>)["mergeSha"] === "string") && Object.prototype.hasOwnProperty.call(v, "number") && (typeof (v as unknown as Record<string, unknown>)["number"] === "number" || typeof (v as unknown as Record<string, unknown>)["number"] === "bigint") && ((v as unknown as Record<string, unknown>)["headSha"] === undefined || typeof (v as unknown as Record<string, unknown>)["headSha"] === "string") && ((v as unknown as Record<string, unknown>)["baseRef"] === undefined || typeof (v as unknown as Record<string, unknown>)["baseRef"] === "string") && ((v as unknown as Record<string, unknown>)["state"] === undefined || typeof (v as unknown as Record<string, unknown>)["state"] === "string") && ((v as unknown as Record<string, unknown>)["mergeKind"] === undefined || typeof (v as unknown as Record<string, unknown>)["mergeKind"] === "string") && ((v as unknown as Record<string, unknown>)["commentId"] === undefined || typeof (v as unknown as Record<string, unknown>)["commentId"] === "string") && ((v as unknown as Record<string, unknown>)["reviewId"] === undefined || typeof (v as unknown as Record<string, unknown>)["reviewId"] === "string") && ((v as unknown as Record<string, unknown>)["pullRequest"] === undefined || typeof (v as unknown as Record<string, unknown>)["pullRequest"] === "object" && (v as unknown as Record<string, unknown>)["pullRequest"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["pullRequest"]) && !((v as unknown as Record<string, unknown>)["pullRequest"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["pullRequest"] instanceof Map) && !((v as unknown as Record<string, unknown>)["pullRequest"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "repo") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"], "org") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"], "name")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "number") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "title") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["title"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["body"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["body"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "author") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "state") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["state"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "baseRef") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["baseRef"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "head") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"], "repo") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"], "ref")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "baseSha") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["baseSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "headSha") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["headSha"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeBaseSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeBaseSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "mergeable") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeable"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeKind"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeKind"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedCommit"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedCommit"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["createdAt"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "updatedAt") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["updatedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["updatedAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["closedAt"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["closedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["closedAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubNumber"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubNumber"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubNumber"] === "bigint") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubUrl"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubUrl"] === "string")) && ((v as unknown as Record<string, unknown>)["review"] === undefined || typeof (v as unknown as Record<string, unknown>)["review"] === "object" && (v as unknown as Record<string, unknown>)["review"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["review"]) && !((v as unknown as Record<string, unknown>)["review"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["review"] instanceof Map) && !((v as unknown as Record<string, unknown>)["review"] instanceof Date) && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["id"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["id"] === "string") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["invalidated"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["invalidated"] === "boolean") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["baseSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["baseSha"] === "string") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["approvalScope"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["approvalScope"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "number") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "reviewer") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] === "object" && ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"]) && !(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "state") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["state"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "headSha") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["headSha"] === "string") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["body"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["body"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["createdAt"] === "bigint")) && ((v as unknown as Record<string, unknown>)["comment"] === undefined || typeof (v as unknown as Record<string, unknown>)["comment"] === "object" && (v as unknown as Record<string, unknown>)["comment"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["comment"]) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Map) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "id") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["id"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "number") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "author") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] === "object" && ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"]) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "body") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["body"] === "string") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["path"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["path"] === "string") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === "bigint") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["commitSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["commitSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["createdAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === "bigint"))) { const csilV = v as PrPayload; return [2, toPrPayloadCborValue(csilV)]; }
+  if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && ((v as unknown as Record<string, unknown>)["baseSha"] === undefined || typeof (v as unknown as Record<string, unknown>)["baseSha"] === "string") && ((v as unknown as Record<string, unknown>)["mergeSha"] === undefined || typeof (v as unknown as Record<string, unknown>)["mergeSha"] === "string") && Object.prototype.hasOwnProperty.call(v, "number") && (typeof (v as unknown as Record<string, unknown>)["number"] === "number" || typeof (v as unknown as Record<string, unknown>)["number"] === "bigint") && ((v as unknown as Record<string, unknown>)["headSha"] === undefined || typeof (v as unknown as Record<string, unknown>)["headSha"] === "string") && ((v as unknown as Record<string, unknown>)["baseRef"] === undefined || typeof (v as unknown as Record<string, unknown>)["baseRef"] === "string") && ((v as unknown as Record<string, unknown>)["state"] === undefined || typeof (v as unknown as Record<string, unknown>)["state"] === "string") && ((v as unknown as Record<string, unknown>)["mergeKind"] === undefined || typeof (v as unknown as Record<string, unknown>)["mergeKind"] === "string") && ((v as unknown as Record<string, unknown>)["commentId"] === undefined || typeof (v as unknown as Record<string, unknown>)["commentId"] === "string") && ((v as unknown as Record<string, unknown>)["reviewId"] === undefined || typeof (v as unknown as Record<string, unknown>)["reviewId"] === "string") && ((v as unknown as Record<string, unknown>)["pullRequest"] === undefined || typeof (v as unknown as Record<string, unknown>)["pullRequest"] === "object" && (v as unknown as Record<string, unknown>)["pullRequest"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["pullRequest"]) && !((v as unknown as Record<string, unknown>)["pullRequest"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["pullRequest"] instanceof Map) && !((v as unknown as Record<string, unknown>)["pullRequest"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "repo") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"], "org") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["repo"], "name")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "number") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "title") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["title"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["body"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["body"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "author") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["author"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "state") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["state"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "baseRef") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["baseRef"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "head") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"], "repo") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["head"], "ref")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "baseSha") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["baseSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "headSha") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["headSha"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeBaseSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeBaseSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "mergeable") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeable"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeKind"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergeKind"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedCommit"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedCommit"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] === "object" && ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"]) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["mergedBy"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["createdAt"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["pullRequest"], "updatedAt") && (typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["updatedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["updatedAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["closedAt"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["closedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["closedAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubNumber"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubNumber"] === "number" || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubNumber"] === "bigint") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubUrl"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["githubUrl"] === "string") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["draft"] === undefined || typeof ((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["draft"] === "boolean") && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["labels"] === undefined || Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["labels"])) && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["assignees"] === undefined || Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["assignees"])) && (((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["requestedReviewers"] === undefined || Array.isArray(((v as unknown as Record<string, unknown>)["pullRequest"] as unknown as Record<string, unknown>)["requestedReviewers"]))) && ((v as unknown as Record<string, unknown>)["review"] === undefined || typeof (v as unknown as Record<string, unknown>)["review"] === "object" && (v as unknown as Record<string, unknown>)["review"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["review"]) && !((v as unknown as Record<string, unknown>)["review"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["review"] instanceof Map) && !((v as unknown as Record<string, unknown>)["review"] instanceof Date) && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["id"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["id"] === "string") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["invalidated"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["invalidated"] === "boolean") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["baseSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["baseSha"] === "string") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["approvalScope"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["approvalScope"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "number") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "reviewer") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] === "object" && ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"]) && !(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["reviewer"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "state") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["state"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "headSha") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["headSha"] === "string") && (((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["body"] === undefined || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["body"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["review"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["review"] as unknown as Record<string, unknown>)["createdAt"] === "bigint")) && ((v as unknown as Record<string, unknown>)["comment"] === undefined || typeof (v as unknown as Record<string, unknown>)["comment"] === "object" && (v as unknown as Record<string, unknown>)["comment"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["comment"]) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Map) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "id") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["id"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "number") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "author") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] === "object" && ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"]) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "body") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["body"] === "string") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["path"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["path"] === "string") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === "bigint") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["commitSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["commitSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["createdAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === "bigint")) && ((v as unknown as Record<string, unknown>)["label"] === undefined || typeof (v as unknown as Record<string, unknown>)["label"] === "object" && (v as unknown as Record<string, unknown>)["label"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["label"]) && !((v as unknown as Record<string, unknown>)["label"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["label"] instanceof Map) && !((v as unknown as Record<string, unknown>)["label"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "id") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["id"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "name") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["name"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "color") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["color"] === "string") && (((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["description"] === undefined || typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["description"] === "string")) && ((v as unknown as Record<string, unknown>)["assignee"] === undefined || typeof (v as unknown as Record<string, unknown>)["assignee"] === "object" && (v as unknown as Record<string, unknown>)["assignee"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["assignee"]) && !((v as unknown as Record<string, unknown>)["assignee"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["assignee"] instanceof Map) && !((v as unknown as Record<string, unknown>)["assignee"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["assignee"], "userId") && (typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["userId"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["assignee"], "domain") && (typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["domain"] === "string") && (((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["handle"] === undefined || typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["handle"] === "string") && (((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["displayName"] === undefined || typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["displayName"] === "string")) && ((v as unknown as Record<string, unknown>)["requestedReviewer"] === undefined || typeof (v as unknown as Record<string, unknown>)["requestedReviewer"] === "object" && (v as unknown as Record<string, unknown>)["requestedReviewer"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["requestedReviewer"]) && !((v as unknown as Record<string, unknown>)["requestedReviewer"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["requestedReviewer"] instanceof Map) && !((v as unknown as Record<string, unknown>)["requestedReviewer"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["requestedReviewer"], "userId") && (typeof ((v as unknown as Record<string, unknown>)["requestedReviewer"] as unknown as Record<string, unknown>)["userId"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["requestedReviewer"], "domain") && (typeof ((v as unknown as Record<string, unknown>)["requestedReviewer"] as unknown as Record<string, unknown>)["domain"] === "string") && (((v as unknown as Record<string, unknown>)["requestedReviewer"] as unknown as Record<string, unknown>)["handle"] === undefined || typeof ((v as unknown as Record<string, unknown>)["requestedReviewer"] as unknown as Record<string, unknown>)["handle"] === "string") && (((v as unknown as Record<string, unknown>)["requestedReviewer"] as unknown as Record<string, unknown>)["displayName"] === undefined || typeof ((v as unknown as Record<string, unknown>)["requestedReviewer"] as unknown as Record<string, unknown>)["displayName"] === "string"))) { const csilV = v as PrPayload; return [2, toPrPayloadCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "tag") && (typeof (v as unknown as Record<string, unknown>)["tag"] === "string") && Object.prototype.hasOwnProperty.call(v, "name") && (typeof (v as unknown as Record<string, unknown>)["name"] === "string") && ((v as unknown as Record<string, unknown>)["body"] === undefined || typeof (v as unknown as Record<string, unknown>)["body"] === "string") && Object.prototype.hasOwnProperty.call(v, "draft") && (typeof (v as unknown as Record<string, unknown>)["draft"] === "boolean") && Object.prototype.hasOwnProperty.call(v, "prerelease") && (typeof (v as unknown as Record<string, unknown>)["prerelease"] === "boolean")) { const csilV = v as ReleasePayload; return [3, toReleasePayloadCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "objectKey") && (typeof (v as unknown as Record<string, unknown>)["objectKey"] === "string") && ((v as unknown as Record<string, unknown>)["error"] === undefined || typeof (v as unknown as Record<string, unknown>)["error"] === "string") && Object.prototype.hasOwnProperty.call(v, "actionKind") && (typeof (v as unknown as Record<string, unknown>)["actionKind"] === "string")) { const csilV = v as MirrorPayload; return [4, toMirrorPayloadCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "changed") && (Array.isArray((v as unknown as Record<string, unknown>)["changed"]) && ((v as unknown as Record<string, unknown>)["changed"] as unknown[]).every((csilFit1: unknown) => typeof csilFit1 === "string"))) { const csilV = v as SettingsPayload; return [5, toSettingsPayloadCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "sha") && (typeof (v as unknown as Record<string, unknown>)["sha"] === "string") && Object.prototype.hasOwnProperty.call(v, "context") && (typeof (v as unknown as Record<string, unknown>)["context"] === "string") && Object.prototype.hasOwnProperty.call(v, "state") && (typeof (v as unknown as Record<string, unknown>)["state"] === "string") && ((v as unknown as Record<string, unknown>)["targetUrl"] === undefined || typeof (v as unknown as Record<string, unknown>)["targetUrl"] === "string") && ((v as unknown as Record<string, unknown>)["description"] === undefined || typeof (v as unknown as Record<string, unknown>)["description"] === "string")) { const csilV = v as StatusPayload; return [6, toStatusPayloadCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "identity") && (typeof (v as unknown as Record<string, unknown>)["identity"] === "string") && ((v as unknown as Record<string, unknown>)["role"] === undefined || typeof (v as unknown as Record<string, unknown>)["role"] === "string") && ((v as unknown as Record<string, unknown>)["team"] === undefined || typeof (v as unknown as Record<string, unknown>)["team"] === "string")) { const csilV = v as MembershipPayload; return [7, toMembershipPayloadCborValue(csilV)]; }
+  if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "number") && (typeof (v as unknown as Record<string, unknown>)["number"] === "number" || typeof (v as unknown as Record<string, unknown>)["number"] === "bigint") && ((v as unknown as Record<string, unknown>)["issue"] === undefined || typeof (v as unknown as Record<string, unknown>)["issue"] === "object" && (v as unknown as Record<string, unknown>)["issue"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["issue"]) && !((v as unknown as Record<string, unknown>)["issue"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["issue"] instanceof Map) && !((v as unknown as Record<string, unknown>)["issue"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "repo") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"] === "object" && ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"]) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"], "org") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["repo"], "name")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "number") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "title") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["title"] === "string") && (((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["body"] === undefined || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["body"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "author") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"] === "object" && ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"]) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["author"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "state") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["state"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "labels") && (Array.isArray(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["labels"])) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "assignees") && (Array.isArray(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["assignees"])) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "comments") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["comments"] === "number" || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["comments"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["createdAt"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["issue"], "updatedAt") && (typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["updatedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["updatedAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedAt"] === undefined || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"] === undefined || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"] === "object" && ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"]) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["closedBy"], "domain")) && (((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["githubNumber"] === undefined || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["githubNumber"] === "number" || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["githubNumber"] === "bigint") && (((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["githubUrl"] === undefined || typeof ((v as unknown as Record<string, unknown>)["issue"] as unknown as Record<string, unknown>)["githubUrl"] === "string")) && ((v as unknown as Record<string, unknown>)["commentId"] === undefined || typeof (v as unknown as Record<string, unknown>)["commentId"] === "string") && ((v as unknown as Record<string, unknown>)["comment"] === undefined || typeof (v as unknown as Record<string, unknown>)["comment"] === "object" && (v as unknown as Record<string, unknown>)["comment"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["comment"]) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Map) && !((v as unknown as Record<string, unknown>)["comment"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "id") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["id"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "number") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["number"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["number"] === "bigint") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "author") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] === "object" && ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] !== null && !Array.isArray(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"]) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Uint8Array) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Map) && !(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"] instanceof Date) && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"], "userId") && Object.prototype.hasOwnProperty.call(((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["author"], "domain")) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "body") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["body"] === "string") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["path"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["path"] === "string") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["line"] === "bigint") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["commitSha"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["commitSha"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["comment"], "createdAt") && (typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["createdAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["createdAt"] === "bigint") && (((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === undefined || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === "number" || typeof ((v as unknown as Record<string, unknown>)["comment"] as unknown as Record<string, unknown>)["editedAt"] === "bigint")) && ((v as unknown as Record<string, unknown>)["label"] === undefined || typeof (v as unknown as Record<string, unknown>)["label"] === "object" && (v as unknown as Record<string, unknown>)["label"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["label"]) && !((v as unknown as Record<string, unknown>)["label"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["label"] instanceof Map) && !((v as unknown as Record<string, unknown>)["label"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "id") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["id"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "name") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["name"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "color") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["color"] === "string") && (((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["description"] === undefined || typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["description"] === "string")) && ((v as unknown as Record<string, unknown>)["assignee"] === undefined || typeof (v as unknown as Record<string, unknown>)["assignee"] === "object" && (v as unknown as Record<string, unknown>)["assignee"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["assignee"]) && !((v as unknown as Record<string, unknown>)["assignee"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["assignee"] instanceof Map) && !((v as unknown as Record<string, unknown>)["assignee"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["assignee"], "userId") && (typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["userId"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["assignee"], "domain") && (typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["domain"] === "string") && (((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["handle"] === undefined || typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["handle"] === "string") && (((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["displayName"] === undefined || typeof ((v as unknown as Record<string, unknown>)["assignee"] as unknown as Record<string, unknown>)["displayName"] === "string"))) { const csilV = v as IssuePayload; return [8, toIssuePayloadCborValue(csilV)]; }
+  if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "label") && (typeof (v as unknown as Record<string, unknown>)["label"] === "object" && (v as unknown as Record<string, unknown>)["label"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["label"]) && !((v as unknown as Record<string, unknown>)["label"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["label"] instanceof Map) && !((v as unknown as Record<string, unknown>)["label"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "id") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["id"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "name") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["name"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["label"], "color") && (typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["color"] === "string") && (((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["description"] === undefined || typeof ((v as unknown as Record<string, unknown>)["label"] as unknown as Record<string, unknown>)["description"] === "string")) && ((v as unknown as Record<string, unknown>)["oldName"] === undefined || typeof (v as unknown as Record<string, unknown>)["oldName"] === "string")) { const csilV = v as LabelPayload; return [9, toLabelPayloadCborValue(csilV)]; }
   throw new Error("unencodable EventPayload union value");
 }
 
@@ -5947,6 +6494,8 @@ export function fromEventPayloadCborValue(value: CborValue): EventPayload {
     case 5: return fromSettingsPayloadCborValue(csilArr[1]);
     case 6: return fromStatusPayloadCborValue(csilArr[1]);
     case 7: return fromMembershipPayloadCborValue(csilArr[1]);
+    case 8: return fromIssuePayloadCborValue(csilArr[1]);
+    case 9: return fromLabelPayloadCborValue(csilArr[1]);
     default: throw new Error(`unknown EventPayload variant ${csilIdx}`);
   }
 }
@@ -6110,7 +6659,7 @@ export function fromStreamAckCbor(bytes: Uint8Array): StreamAck {
 }
 
 export function toStreamMessageCborValue(v: StreamMessage): CborValue {
-  if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "lane") && (typeof (v as unknown as Record<string, unknown>)["lane"] === "string") && Object.prototype.hasOwnProperty.call(v, "seq") && (typeof (v as unknown as Record<string, unknown>)["seq"] === "number" || typeof (v as unknown as Record<string, unknown>)["seq"] === "bigint") && Object.prototype.hasOwnProperty.call(v, "kind") && (typeof (v as unknown as Record<string, unknown>)["kind"] === "string") && ((v as unknown as Record<string, unknown>)["actor"] === undefined || typeof (v as unknown as Record<string, unknown>)["actor"] === "object" && (v as unknown as Record<string, unknown>)["actor"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["actor"]) && !((v as unknown as Record<string, unknown>)["actor"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["actor"] instanceof Map) && !((v as unknown as Record<string, unknown>)["actor"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["actor"], "userId") && (typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["userId"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["actor"], "domain") && (typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["domain"] === "string") && (((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["handle"] === undefined || typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["handle"] === "string") && (((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["displayName"] === undefined || typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["displayName"] === "string")) && ((v as unknown as Record<string, unknown>)["repo"] === undefined || typeof (v as unknown as Record<string, unknown>)["repo"] === "object" && (v as unknown as Record<string, unknown>)["repo"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["repo"]) && !((v as unknown as Record<string, unknown>)["repo"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["repo"] instanceof Map) && !((v as unknown as Record<string, unknown>)["repo"] instanceof Date) && (((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["instance"] === undefined || typeof ((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["instance"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["repo"], "org") && (typeof ((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["org"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["repo"], "name") && (typeof ((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["name"] === "string")) && ((v as unknown as Record<string, unknown>)["org"] === undefined || typeof (v as unknown as Record<string, unknown>)["org"] === "string") && ((v as unknown as Record<string, unknown>)["subject"] === undefined || typeof (v as unknown as Record<string, unknown>)["subject"] === "string") && Object.prototype.hasOwnProperty.call(v, "at") && (typeof (v as unknown as Record<string, unknown>)["at"] === "number" || typeof (v as unknown as Record<string, unknown>)["at"] === "bigint") && Object.prototype.hasOwnProperty.call(v, "payload") && ((typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "ref") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "before") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "after") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "forced") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "commits")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "ref")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "number")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "tag") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "name") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "draft") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "prerelease")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "objectKey") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "actionKind")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "changed")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "sha") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "context") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "state")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "identity")))) { const csilV = v as Event; return [0, toEventCborValue(csilV)]; }
+  if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "lane") && (typeof (v as unknown as Record<string, unknown>)["lane"] === "string") && Object.prototype.hasOwnProperty.call(v, "seq") && (typeof (v as unknown as Record<string, unknown>)["seq"] === "number" || typeof (v as unknown as Record<string, unknown>)["seq"] === "bigint") && Object.prototype.hasOwnProperty.call(v, "kind") && (typeof (v as unknown as Record<string, unknown>)["kind"] === "string") && ((v as unknown as Record<string, unknown>)["actor"] === undefined || typeof (v as unknown as Record<string, unknown>)["actor"] === "object" && (v as unknown as Record<string, unknown>)["actor"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["actor"]) && !((v as unknown as Record<string, unknown>)["actor"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["actor"] instanceof Map) && !((v as unknown as Record<string, unknown>)["actor"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["actor"], "userId") && (typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["userId"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["actor"], "domain") && (typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["domain"] === "string") && (((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["handle"] === undefined || typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["handle"] === "string") && (((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["displayName"] === undefined || typeof ((v as unknown as Record<string, unknown>)["actor"] as unknown as Record<string, unknown>)["displayName"] === "string")) && ((v as unknown as Record<string, unknown>)["repo"] === undefined || typeof (v as unknown as Record<string, unknown>)["repo"] === "object" && (v as unknown as Record<string, unknown>)["repo"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["repo"]) && !((v as unknown as Record<string, unknown>)["repo"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["repo"] instanceof Map) && !((v as unknown as Record<string, unknown>)["repo"] instanceof Date) && (((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["instance"] === undefined || typeof ((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["instance"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["repo"], "org") && (typeof ((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["org"] === "string") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["repo"], "name") && (typeof ((v as unknown as Record<string, unknown>)["repo"] as unknown as Record<string, unknown>)["name"] === "string")) && ((v as unknown as Record<string, unknown>)["org"] === undefined || typeof (v as unknown as Record<string, unknown>)["org"] === "string") && ((v as unknown as Record<string, unknown>)["subject"] === undefined || typeof (v as unknown as Record<string, unknown>)["subject"] === "string") && Object.prototype.hasOwnProperty.call(v, "at") && (typeof (v as unknown as Record<string, unknown>)["at"] === "number" || typeof (v as unknown as Record<string, unknown>)["at"] === "bigint") && Object.prototype.hasOwnProperty.call(v, "payload") && ((typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "ref") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "before") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "after") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "forced") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "commits")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "ref")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "number")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "tag") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "name") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "draft") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "prerelease")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "objectKey") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "actionKind")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "changed")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "sha") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "context") && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "state")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "identity")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "number")) || (typeof (v as unknown as Record<string, unknown>)["payload"] === "object" && (v as unknown as Record<string, unknown>)["payload"] !== null && !Array.isArray((v as unknown as Record<string, unknown>)["payload"]) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Uint8Array) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Map) && !((v as unknown as Record<string, unknown>)["payload"] instanceof Date) && Object.prototype.hasOwnProperty.call((v as unknown as Record<string, unknown>)["payload"], "label")))) { const csilV = v as Event; return [0, toEventCborValue(csilV)]; }
   if (typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Uint8Array) && !(v instanceof Map) && !(v instanceof Date) && Object.prototype.hasOwnProperty.call(v, "subscribed") && (Array.isArray((v as unknown as Record<string, unknown>)["subscribed"]) && ((v as unknown as Record<string, unknown>)["subscribed"] as unknown[]).every((csilFit1: unknown) => typeof csilFit1 === "string"))) { const csilV = v as StreamAck; return [1, toStreamAckCborValue(csilV)]; }
   throw new Error("unencodable StreamMessage union value");
 }
@@ -6715,6 +7264,166 @@ export async function encodeReposGetRoleReply(handler: () => Promise<RepoRoleRes
   }
 }
 
+export async function encodeLabelsListReply(handler: () => Promise<LabelList> | LabelList): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "LabelList", payload: encodeValue(toLabelListCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeLabelsCreateReply(handler: () => Promise<Label> | Label): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Label", payload: encodeValue(toLabelCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeLabelsUpdateReply(handler: () => Promise<Label> | Label): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Label", payload: encodeValue(toLabelCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeLabelsDeleteReply(handler: () => Promise<Ok> | Ok): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Ok", payload: encodeValue(toOkCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeLabelsSetLabelsReply(handler: () => Promise<LabelList> | LabelList): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "LabelList", payload: encodeValue(toLabelListCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeLabelsSetAssigneesReply(handler: () => Promise<Identities> | Identities): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Identities", payload: encodeValue(toIdentitiesCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesOpenReply(handler: () => Promise<Issue> | Issue): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Issue", payload: encodeValue(toIssueCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesGetReply(handler: () => Promise<Issue> | Issue): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Issue", payload: encodeValue(toIssueCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesListReply(handler: () => Promise<IssuePage> | IssuePage): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "IssuePage", payload: encodeValue(toIssuePageCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesUpdateReply(handler: () => Promise<Issue> | Issue): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Issue", payload: encodeValue(toIssueCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesCloseReply(handler: () => Promise<Issue> | Issue): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Issue", payload: encodeValue(toIssueCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesReopenReply(handler: () => Promise<Issue> | Issue): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Issue", payload: encodeValue(toIssueCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesCommentReply(handler: () => Promise<Comment> | Comment): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Comment", payload: encodeValue(toCommentCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesListCommentsReply(handler: () => Promise<ListCommentsResponse> | ListCommentsResponse): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "ListCommentsResponse", payload: encodeValue(toListCommentsResponseCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesEditCommentReply(handler: () => Promise<Comment> | Comment): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Comment", payload: encodeValue(toCommentCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodeIssuesDeleteCommentReply(handler: () => Promise<Ok> | Ok): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "Ok", payload: encodeValue(toOkCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
 export async function encodePullRequestsOpenReply(handler: () => Promise<PullRequest> | PullRequest): Promise<RpcReply> {
   try {
     const value = await handler();
@@ -6849,6 +7558,26 @@ export async function encodePullRequestsDeleteCommentReply(handler: () => Promis
   try {
     const value = await handler();
     return { variant: "Ok", payload: encodeValue(toOkCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodePullRequestsSetDraftReply(handler: () => Promise<PullRequest> | PullRequest): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "PullRequest", payload: encodeValue(toPullRequestCborValue(value)) };
+  } catch (error) {
+    if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
+    throw error;
+  }
+}
+
+export async function encodePullRequestsRequestReviewersReply(handler: () => Promise<PullRequest> | PullRequest): Promise<RpcReply> {
+  try {
+    const value = await handler();
+    return { variant: "PullRequest", payload: encodeValue(toPullRequestCborValue(value)) };
   } catch (error) {
     if (error instanceof ServiceErrorRefusal) return { variant: "ServiceError", payload: encodeValue(toServiceErrorCborValue(error.value)) };
     throw error;
@@ -7815,6 +8544,118 @@ export function resolveRpcReply(service: string, op: string, variant: string | n
       default: throw new Error(`invalid RPC reply variant ${variant}`);
     }
   }
+  if (service === "Labels" && op === "list") {
+    switch (variant) {
+      case "LabelList": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Labels" && op === "create") {
+    switch (variant) {
+      case "Label": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Labels" && op === "update") {
+    switch (variant) {
+      case "Label": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Labels" && op === "delete") {
+    switch (variant) {
+      case "Ok": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Labels" && op === "set-labels") {
+    switch (variant) {
+      case "LabelList": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Labels" && op === "set-assignees") {
+    switch (variant) {
+      case "Identities": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "open") {
+    switch (variant) {
+      case "Issue": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "get") {
+    switch (variant) {
+      case "Issue": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "list") {
+    switch (variant) {
+      case "IssuePage": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "update") {
+    switch (variant) {
+      case "Issue": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "close") {
+    switch (variant) {
+      case "Issue": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "reopen") {
+    switch (variant) {
+      case "Issue": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "comment") {
+    switch (variant) {
+      case "Comment": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "list-comments") {
+    switch (variant) {
+      case "ListCommentsResponse": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "edit-comment") {
+    switch (variant) {
+      case "Comment": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "Issues" && op === "delete-comment") {
+    switch (variant) {
+      case "Ok": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
   if (service === "PullRequests" && op === "open") {
     switch (variant) {
       case "PullRequest": return payload;
@@ -7909,6 +8750,20 @@ export function resolveRpcReply(service: string, op: string, variant: string | n
   if (service === "PullRequests" && op === "delete-comment") {
     switch (variant) {
       case "Ok": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "PullRequests" && op === "set-draft") {
+    switch (variant) {
+      case "PullRequest": return payload;
+      case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
+      default: throw new Error(`invalid RPC reply variant ${variant}`);
+    }
+  }
+  if (service === "PullRequests" && op === "request-reviewers") {
+    switch (variant) {
+      case "PullRequest": return payload;
       case "ServiceError": { const tree = decode(payload); throw new ServiceErrorRefusal(fromServiceErrorCborValue(tree)); }
       default: throw new Error(`invalid RPC reply variant ${variant}`);
     }

@@ -3417,6 +3417,497 @@ def _repo_role_response_from_cbor(data: bytes) -> "RepoRoleResponse":
 RepoRoleResponse.to_cbor = _repo_role_response_to_cbor
 RepoRoleResponse.from_cbor = staticmethod(_repo_role_response_from_cbor)
 
+def _encode_label_value(v: "Label") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["id"] = v.id
+    csil_m["name"] = v.name
+    csil_m["color"] = v.color
+    csil_x = v.description
+    if csil_x is not None:
+        csil_m["description"] = csil_x
+    return csil_m
+
+def _decode_label_value(tree: Any) -> "Label":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return Label(
+        id=_csil_expect_text(tree["id"]),
+        name=_csil_expect_text(tree["name"]),
+        color=_csil_expect_text(tree["color"]),
+        description=(None if tree.get("description") is None else _csil_expect_text(tree["description"])),
+    )
+
+
+def _label_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_label_value(self))
+
+
+def _label_from_cbor(data: bytes) -> "Label":
+    return _decode_label_value(cbor_decode(data))
+
+
+Label.to_cbor = _label_to_cbor
+Label.from_cbor = staticmethod(_label_from_cbor)
+
+def _encode_label_list_value(v: "LabelList") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["labels"] = [_encode_label_value(csil_e) for csil_e in v.labels]
+    return csil_m
+
+def _decode_label_list_value(tree: Any) -> "LabelList":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return LabelList(
+        labels=[_decode_label_value(csil_e) for csil_e in _csil_expect_array(tree["labels"])],
+    )
+
+
+def _label_list_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_label_list_value(self))
+
+
+def _label_list_from_cbor(data: bytes) -> "LabelList":
+    return _decode_label_list_value(cbor_decode(data))
+
+
+LabelList.to_cbor = _label_list_to_cbor
+LabelList.from_cbor = staticmethod(_label_list_from_cbor)
+
+def _encode_create_label_request_value(v: "CreateLabelRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["name"] = v.name
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_x = v.color
+    if csil_x is not None:
+        csil_m["color"] = csil_x
+    csil_x = v.description
+    if csil_x is not None:
+        csil_m["description"] = csil_x
+    return csil_m
+
+def _decode_create_label_request_value(tree: Any) -> "CreateLabelRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return CreateLabelRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        name=_csil_expect_text(tree["name"]),
+        color=(None if tree.get("color") is None else _csil_expect_text(tree["color"])),
+        description=(None if tree.get("description") is None else _csil_expect_text(tree["description"])),
+    )
+
+
+def _create_label_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_create_label_request_value(self))
+
+
+def _create_label_request_from_cbor(data: bytes) -> "CreateLabelRequest":
+    return _decode_create_label_request_value(cbor_decode(data))
+
+
+CreateLabelRequest.to_cbor = _create_label_request_to_cbor
+CreateLabelRequest.from_cbor = staticmethod(_create_label_request_from_cbor)
+
+def _encode_update_label_request_value(v: "UpdateLabelRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["id"] = v.id
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_x = v.name
+    if csil_x is not None:
+        csil_m["name"] = csil_x
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_x = v.color
+    if csil_x is not None:
+        csil_m["color"] = csil_x
+    csil_x = v.description
+    if csil_x is not None:
+        csil_m["description"] = csil_x
+    return csil_m
+
+def _decode_update_label_request_value(tree: Any) -> "UpdateLabelRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return UpdateLabelRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        id=_csil_expect_text(tree["id"]),
+        name=(None if tree.get("name") is None else _csil_expect_text(tree["name"])),
+        color=(None if tree.get("color") is None else _csil_expect_text(tree["color"])),
+        description=(None if tree.get("description") is None else _csil_expect_text(tree["description"])),
+    )
+
+
+def _update_label_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_update_label_request_value(self))
+
+
+def _update_label_request_from_cbor(data: bytes) -> "UpdateLabelRequest":
+    return _decode_update_label_request_value(cbor_decode(data))
+
+
+UpdateLabelRequest.to_cbor = _update_label_request_to_cbor
+UpdateLabelRequest.from_cbor = staticmethod(_update_label_request_from_cbor)
+
+def _encode_label_ref_value(v: "LabelRef") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["id"] = v.id
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    return csil_m
+
+def _decode_label_ref_value(tree: Any) -> "LabelRef":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return LabelRef(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        id=_csil_expect_text(tree["id"]),
+    )
+
+
+def _label_ref_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_label_ref_value(self))
+
+
+def _label_ref_from_cbor(data: bytes) -> "LabelRef":
+    return _decode_label_ref_value(cbor_decode(data))
+
+
+LabelRef.to_cbor = _label_ref_to_cbor
+LabelRef.from_cbor = staticmethod(_label_ref_from_cbor)
+
+def _encode_set_labels_request_value(v: "SetLabelsRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["labels"] = v.labels
+    csil_m["number"] = v.number
+    return csil_m
+
+def _decode_set_labels_request_value(tree: Any) -> "SetLabelsRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return SetLabelsRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        labels=[_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["labels"])],
+    )
+
+
+def _set_labels_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_set_labels_request_value(self))
+
+
+def _set_labels_request_from_cbor(data: bytes) -> "SetLabelsRequest":
+    return _decode_set_labels_request_value(cbor_decode(data))
+
+
+SetLabelsRequest.to_cbor = _set_labels_request_to_cbor
+SetLabelsRequest.from_cbor = staticmethod(_set_labels_request_from_cbor)
+
+def _encode_set_assignees_request_value(v: "SetAssigneesRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["number"] = v.number
+    csil_m["assignees"] = v.assignees
+    return csil_m
+
+def _decode_set_assignees_request_value(tree: Any) -> "SetAssigneesRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return SetAssigneesRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        assignees=[_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["assignees"])],
+    )
+
+
+def _set_assignees_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_set_assignees_request_value(self))
+
+
+def _set_assignees_request_from_cbor(data: bytes) -> "SetAssigneesRequest":
+    return _decode_set_assignees_request_value(cbor_decode(data))
+
+
+SetAssigneesRequest.to_cbor = _set_assignees_request_to_cbor
+SetAssigneesRequest.from_cbor = staticmethod(_set_assignees_request_from_cbor)
+
+def _encode_identities_value(v: "Identities") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["identities"] = [_encode_identity_value(csil_e) for csil_e in v.identities]
+    return csil_m
+
+def _decode_identities_value(tree: Any) -> "Identities":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return Identities(
+        identities=[_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["identities"])],
+    )
+
+
+def _identities_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_identities_value(self))
+
+
+def _identities_from_cbor(data: bytes) -> "Identities":
+    return _decode_identities_value(cbor_decode(data))
+
+
+Identities.to_cbor = _identities_to_cbor
+Identities.from_cbor = staticmethod(_identities_from_cbor)
+
+def _encode_issue_value(v: "Issue") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_x = v.body
+    if csil_x is not None:
+        csil_m["body"] = csil_x
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["state"] = v.state
+    csil_m["title"] = v.title
+    csil_m["author"] = _encode_identity_value(v.author)
+    csil_m["labels"] = [_encode_label_value(csil_e) for csil_e in v.labels]
+    csil_m["number"] = v.number
+    csil_m["comments"] = v.comments
+    csil_m["assignees"] = [_encode_identity_value(csil_e) for csil_e in v.assignees]
+    csil_x = v.closed_at
+    if csil_x is not None:
+        csil_m["closed_at"] = csil_x
+    csil_x = v.closed_by
+    if csil_x is not None:
+        csil_m["closed_by"] = _encode_identity_value(csil_x)
+    csil_m["created_at"] = v.created_at
+    csil_x = v.github_url
+    if csil_x is not None:
+        csil_m["github_url"] = csil_x
+    csil_m["updated_at"] = v.updated_at
+    csil_x = v.github_number
+    if csil_x is not None:
+        csil_m["github_number"] = csil_x
+    return csil_m
+
+def _decode_issue_value(tree: Any) -> "Issue":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return Issue(
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        title=_csil_expect_text(tree["title"]),
+        body=(None if tree.get("body") is None else _csil_expect_text(tree["body"])),
+        author=_decode_identity_value(tree["author"]),
+        state=_csil_expect_text(tree["state"]),
+        labels=[_decode_label_value(csil_e) for csil_e in _csil_expect_array(tree["labels"])],
+        assignees=[_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["assignees"])],
+        comments=_csil_expect_uint(tree["comments"]),
+        created_at=_csil_expect_int(tree["created_at"]),
+        updated_at=_csil_expect_int(tree["updated_at"]),
+        closed_at=(None if tree.get("closed_at") is None else _csil_expect_int(tree["closed_at"])),
+        closed_by=(None if tree.get("closed_by") is None else _decode_identity_value(tree["closed_by"])),
+        github_number=(None if tree.get("github_number") is None else _csil_expect_uint(tree["github_number"])),
+        github_url=(None if tree.get("github_url") is None else _csil_expect_text(tree["github_url"])),
+    )
+
+
+def _issue_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_issue_value(self))
+
+
+def _issue_from_cbor(data: bytes) -> "Issue":
+    return _decode_issue_value(cbor_decode(data))
+
+
+Issue.to_cbor = _issue_to_cbor
+Issue.from_cbor = staticmethod(_issue_from_cbor)
+
+def _encode_issue_ref_value(v: "IssueRef") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["number"] = v.number
+    return csil_m
+
+def _decode_issue_ref_value(tree: Any) -> "IssueRef":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return IssueRef(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+    )
+
+
+def _issue_ref_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_issue_ref_value(self))
+
+
+def _issue_ref_from_cbor(data: bytes) -> "IssueRef":
+    return _decode_issue_ref_value(cbor_decode(data))
+
+
+IssueRef.to_cbor = _issue_ref_to_cbor
+IssueRef.from_cbor = staticmethod(_issue_ref_from_cbor)
+
+def _encode_open_issue_request_value(v: "OpenIssueRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_x = v.body
+    if csil_x is not None:
+        csil_m["body"] = csil_x
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["title"] = v.title
+    csil_x = v.labels
+    if csil_x is not None:
+        csil_m["labels"] = csil_x
+    csil_x = v.assignees
+    if csil_x is not None:
+        csil_m["assignees"] = csil_x
+    return csil_m
+
+def _decode_open_issue_request_value(tree: Any) -> "OpenIssueRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return OpenIssueRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        title=_csil_expect_text(tree["title"]),
+        body=(None if tree.get("body") is None else _csil_expect_text(tree["body"])),
+        labels=(None if tree.get("labels") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["labels"])]),
+        assignees=(None if tree.get("assignees") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["assignees"])]),
+    )
+
+
+def _open_issue_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_open_issue_request_value(self))
+
+
+def _open_issue_request_from_cbor(data: bytes) -> "OpenIssueRequest":
+    return _decode_open_issue_request_value(cbor_decode(data))
+
+
+OpenIssueRequest.to_cbor = _open_issue_request_to_cbor
+OpenIssueRequest.from_cbor = staticmethod(_open_issue_request_from_cbor)
+
+def _encode_list_issues_request_value(v: "ListIssuesRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_x = v.page
+    if csil_x is not None:
+        csil_m["page"] = _encode_page_value(csil_x)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_x = v.label
+    if csil_x is not None:
+        csil_m["label"] = csil_x
+    csil_x = v.state
+    if csil_x is not None:
+        csil_m["state"] = csil_x
+    return csil_m
+
+def _decode_list_issues_request_value(tree: Any) -> "ListIssuesRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return ListIssuesRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        state=(None if tree.get("state") is None else _csil_expect_text(tree["state"])),
+        label=(None if tree.get("label") is None else _csil_expect_text(tree["label"])),
+        page=(None if tree.get("page") is None else _decode_page_value(tree["page"])),
+    )
+
+
+def _list_issues_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_list_issues_request_value(self))
+
+
+def _list_issues_request_from_cbor(data: bytes) -> "ListIssuesRequest":
+    return _decode_list_issues_request_value(cbor_decode(data))
+
+
+ListIssuesRequest.to_cbor = _list_issues_request_to_cbor
+ListIssuesRequest.from_cbor = staticmethod(_list_issues_request_from_cbor)
+
+def _encode_issue_page_value(v: "IssuePage") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["issues"] = [_encode_issue_value(csil_e) for csil_e in v.issues]
+    csil_x = v.next_cursor
+    if csil_x is not None:
+        csil_m["next_cursor"] = csil_x
+    return csil_m
+
+def _decode_issue_page_value(tree: Any) -> "IssuePage":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return IssuePage(
+        issues=[_decode_issue_value(csil_e) for csil_e in _csil_expect_array(tree["issues"])],
+        next_cursor=(None if tree.get("next_cursor") is None else _csil_expect_text(tree["next_cursor"])),
+    )
+
+
+def _issue_page_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_issue_page_value(self))
+
+
+def _issue_page_from_cbor(data: bytes) -> "IssuePage":
+    return _decode_issue_page_value(cbor_decode(data))
+
+
+IssuePage.to_cbor = _issue_page_to_cbor
+IssuePage.from_cbor = staticmethod(_issue_page_from_cbor)
+
+def _encode_update_issue_request_value(v: "UpdateIssueRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_x = v.body
+    if csil_x is not None:
+        csil_m["body"] = csil_x
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_x = v.title
+    if csil_x is not None:
+        csil_m["title"] = csil_x
+    csil_m["number"] = v.number
+    return csil_m
+
+def _decode_update_issue_request_value(tree: Any) -> "UpdateIssueRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return UpdateIssueRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        title=(None if tree.get("title") is None else _csil_expect_text(tree["title"])),
+        body=(None if tree.get("body") is None else _csil_expect_text(tree["body"])),
+    )
+
+
+def _update_issue_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_update_issue_request_value(self))
+
+
+def _update_issue_request_from_cbor(data: bytes) -> "UpdateIssueRequest":
+    return _decode_update_issue_request_value(cbor_decode(data))
+
+
+UpdateIssueRequest.to_cbor = _update_issue_request_to_cbor
+UpdateIssueRequest.from_cbor = staticmethod(_update_issue_request_from_cbor)
+
+def _encode_issue_comment_request_value(v: "IssueCommentRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["body"] = v.body
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["number"] = v.number
+    return csil_m
+
+def _decode_issue_comment_request_value(tree: Any) -> "IssueCommentRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return IssueCommentRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        body=_csil_expect_text(tree["body"]),
+    )
+
+
+def _issue_comment_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_issue_comment_request_value(self))
+
+
+def _issue_comment_request_from_cbor(data: bytes) -> "IssueCommentRequest":
+    return _decode_issue_comment_request_value(cbor_decode(data))
+
+
+IssueCommentRequest.to_cbor = _issue_comment_request_to_cbor
+IssueCommentRequest.from_cbor = staticmethod(_issue_comment_request_from_cbor)
+
 def _encode_pr_head_value(v: "PrHead") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
     csil_m["ref"] = v.ref
@@ -3449,13 +3940,22 @@ def _encode_pull_request_value(v: "PullRequest") -> Dict[Any, Any]:
         csil_m["body"] = csil_x
     csil_m["head"] = _encode_pr_head_value(v.head)
     csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_x = v.draft
+    if csil_x is not None:
+        csil_m["draft"] = csil_x
     csil_m["state"] = v.state
     csil_m["title"] = v.title
     csil_m["author"] = _encode_identity_value(v.author)
+    csil_x = v.labels
+    if csil_x is not None:
+        csil_m["labels"] = [_encode_label_value(csil_e) for csil_e in csil_x]
     csil_m["number"] = v.number
     csil_m["base_ref"] = v.base_ref
     csil_m["base_sha"] = v.base_sha
     csil_m["head_sha"] = v.head_sha
+    csil_x = v.assignees
+    if csil_x is not None:
+        csil_m["assignees"] = [_encode_identity_value(csil_e) for csil_e in csil_x]
     csil_x = v.closed_at
     if csil_x is not None:
         csil_m["closed_at"] = csil_x
@@ -3480,6 +3980,9 @@ def _encode_pull_request_value(v: "PullRequest") -> Dict[Any, Any]:
     csil_x = v.merge_base_sha
     if csil_x is not None:
         csil_m["merge_base_sha"] = csil_x
+    csil_x = v.requested_reviewers
+    if csil_x is not None:
+        csil_m["requested_reviewers"] = [_encode_identity_value(csil_e) for csil_e in csil_x]
     return csil_m
 
 def _decode_pull_request_value(tree: Any) -> "PullRequest":
@@ -3505,6 +4008,10 @@ def _decode_pull_request_value(tree: Any) -> "PullRequest":
         closed_at=(None if tree.get("closed_at") is None else _csil_expect_int(tree["closed_at"])),
         github_number=(None if tree.get("github_number") is None else _csil_expect_uint(tree["github_number"])),
         github_url=(None if tree.get("github_url") is None else _csil_expect_text(tree["github_url"])),
+        draft=(None if tree.get("draft") is None else _csil_expect_bool(tree["draft"])),
+        labels=(None if tree.get("labels") is None else [_decode_label_value(csil_e) for csil_e in _csil_expect_array(tree["labels"])]),
+        assignees=(None if tree.get("assignees") is None else [_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["assignees"])]),
+        requested_reviewers=(None if tree.get("requested_reviewers") is None else [_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["requested_reviewers"])]),
     )
 
 
@@ -3546,6 +4053,64 @@ def _pr_ref_from_cbor(data: bytes) -> "PrRef":
 PrRef.to_cbor = _pr_ref_to_cbor
 PrRef.from_cbor = staticmethod(_pr_ref_from_cbor)
 
+def _encode_set_draft_request_value(v: "SetDraftRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["draft"] = v.draft
+    csil_m["number"] = v.number
+    return csil_m
+
+def _decode_set_draft_request_value(tree: Any) -> "SetDraftRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return SetDraftRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        draft=_csil_expect_bool(tree["draft"]),
+    )
+
+
+def _set_draft_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_set_draft_request_value(self))
+
+
+def _set_draft_request_from_cbor(data: bytes) -> "SetDraftRequest":
+    return _decode_set_draft_request_value(cbor_decode(data))
+
+
+SetDraftRequest.to_cbor = _set_draft_request_to_cbor
+SetDraftRequest.from_cbor = staticmethod(_set_draft_request_from_cbor)
+
+def _encode_request_reviewers_request_value(v: "RequestReviewersRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_m["number"] = v.number
+    csil_m["reviewers"] = v.reviewers
+    return csil_m
+
+def _decode_request_reviewers_request_value(tree: Any) -> "RequestReviewersRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return RequestReviewersRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        repo=_decode_repo_ref_value(tree["repo"]),
+        number=_csil_expect_uint(tree["number"]),
+        reviewers=[_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["reviewers"])],
+    )
+
+
+def _request_reviewers_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_request_reviewers_request_value(self))
+
+
+def _request_reviewers_request_from_cbor(data: bytes) -> "RequestReviewersRequest":
+    return _decode_request_reviewers_request_value(cbor_decode(data))
+
+
+RequestReviewersRequest.to_cbor = _request_reviewers_request_to_cbor
+RequestReviewersRequest.from_cbor = staticmethod(_request_reviewers_request_from_cbor)
+
 def _encode_open_pr_request_value(v: "OpenPrRequest") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
     csil_m["ctx"] = _encode_ctx_value(v.ctx)
@@ -3554,6 +4119,9 @@ def _encode_open_pr_request_value(v: "OpenPrRequest") -> Dict[Any, Any]:
         csil_m["body"] = csil_x
     csil_m["head"] = _encode_pr_head_value(v.head)
     csil_m["repo"] = _encode_repo_ref_value(v.repo)
+    csil_x = v.draft
+    if csil_x is not None:
+        csil_m["draft"] = csil_x
     csil_m["title"] = v.title
     csil_m["base_ref"] = v.base_ref
     return csil_m
@@ -3567,6 +4135,7 @@ def _decode_open_pr_request_value(tree: Any) -> "OpenPrRequest":
         body=(None if tree.get("body") is None else _csil_expect_text(tree["body"])),
         base_ref=_csil_expect_text(tree["base_ref"]),
         head=_decode_pr_head_value(tree["head"]),
+        draft=(None if tree.get("draft") is None else _csil_expect_bool(tree["draft"])),
     )
 
 
@@ -6620,6 +7189,9 @@ RefPayload.from_cbor = staticmethod(_ref_payload_from_cbor)
 
 def _encode_pr_payload_value(v: "PrPayload") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
+    csil_x = v.label
+    if csil_x is not None:
+        csil_m["label"] = _encode_label_value(csil_x)
     csil_x = v.state
     if csil_x is not None:
         csil_m["state"] = csil_x
@@ -6630,6 +7202,9 @@ def _encode_pr_payload_value(v: "PrPayload") -> Dict[Any, Any]:
     csil_x = v.comment
     if csil_x is not None:
         csil_m["comment"] = _encode_comment_value(csil_x)
+    csil_x = v.assignee
+    if csil_x is not None:
+        csil_m["assignee"] = _encode_identity_value(csil_x)
     csil_x = v.base_ref
     if csil_x is not None:
         csil_m["base_ref"] = csil_x
@@ -6654,6 +7229,9 @@ def _encode_pr_payload_value(v: "PrPayload") -> Dict[Any, Any]:
     csil_x = v.pull_request
     if csil_x is not None:
         csil_m["pull_request"] = _encode_pull_request_value(csil_x)
+    csil_x = v.requested_reviewer
+    if csil_x is not None:
+        csil_m["requested_reviewer"] = _encode_identity_value(csil_x)
     return csil_m
 
 def _decode_pr_payload_value(tree: Any) -> "PrPayload":
@@ -6671,6 +7249,9 @@ def _decode_pr_payload_value(tree: Any) -> "PrPayload":
         pull_request=(None if tree.get("pull_request") is None else _decode_pull_request_value(tree["pull_request"])),
         review=(None if tree.get("review") is None else _decode_review_value(tree["review"])),
         comment=(None if tree.get("comment") is None else _decode_comment_value(tree["comment"])),
+        label=(None if tree.get("label") is None else _decode_label_value(tree["label"])),
+        assignee=(None if tree.get("assignee") is None else _decode_identity_value(tree["assignee"])),
+        requested_reviewer=(None if tree.get("requested_reviewer") is None else _decode_identity_value(tree["requested_reviewer"])),
     )
 
 
@@ -6684,6 +7265,76 @@ def _pr_payload_from_cbor(data: bytes) -> "PrPayload":
 
 PrPayload.to_cbor = _pr_payload_to_cbor
 PrPayload.from_cbor = staticmethod(_pr_payload_from_cbor)
+
+def _encode_issue_payload_value(v: "IssuePayload") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_x = v.issue
+    if csil_x is not None:
+        csil_m["issue"] = _encode_issue_value(csil_x)
+    csil_x = v.label
+    if csil_x is not None:
+        csil_m["label"] = _encode_label_value(csil_x)
+    csil_m["number"] = v.number
+    csil_x = v.comment
+    if csil_x is not None:
+        csil_m["comment"] = _encode_comment_value(csil_x)
+    csil_x = v.assignee
+    if csil_x is not None:
+        csil_m["assignee"] = _encode_identity_value(csil_x)
+    csil_x = v.comment_id
+    if csil_x is not None:
+        csil_m["comment_id"] = csil_x
+    return csil_m
+
+def _decode_issue_payload_value(tree: Any) -> "IssuePayload":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return IssuePayload(
+        number=_csil_expect_uint(tree["number"]),
+        issue=(None if tree.get("issue") is None else _decode_issue_value(tree["issue"])),
+        comment_id=(None if tree.get("comment_id") is None else _csil_expect_text(tree["comment_id"])),
+        comment=(None if tree.get("comment") is None else _decode_comment_value(tree["comment"])),
+        label=(None if tree.get("label") is None else _decode_label_value(tree["label"])),
+        assignee=(None if tree.get("assignee") is None else _decode_identity_value(tree["assignee"])),
+    )
+
+
+def _issue_payload_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_issue_payload_value(self))
+
+
+def _issue_payload_from_cbor(data: bytes) -> "IssuePayload":
+    return _decode_issue_payload_value(cbor_decode(data))
+
+
+IssuePayload.to_cbor = _issue_payload_to_cbor
+IssuePayload.from_cbor = staticmethod(_issue_payload_from_cbor)
+
+def _encode_label_payload_value(v: "LabelPayload") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["label"] = _encode_label_value(v.label)
+    csil_x = v.old_name
+    if csil_x is not None:
+        csil_m["old_name"] = csil_x
+    return csil_m
+
+def _decode_label_payload_value(tree: Any) -> "LabelPayload":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return LabelPayload(
+        label=_decode_label_value(tree["label"]),
+        old_name=(None if tree.get("old_name") is None else _csil_expect_text(tree["old_name"])),
+    )
+
+
+def _label_payload_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_label_payload_value(self))
+
+
+def _label_payload_from_cbor(data: bytes) -> "LabelPayload":
+    return _decode_label_payload_value(cbor_decode(data))
+
+
+LabelPayload.to_cbor = _label_payload_to_cbor
+LabelPayload.from_cbor = staticmethod(_label_payload_from_cbor)
 
 def _encode_release_payload_value(v: "ReleasePayload") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
@@ -7000,6 +7651,10 @@ def _encode_event_payload_value(csil_v):
         return [6, _encode_status_payload_value(csil_v)]
     if isinstance(csil_v, MembershipPayload):
         return [7, _encode_membership_payload_value(csil_v)]
+    if isinstance(csil_v, IssuePayload):
+        return [8, _encode_issue_payload_value(csil_v)]
+    if isinstance(csil_v, LabelPayload):
+        return [9, _encode_label_payload_value(csil_v)]
     raise ValueError("csil cbor: value does not match any event_payload variant")
 
 
@@ -7024,6 +7679,10 @@ def _decode_event_payload_value(csil_tree):
         return _decode_status_payload_value(csil_val)
     if csil_idx == 7:
         return _decode_membership_payload_value(csil_val)
+    if csil_idx == 8:
+        return _decode_issue_payload_value(csil_val)
+    if csil_idx == 9:
+        return _decode_label_payload_value(csil_val)
     raise CsilDecodeError("csil cbor: unknown event_payload variant")
 
 
@@ -7529,6 +8188,134 @@ def encode_repos_get_role_reply(handler, *args, **kwargs):
     return "RepoRoleResponse", cbor_encode(_encode_repo_role_response_value(value))
 
 
+def encode_labels_list_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "LabelList", cbor_encode(_encode_label_list_value(value))
+
+
+def encode_labels_create_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Label", cbor_encode(_encode_label_value(value))
+
+
+def encode_labels_update_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Label", cbor_encode(_encode_label_value(value))
+
+
+def encode_labels_delete_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Ok", cbor_encode(_encode_ok_value(value))
+
+
+def encode_labels_set_labels_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "LabelList", cbor_encode(_encode_label_list_value(value))
+
+
+def encode_labels_set_assignees_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Identities", cbor_encode(_encode_identities_value(value))
+
+
+def encode_issues_open_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Issue", cbor_encode(_encode_issue_value(value))
+
+
+def encode_issues_get_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Issue", cbor_encode(_encode_issue_value(value))
+
+
+def encode_issues_list_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "IssuePage", cbor_encode(_encode_issue_page_value(value))
+
+
+def encode_issues_update_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Issue", cbor_encode(_encode_issue_value(value))
+
+
+def encode_issues_close_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Issue", cbor_encode(_encode_issue_value(value))
+
+
+def encode_issues_reopen_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Issue", cbor_encode(_encode_issue_value(value))
+
+
+def encode_issues_comment_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Comment", cbor_encode(_encode_comment_value(value))
+
+
+def encode_issues_list_comments_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "ListCommentsResponse", cbor_encode(_encode_list_comments_response_value(value))
+
+
+def encode_issues_edit_comment_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Comment", cbor_encode(_encode_comment_value(value))
+
+
+def encode_issues_delete_comment_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Ok", cbor_encode(_encode_ok_value(value))
+
+
 def encode_pull_requests_open_reply(handler, *args, **kwargs):
     try:
         value = handler(*args, **kwargs)
@@ -7639,6 +8426,22 @@ def encode_pull_requests_delete_comment_reply(handler, *args, **kwargs):
     except ServiceErrorRefusal as refusal:
         return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
     return "Ok", cbor_encode(_encode_ok_value(value))
+
+
+def encode_pull_requests_set_draft_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "PullRequest", cbor_encode(_encode_pull_request_value(value))
+
+
+def encode_pull_requests_request_reviewers_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "PullRequest", cbor_encode(_encode_pull_request_value(value))
 
 
 def encode_statuses_set_reply(handler, *args, **kwargs):
@@ -8489,6 +9292,118 @@ def resolve_rpc_reply(service, op, variant, payload):
             tree = cbor_decode(payload)
             raise ServiceErrorRefusal(_decode_service_error_value(tree))
         raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Labels", "list"):
+        if variant == "LabelList":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Labels", "create"):
+        if variant == "Label":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Labels", "update"):
+        if variant == "Label":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Labels", "delete"):
+        if variant == "Ok":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Labels", "set-labels"):
+        if variant == "LabelList":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Labels", "set-assignees"):
+        if variant == "Identities":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "open"):
+        if variant == "Issue":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "get"):
+        if variant == "Issue":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "list"):
+        if variant == "IssuePage":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "update"):
+        if variant == "Issue":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "close"):
+        if variant == "Issue":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "reopen"):
+        if variant == "Issue":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "comment"):
+        if variant == "Comment":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "list-comments"):
+        if variant == "ListCommentsResponse":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "edit-comment"):
+        if variant == "Comment":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Issues", "delete-comment"):
+        if variant == "Ok":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
     if (service, op) == ("PullRequests", "open"):
         if variant == "PullRequest":
             return payload
@@ -8582,6 +9497,20 @@ def resolve_rpc_reply(service, op, variant, payload):
         raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
     if (service, op) == ("PullRequests", "delete-comment"):
         if variant == "Ok":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("PullRequests", "set-draft"):
+        if variant == "PullRequest":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("PullRequests", "request-reviewers"):
+        if variant == "PullRequest":
             return payload
         if variant == "ServiceError":
             tree = cbor_decode(payload)

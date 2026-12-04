@@ -2,7 +2,9 @@
 //! Field names follow the contract; the payload carries a `type` tag.
 
 use serde_json::{json, Value as Json};
-use vcsstar_types::{Comment, Event, EventPayload, Identity, PullRequest, RepoRef, Review};
+use vcsstar_types::{
+    Comment, Event, EventPayload, Identity, Issue, Label, PullRequest, RepoRef, Review,
+};
 
 pub fn event_to_json(e: &Event) -> Json {
     let payload = match &e.payload {
@@ -25,6 +27,9 @@ pub fn event_to_json(e: &Event) -> Json {
             "pull_request": p.pull_request.as_ref().map(pull_request),
             "review": p.review.as_ref().map(review),
             "comment": p.comment.as_ref().map(comment),
+            "label": p.label.as_ref().map(label),
+            "assignee": p.assignee.as_ref().map(identity),
+            "requested_reviewer": p.requested_reviewer.as_ref().map(identity),
         }),
         EventPayload::Variant3(p) => json!({
             "type": "release", "tag": p.tag, "name": p.name, "body": p.body,
@@ -41,6 +46,15 @@ pub fn event_to_json(e: &Event) -> Json {
         }),
         EventPayload::Variant7(p) => json!({
             "type": "membership", "identity": p.identity, "role": p.role, "team": p.team,
+        }),
+        EventPayload::Variant8(p) => json!({
+            "type": "issue", "number": p.number, "issue": p.issue.as_ref().map(issue),
+            "comment_id": p.comment_id, "comment": p.comment.as_ref().map(comment),
+            "label": p.label.as_ref().map(label),
+            "assignee": p.assignee.as_ref().map(identity),
+        }),
+        EventPayload::Variant9(p) => json!({
+            "type": "label", "label": label(&p.label), "old_name": p.old_name,
         }),
     };
     json!({
@@ -77,6 +91,26 @@ fn pull_request(p: &PullRequest) -> Json {
         "merged_commit": p.merged_commit, "merged_by": p.merged_by.as_ref().map(identity),
         "created_at": p.created_at, "updated_at": p.updated_at, "closed_at": p.closed_at,
         "github_number": p.github_number, "github_url": p.github_url,
+        "draft": p.draft.unwrap_or(false),
+        "labels": p.labels.iter().flatten().map(label).collect::<Vec<_>>(),
+        "assignees": p.assignees.iter().flatten().map(identity).collect::<Vec<_>>(),
+        "requested_reviewers": p.requested_reviewers.iter().flatten().map(identity).collect::<Vec<_>>(),
+    })
+}
+
+fn label(l: &Label) -> Json {
+    json!({"id": l.id, "name": l.name, "color": l.color, "description": l.description})
+}
+
+fn issue(i: &Issue) -> Json {
+    json!({
+        "repo": repo_ref(&i.repo), "number": i.number, "title": i.title, "body": i.body,
+        "author": identity(&i.author), "state": i.state,
+        "labels": i.labels.iter().map(label).collect::<Vec<_>>(),
+        "assignees": i.assignees.iter().map(identity).collect::<Vec<_>>(),
+        "comments": i.comments, "created_at": i.created_at, "updated_at": i.updated_at,
+        "closed_at": i.closed_at, "closed_by": i.closed_by.as_ref().map(identity),
+        "github_number": i.github_number, "github_url": i.github_url,
     })
 }
 

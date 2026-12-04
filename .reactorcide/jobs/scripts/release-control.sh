@@ -2,7 +2,7 @@
 . "$(dirname "$0")/release-common.sh"
 
 if [[ $RELEASE_STEP == tag ]]; then
-    # The main workflow runs for a VCSStar push. Compare and tag on VCSStar, not
+    # The main workflow runs for a VcsStar push. Compare and tag on VcsStar, not
     # on the GitHub mirror: the mirror can be behind the tested commit.
     [[ ${REACTORCIDE_CI_SOURCE_URL:-} == "$native_url" ]]
     [[ $(git rev-parse HEAD) == "$REACTORCIDE_SHA" ]]
@@ -19,10 +19,10 @@ if [[ $RELEASE_STEP == tag ]]; then
     main=$(git rev-parse FETCH_HEAD)
     if [[ $main != "$REACTORCIDE_SHA" ]]; then
         if git merge-base --is-ancestor "$REACTORCIDE_SHA" "$main"; then
-            echo "VCSStar main moved to $main. That commit has its own release check."
+            echo "VcsStar main moved to $main. That commit has its own release check."
             exit 0
         fi
-        echo "The tested commit $REACTORCIDE_SHA is not on VCSStar main ($main)." >&2
+        echo "The tested commit $REACTORCIDE_SHA is not on VcsStar main ($main)." >&2
         exit 1
     fi
     curl -fsSL --retry 3 https://github.com/catalystcommunity/semver-tags/releases/download/v0.6.0/semver-tags.tar.gz |
@@ -38,7 +38,7 @@ PY
 )
     if [[ -z $tag ]]; then echo "No release due."; exit 0; fi
     version=$(release_version "$tag")
-    # VCSStar sends the tag event that starts the release workflow. Its mirror
+    # VcsStar sends the tag event that starts the release workflow. Its mirror
     # exports both tags to GitHub.
     git push --atomic "$native_url" "$REACTORCIDE_SHA:refs/tags/$tag" \
         "$REACTORCIDE_SHA:refs/tags/clients/go/v$version"

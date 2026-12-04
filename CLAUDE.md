@@ -301,7 +301,7 @@ helm/                    chart for the catalyst cluster
 - `Item::equivalent` compares `star::comparable` data: derived fields
   removed (`star::DERIVED`: a PR's `base_sha`, which each system records
   for itself), body end and title trimmed (GitHub and `remote::clean`
-  trim), the `[VCSStar: author]` status attribution removed, and
+  trim), the `[VcsStar: author]` status attribution (or the older `[VCSStar: author]`) removed, and
   `github:<deleted>` as an empty `head_remote`. An import keeps the
   local `base_sha` of an open PR unless the import moves its head.
   `star::settled` decides two changed sides by rule: at first contact
@@ -363,6 +363,34 @@ helm/                    chart for the catalyst cluster
   The assigned resolver also needs repository read access. Account link
   changes reject act-as bearers and require `tokens:manage` on API tokens.
 - See `docs/gitlab.md` for setup, API operations, and prototype limits.
+
+## Issues, labels, drafts, assignees, requested reviewers
+
+- `services/issues.rs` (Issues and Labels services; migration 32). Issues
+  and pull requests use one number sequence (`pr_counters`,
+  `issues::next_number`). Labels are unique per repository with case
+  ignored. Writes need `pr:write`; labels, assignees, and other people's
+  issues need repository write. `PullRequests/set-draft` and
+  `request-reviewers` are for the author or a writer. `check_gates`
+  refuses a draft. A review deletes the review request of its reviewer.
+- Sync kinds `issue`, `label`, and comments with parent `issue:<id>`. PR
+  and issue data carry `labels` (names), `assignees` and `reviewers`
+  (identity ids, sorted), and `draft`. `comparable` treats an absent
+  attribute as blank, so old baselines do not conflict. Remote ids:
+  `issue:<n>`, `issue-comment:<n>:<id>`, `label:<github id>`. GitHub only;
+  GitLab returns skipped. See `docs/gitlab.md` (Issues, labels, and
+  drafts; GitLab quirks).
+- `remote::github_write_attributes` costs a call only for a changed part.
+  Draft changes use GraphQL. Never hold a pooled connection across a
+  GitHub call: each call records lane health on its own connection.
+- Events: `issue_*`, `label_*`, `pr_labeled`/`unlabeled`/`assigned`/
+  `unassigned`/`review_requested`/`review_request_removed`/
+  `ready_for_review`/`converted_to_draft`. `outbox::emit` adds the issue
+  record (`issues::complete_payload`). Add a new kind to
+  `hooks::EVENT_KINDS` and `item::covered`.
+- The name is written "VcsStar". Text that VcsStar compares accepts the
+  older "VCSStar" too (status attribution, history stand-in titles,
+  summary bodies).
 
 The sections below also describe legacy GitHub operations. Their old
 mapping and echo rules apply only before connection adoption.

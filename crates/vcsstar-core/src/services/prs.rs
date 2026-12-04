@@ -7,7 +7,7 @@
 use diesel::prelude::*;
 use time::OffsetDateTime;
 use vcsstar_db::models::{Identity, Org as OrgRow, Repo as RepoRow};
-use vcsstar_db::schema::{identities, pr_comments, pr_counters, pr_reviews, pull_requests, repos};
+use vcsstar_db::schema::{identities, pr_comments, pr_reviews, pull_requests, repos};
 use vcsstar_db::DbConn;
 use vcsstar_store::refs::{self, RefUpdate};
 use vcsstar_types::{
@@ -20,7 +20,7 @@ use vcsstar_vcs::{CommitMsg, Env, MergeKind, MergeOutcome, RevId};
 use crate::authz::{self, RepoRole};
 use crate::outbox::{self, Emit};
 use crate::principal::{identity_to_wire, Principal, ReqCtx};
-use crate::services::{keys::AllowedSigners, repos as repo_svc, statuses};
+use crate::services::{issues, keys::AllowedSigners, repos as repo_svc, statuses};
 use crate::{instance_keys, push, to_ms, vcs, App, Code, Error};
 
 #[derive(Debug, Clone, Queryable, Selectable)]
@@ -50,6 +50,8 @@ pub struct PrRow {
     pub github_number: Option<i32>,
     /// GitHub's `updated_at` of the pull request as last applied here.
     pub github_updated_at: Option<OffsetDateTime>,
+    /// A draft cannot merge.
+    pub draft: bool,
 }
 
 pub fn head_ref_name(n: i32) -> String {
@@ -138,6 +140,25 @@ pub(crate) fn to_wire(
                 .map(|s| format!("https://github.com/{}/pull/{n}", s.github_repo)),
             None => None,
         },
+        draft: Some(pr.draft),
+        labels: Some(
+            issues::labels_of(conn, issues::Target::Pr(pr.id))?
+                .iter()
+                .map(issues::label_wire)
+                .collect(),
+        ),
+        assignees: Some(
+            issues::assignees_of(conn, issues::Target::Pr(pr.id))?
+                .iter()
+                .map(identity_to_wire)
+                .collect(),
+        ),
+        requested_reviewers: Some(
+            issues::reviewers_of(conn, pr.id)?
+                .iter()
+                .map(identity_to_wire)
+                .collect(),
+        ),
     })
 }
 
@@ -199,6 +220,9 @@ pub(crate) fn pr_event_about<'a>(
             pull_request: None,
             review: None,
             comment: None,
+            label: None,
+            assignee: None,
+            requested_reviewer: None,
         }),
     }
 }
@@ -445,17 +469,7 @@ pub fn open(app: &App, ctx: &ReqCtx, req: OpenPrRequest) -> Result<PullRequest, 
     let _ = head_org;
     let pr = conn.transaction::<PrRow, Error, _>(|conn| {
         snapshot_head(app, conn, &repo, &dir, &head_repo, &head_sha)?;
-        let number: i32 = diesel::insert_into(pr_counters::table)
-            .values((
-                pr_counters::repo_id.eq(repo.id),
-                pr_counters::next_number.eq(2),
-            ))
-            .on_conflict(pr_counters::repo_id)
-            .do_update()
-            .set(pr_counters::next_number.eq(pr_counters::next_number + 1))
-            .returning(pr_counters::next_number)
-            .get_result::<i32>(conn)?
-            - 1;
+        let number = issues::next_number(conn, repo.id)?;
         let pr: PrRow = diesel::insert_into(pull_requests::table)
             .values((
                 pull_requests::id.eq(vcsstar_db::new_id()),
@@ -469,6 +483,7 @@ pub fn open(app: &App, ctx: &ReqCtx, req: OpenPrRequest) -> Result<PullRequest, 
                 pull_requests::base_ref.eq(&base_ref),
                 pull_requests::head_sha.eq(&head_sha.0),
                 pull_requests::base_sha.eq(&base_sha.0),
+                pull_requests::draft.eq(req.draft.unwrap_or(false)),
             ))
             .returning(PrRow::as_returning())
             .get_result(conn)?;
@@ -852,6 +867,9 @@ pub fn review(app: &App, ctx: &ReqCtx, req: ReviewRequest) -> Result<Review, Err
         diesel::update(pull_requests::table.find(pr.id))
             .set(pull_requests::updated_at.eq(OffsetDateTime::now_utc()))
             .execute(conn)?;
+        // A review answers the request for it, as on GitHub.
+        diesel::delete(vcsstar_db::schema::pr_review_requests::table.find((pr.id, p.identity.id)))
+            .execute(conn)?;
         outbox::emit(
             conn,
             pr_event_about(&org, &repo, Some(p), "pr_review", &pr, None, Some(row.id)),
@@ -968,6 +986,12 @@ fn check_gates(
     kind: MergeKind,
     actor: &crate::principal::Principal,
 ) -> Result<(), Error> {
+    if pr.draft {
+        return Err(Error::new(
+            Code::PreconditionFailed,
+            "a draft pull request cannot merge; mark it ready for review first",
+        ));
+    }
     let protections = repo_svc::protections_for(conn, repo.id)?;
     let matching: Vec<_> = protections
         .iter()
@@ -1656,4 +1680,96 @@ pub fn delete_comment(
         Ok(())
     })?;
     Ok(vcsstar_types::Ok { ok: true })
+}
+
+/// Mark a pull request as a draft or as ready for review. The author or a
+/// writer may do it.
+pub fn set_draft(
+    app: &App,
+    ctx: &ReqCtx,
+    req: vcsstar_types::SetDraftRequest,
+) -> Result<PullRequest, Error> {
+    let p = ctx.require()?;
+    p.require_scope("pr:write")?;
+    let (mut conn, org, repo, pr, role) = open_pr(app, ctx, &req.repo, req.number, RepoRole::Read)?;
+    if pr.author_identity_id != p.identity.id && role < RepoRole::Write {
+        return Err(Error::forbidden(
+            "only the author or a writer may change the draft state",
+        ));
+    }
+    if pr.state != "open" {
+        return Err(Error::new(
+            Code::PreconditionFailed,
+            format!("pull request is {}", pr.state),
+        ));
+    }
+    if pr.draft == req.draft {
+        return to_wire(&mut conn, &org, &repo, &pr);
+    }
+    let updated = conn.transaction::<PrRow, Error, _>(|conn| {
+        let u: PrRow = diesel::update(pull_requests::table.find(pr.id))
+            .set((
+                pull_requests::draft.eq(req.draft),
+                pull_requests::updated_at.eq(OffsetDateTime::now_utc()),
+            ))
+            .returning(PrRow::as_returning())
+            .get_result(conn)?;
+        let kind = if req.draft {
+            "pr_converted_to_draft"
+        } else {
+            "pr_ready_for_review"
+        };
+        outbox::emit(conn, pr_event(&org, &repo, Some(p), kind, &u))?;
+        Ok(u)
+    })?;
+    to_wire(&mut conn, &org, &repo, &updated)
+}
+
+/// Replace the requested reviewers of a pull request. The author or a
+/// writer may do it. The author cannot be a requested reviewer.
+pub fn request_reviewers(
+    app: &App,
+    ctx: &ReqCtx,
+    req: vcsstar_types::RequestReviewersRequest,
+) -> Result<PullRequest, Error> {
+    let p = ctx.require()?;
+    p.require_scope("pr:write")?;
+    let (mut conn, org, repo, pr, role) = open_pr(app, ctx, &req.repo, req.number, RepoRole::Read)?;
+    if pr.author_identity_id != p.identity.id && role < RepoRole::Write {
+        return Err(Error::forbidden(
+            "only the author or a writer may request reviewers",
+        ));
+    }
+    let ids = issues::identities_for(&mut conn, &req.reviewers)?;
+    if ids.contains(&pr.author_identity_id) {
+        return Err(Error::invalid(
+            "the author cannot review their own pull request",
+        ));
+    }
+    let updated = conn.transaction::<PrRow, Error, _>(|conn| {
+        let (added, removed) = issues::set_reviewers(conn, pr.id, &ids, Some(p.identity.id))?;
+        if added.is_empty() && removed.is_empty() {
+            return Ok(pr.clone());
+        }
+        diesel::update(pull_requests::table.find(pr.id))
+            .set(pull_requests::updated_at.eq(OffsetDateTime::now_utc()))
+            .execute(conn)?;
+        issues::emit_attribute_changes(
+            conn,
+            &org,
+            &repo,
+            Some(p),
+            None,
+            issues::Target::Pr(pr.id),
+            (&[], &[]),
+            (&[], &[]),
+            (&added, &removed),
+        )?;
+        pull_requests::table
+            .find(pr.id)
+            .select(PrRow::as_select())
+            .first(conn)
+            .map_err(Into::into)
+    })?;
+    to_wire(&mut conn, &org, &repo, &updated)
 }

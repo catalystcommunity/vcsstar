@@ -1,10 +1,10 @@
 # vcsstar architecture
 
-VCSStar stores code and collaboration records. One repository can connect
+VcsStar stores code and collaboration records. One repository can connect
 to multiple GitHub and GitLab repositories. Changes from any connected
 system can reach every configured destination. Each system keeps control
 of its authentication, authorization, visibility, and protection rules.
-Other VCSStar instances are future destinations.
+Other VcsStar instances are future destinations.
 
 The [sync guide](gitlab.md) describes setup, conflicts, history, and API
 limits. GitLab.com and self-hosted GitLab use REST API v4 and HTTPS Git.
@@ -131,7 +131,7 @@ sequenceDiagram
 flowchart LR
     GH[GitHub] <--> W[Connection workers]
     GL[GitLab] <--> W
-    W <--> P[(VCSStar records and Git history)]
+    W <--> P[(VcsStar records and Git history)]
     U[Local API and Git changes] --> P
     P --> O[Transactional outbox]
     O --> Q[corndogs tasks]
@@ -146,6 +146,12 @@ direction retains its accepted copies. The worker checks the current
 switches before each item. An item already in progress can finish. Each object has a local record and a mapping at each destination.
 The worker compares both sides with their own accepted copies. This permits
 a full native record and a remote summary to differ without an echo loop.
+
+Synced records: settings, branches, tags, pull requests, comments,
+reviews, statuses, and (GitHub only) issues, issue comments, labels,
+assignees, requested reviewers, and draft state. The worker reads labels
+and assignees from the request and issue lists that it reads already, so
+they cost no extra read calls.
 
 A conflict uses a preferred source or waits for an assigned identity or
 team. Only that item stops. The worker applies each native change with its
@@ -334,18 +340,18 @@ preserves its internal identity ID, removes password access, and revokes
 old credentials. A database trigger prevents local-login restoration.
 Local identity coordinates are not proof of a LinkKeys identity.
 
-VCSStar-to-VCSStar transport remains unimplemented. Its trust contract
+VcsStar-to-VcsStar transport remains unimplemented. Its trust contract
 must authenticate metadata about objects and events through LinkKeys.
 It must not infer identity from Git author fields or require attested Git
 commit signatures. GitHub and GitLab use their own provider credentials.
 
 ## LinkKeys trust-guard integration
 
-VCSStar stores review head and base SHAs, an optional approval scope, and
+VcsStar stores review head and base SHAs, an optional approval scope, and
 review invalidation state. These fields do not complete the Reactorcide
 approval integration. That integration remains unimplemented.
 
-The Reactorcide provider adapter must convert an approved VCSStar review
+The Reactorcide provider adapter must convert an approved VcsStar review
 into a coordinator approval. It must verify the reviewer's LinkKeys
 identity and resolve membership in the provider-neutral group
 `reactorcide_group:linkkeys-trust-maintainers`. The approval must name the
@@ -366,9 +372,9 @@ Agree on the Reactorcide provider and approval contract. Implement the
 adapter, group resolution, content approval handling, and evaluation after
 approval. Verify that a maintainer's scoped approval reaches the LinkKeys
 trust guard with the current head and base SHAs. Verify that stale or
-unauthorized approvals are refused before using VCSStar as the job source.
+unauthorized approvals are refused before using VcsStar as the job source.
 Implement and verify LinkKeys-authenticated metadata before enabling
-VCSStar-to-VCSStar exchange.
+VcsStar-to-VcsStar exchange.
 
 ## Where to read more
 

@@ -26,6 +26,8 @@
   .hint { color: var(--text-3); font-size: 0.85rem; margin-top: 0.15rem; }
   .pr-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
   .pr-number { font-weight: 400; }
+  .label-chips { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin-inline-start: 0.4rem; vertical-align: middle; }
+  .label-chip { display: inline-flex; align-items: center; min-height: 1.3rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
 
   /* Sections */
   .section { margin-top: 2.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); display: grid; gap: 1rem; }

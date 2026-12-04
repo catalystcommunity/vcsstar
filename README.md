@@ -1,8 +1,8 @@
 # vcsstar
 
-VCSStar is a self-hosted collaboration platform for Git. One repository
+VcsStar is a self-hosted collaboration platform for Git. One repository
 can connect to multiple GitHub and GitLab repositories. People can change
-code and collaboration records in any connected system. VCSStar sends
+code and collaboration records in any connected system. VcsStar sends
 those changes to the other destinations under the repository conflict
 policy. Protected branches accept updates from one configured authority.
 Each destination keeps control of its own access rules.
@@ -28,6 +28,11 @@ Each destination keeps control of its own access rules.
 - Conflict policies select a preferred source or an assigned resolver.
   Conflicts stop only the affected item. See [GitLab and sync setup](docs/gitlab.md)
   for setup, API operations, and prototype limits.
+- Issues and labels. Issues and pull requests use one number sequence.
+  Pull requests and issues have labels and assignees. Pull requests also
+  have requested reviewers and a draft state; a draft cannot merge. These
+  records sync with GitHub in both directions with few API calls. Every
+  change writes an outbox event, which webhooks and the event stream send.
 - Forks into any organization on the instance and pull requests back from
   them; side by side or in-line diffs with syntax highlighting; rendered
   markdown and mermaid diagrams.
@@ -181,11 +186,11 @@ tools/csilgen.sh check      # drift check, also run in CI
 
 After the checks on `main` pass, `semver-tags` uses the conventional
 commits to select the Vcsstar version. The tag job compares the tested
-commit with `main` on VCSStar, not on the GitHub mirror, because the
-mirror can be behind. If VCSStar `main` is at a newer commit, that commit
+commit with `main` on VcsStar, not on the GitHub mirror, because the
+mirror can be behind. If VcsStar `main` is at a newer commit, that commit
 gets its own release check. The job pushes `vcsstar/vX.Y.Z` and
-`clients/go/vX.Y.Z` to the same commit on VCSStar in one Git operation.
-The VCSStar tag event starts the release workflow, and the mirror exports
+`clients/go/vX.Y.Z` to the same commit on VcsStar in one Git operation.
+The VcsStar tag event starts the release workflow, and the mirror exports
 the tags to GitHub. The prepare job waits up to 30 minutes for the GitHub
 tag at the same commit, then makes the draft GitHub release. The Vcsstar
 tag starts six CLI builds and one server image build. The publish job
