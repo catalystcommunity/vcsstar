@@ -6624,6 +6624,12 @@ def _encode_pr_payload_value(v: "PrPayload") -> Dict[Any, Any]:
     if csil_x is not None:
         csil_m["state"] = csil_x
     csil_m["number"] = v.number
+    csil_x = v.review
+    if csil_x is not None:
+        csil_m["review"] = _encode_review_value(csil_x)
+    csil_x = v.comment
+    if csil_x is not None:
+        csil_m["comment"] = _encode_comment_value(csil_x)
     csil_x = v.base_ref
     if csil_x is not None:
         csil_m["base_ref"] = csil_x
@@ -6645,6 +6651,9 @@ def _encode_pr_payload_value(v: "PrPayload") -> Dict[Any, Any]:
     csil_x = v.merge_kind
     if csil_x is not None:
         csil_m["merge_kind"] = csil_x
+    csil_x = v.pull_request
+    if csil_x is not None:
+        csil_m["pull_request"] = _encode_pull_request_value(csil_x)
     return csil_m
 
 def _decode_pr_payload_value(tree: Any) -> "PrPayload":
@@ -6659,6 +6668,9 @@ def _decode_pr_payload_value(tree: Any) -> "PrPayload":
         merge_kind=(None if tree.get("merge_kind") is None else _csil_expect_text(tree["merge_kind"])),
         comment_id=(None if tree.get("comment_id") is None else _csil_expect_text(tree["comment_id"])),
         review_id=(None if tree.get("review_id") is None else _csil_expect_text(tree["review_id"])),
+        pull_request=(None if tree.get("pull_request") is None else _decode_pull_request_value(tree["pull_request"])),
+        review=(None if tree.get("review") is None else _decode_review_value(tree["review"])),
+        comment=(None if tree.get("comment") is None else _decode_comment_value(tree["comment"])),
     )
 
 
@@ -6763,6 +6775,12 @@ def _encode_status_payload_value(v: "StatusPayload") -> Dict[Any, Any]:
     csil_m["sha"] = v.sha
     csil_m["state"] = v.state
     csil_m["context"] = v.context
+    csil_x = v.target_url
+    if csil_x is not None:
+        csil_m["target_url"] = csil_x
+    csil_x = v.description
+    if csil_x is not None:
+        csil_m["description"] = csil_x
     return csil_m
 
 def _decode_status_payload_value(tree: Any) -> "StatusPayload":
@@ -6771,6 +6789,8 @@ def _decode_status_payload_value(tree: Any) -> "StatusPayload":
         sha=_csil_expect_text(tree["sha"]),
         context=_csil_expect_text(tree["context"]),
         state=_csil_expect_text(tree["state"]),
+        target_url=(None if tree.get("target_url") is None else _csil_expect_text(tree["target_url"])),
+        description=(None if tree.get("description") is None else _csil_expect_text(tree["description"])),
     )
 
 

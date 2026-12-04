@@ -125,6 +125,8 @@ pub fn set(app: &App, ctx: &ReqCtx, req: SetStatusRequest) -> Result<CommitStatu
                     sha: req.sha.clone(),
                     context: req.context.clone(),
                     state: req.state.clone(),
+                    target_url: req.target_url.clone(),
+                    description: req.description.clone(),
                 }),
             },
         )?;

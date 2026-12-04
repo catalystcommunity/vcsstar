@@ -3394,12 +3394,30 @@ fn members_can_create_empty_github_repositories_and_sync_native_pr_events_once()
         assert_eq!(origin.as_deref(), Some(c.id.as_str()));
         let event = t::decode_event(&bytes).unwrap();
         assert!(event.actor.is_some());
-        let t::EventPayload::Variant2(data) = event.payload else {
+        let t::EventPayload::Variant2(data) = &event.payload else {
             panic!("expected pull request event")
         };
         assert_eq!(data.head_sha.as_deref(), Some(head.as_str()));
         assert_eq!(data.comment_id.is_some(), kind == "pr_comment");
         assert_eq!(data.review_id.is_some(), kind == "pr_review");
+        // The event carries the records, as a GitHub event does.
+        let pr = data.pull_request.as_ref().expect("pull request record");
+        assert_eq!(pr.title, "Add feature");
+        assert!(pr.body.as_deref().unwrap_or("").contains("Please merge"));
+        assert!(pr.head.r#ref.ends_with("feat"));
+        assert_eq!(
+            data.comment.as_ref().map(|c| c.body.as_str()),
+            (kind == "pr_comment").then_some("/reactorcide accept new")
+        );
+        let review = data.review.as_ref();
+        assert_eq!(review.is_some(), kind == "pr_review");
+        if let Some(review) = review {
+            assert_eq!(review.state, "approved");
+            assert_eq!(review.body.as_deref(), Some("checked"));
+        }
+        let hook = vcsstar_core::events_json::event_to_json(&event);
+        assert_eq!(hook["payload"]["pull_request"]["title"], "Add feature");
+        assert!(hook["payload"]["pull_request"]["author"]["user_id"].is_string());
     }
     drop(db);
     // GitHub moves the target ref and closes the PR in the same merge. Ref

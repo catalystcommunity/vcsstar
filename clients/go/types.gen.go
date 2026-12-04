@@ -1587,15 +1587,18 @@ type RefPayload struct {
 
 // PrPayload represents a structured data type
 type PrPayload struct {
-	BaseSha   *string `json:"base_sha,omitempty" yaml:"base_sha,omitempty"`
-	MergeSha  *string `json:"merge_sha,omitempty" yaml:"merge_sha,omitempty"`
-	Number    uint64  `json:"number" yaml:"number"`
-	HeadSha   *string `json:"head_sha,omitempty" yaml:"head_sha,omitempty"`
-	BaseRef   *string `json:"base_ref,omitempty" yaml:"base_ref,omitempty"`
-	State     *string `json:"state,omitempty" yaml:"state,omitempty"`
-	MergeKind *string `json:"merge_kind,omitempty" yaml:"merge_kind,omitempty"`
-	CommentId *string `json:"comment_id,omitempty" yaml:"comment_id,omitempty"`
-	ReviewId  *string `json:"review_id,omitempty" yaml:"review_id,omitempty"`
+	BaseSha     *string      `json:"base_sha,omitempty" yaml:"base_sha,omitempty"`
+	MergeSha    *string      `json:"merge_sha,omitempty" yaml:"merge_sha,omitempty"`
+	Number      uint64       `json:"number" yaml:"number"`
+	HeadSha     *string      `json:"head_sha,omitempty" yaml:"head_sha,omitempty"`
+	BaseRef     *string      `json:"base_ref,omitempty" yaml:"base_ref,omitempty"`
+	State       *string      `json:"state,omitempty" yaml:"state,omitempty"`
+	MergeKind   *string      `json:"merge_kind,omitempty" yaml:"merge_kind,omitempty"`
+	CommentId   *string      `json:"comment_id,omitempty" yaml:"comment_id,omitempty"`
+	ReviewId    *string      `json:"review_id,omitempty" yaml:"review_id,omitempty"`
+	PullRequest *PullRequest `json:"pull_request,omitempty" yaml:"pull_request,omitempty"`
+	Review      *Review      `json:"review,omitempty" yaml:"review,omitempty"`
+	Comment     *Comment     `json:"comment,omitempty" yaml:"comment,omitempty"`
 }
 
 // ReleasePayload represents a structured data type
@@ -1621,9 +1624,11 @@ type SettingsPayload struct {
 
 // StatusPayload represents a structured data type
 type StatusPayload struct {
-	Sha     string `json:"sha" yaml:"sha"`
-	Context string `json:"context" yaml:"context"`
-	State   string `json:"state" yaml:"state"`
+	Sha         string  `json:"sha" yaml:"sha"`
+	Context     string  `json:"context" yaml:"context"`
+	State       string  `json:"state" yaml:"state"`
+	TargetUrl   *string `json:"target_url,omitempty" yaml:"target_url,omitempty"`
+	Description *string `json:"description,omitempty" yaml:"description,omitempty"`
 }
 
 // MembershipPayload represents a structured data type

@@ -6684,6 +6684,9 @@ class PrPayload:
     merge_kind: Optional[str] = None
     comment_id: Optional[str] = None
     review_id: Optional[str] = None
+    pull_request: Optional[PullRequest] = None
+    review: Optional[Review] = None
+    comment: Optional[Comment] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -6705,12 +6708,18 @@ class PrPayload:
             result['comment_id'] = self.comment_id
         if hasattr(self, 'review_id') and self.review_id is not None:
             result['review_id'] = self.review_id
+        if hasattr(self, 'pull_request') and self.pull_request is not None:
+            result['pull_request'] = self.pull_request.to_dict()
+        if hasattr(self, 'review') and self.review is not None:
+            result['review'] = self.review.to_dict()
+        if hasattr(self, 'comment') and self.comment is not None:
+            result['comment'] = self.comment.to_dict()
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PrPayload':
         """Create instance from dictionary."""
-        return cls(base_sha=data.get('base_sha'), merge_sha=data.get('merge_sha'), number=data.get('number'), head_sha=data.get('head_sha'), base_ref=data.get('base_ref'), state=data.get('state'), merge_kind=data.get('merge_kind'), comment_id=data.get('comment_id'), review_id=data.get('review_id'))
+        return cls(base_sha=data.get('base_sha'), merge_sha=data.get('merge_sha'), number=data.get('number'), head_sha=data.get('head_sha'), base_ref=data.get('base_ref'), state=data.get('state'), merge_kind=data.get('merge_kind'), comment_id=data.get('comment_id'), review_id=data.get('review_id'), pull_request=(None if data.get('pull_request') is None else PullRequest.from_dict(data['pull_request'])), review=(None if data.get('review') is None else Review.from_dict(data['review'])), comment=(None if data.get('comment') is None else Comment.from_dict(data['comment'])))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -6820,6 +6829,8 @@ class StatusPayload:
     sha: str
     context: str
     state: str
+    target_url: Optional[str] = None
+    description: Optional[str] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -6829,12 +6840,16 @@ class StatusPayload:
             result['context'] = self.context
         if hasattr(self, 'state') and self.state is not None:
             result['state'] = self.state
+        if hasattr(self, 'target_url') and self.target_url is not None:
+            result['target_url'] = self.target_url
+        if hasattr(self, 'description') and self.description is not None:
+            result['description'] = self.description
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'StatusPayload':
         """Create instance from dictionary."""
-        return cls(sha=data.get('sha'), context=data.get('context'), state=data.get('state'))
+        return cls(sha=data.get('sha'), context=data.get('context'), state=data.get('state'), target_url=data.get('target_url'), description=data.get('description'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

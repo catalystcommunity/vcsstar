@@ -1852,6 +1852,10 @@ export interface RefPayload {
 /**
  * `comment_id` on `pr_comment`, `review_id` on `pr_review`: the row the
  * event is about, so a consumer (and the GitHub sync) can fetch exactly it.
+ * `pull_request`, `review`, and `comment` are the records as they were
+ * when the event was written (title, description, author, head branch,
+ * review state and text, comment text and place). Events written before
+ * these fields existed do not have them.
  */
 export interface PrPayload {
   baseSha?: string;
@@ -1863,6 +1867,9 @@ export interface PrPayload {
   mergeKind?: string;
   commentId?: string;
   reviewId?: string;
+  pullRequest?: PullRequest;
+  review?: Review;
+  comment?: Comment;
 }
 
 export interface ReleasePayload {
@@ -1887,6 +1894,8 @@ export interface StatusPayload {
   sha: string;
   context: string;
   state: string;
+  targetUrl?: string;
+  description?: string;
 }
 
 export interface MembershipPayload {

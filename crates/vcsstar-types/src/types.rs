@@ -1594,6 +1594,9 @@ pub struct PrPayload {
     pub merge_kind: Option<String>,
     pub comment_id: Option<String>,
     pub review_id: Option<String>,
+    pub pull_request: Option<PullRequest>,
+    pub review: Option<Review>,
+    pub comment: Option<Comment>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1622,6 +1625,8 @@ pub struct StatusPayload {
     pub sha: String,
     pub context: String,
     pub state: String,
+    pub target_url: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
