@@ -600,6 +600,108 @@ service Repos {
 }
 
 ;; ---------------------------------------------------------------------
+;; Labels (per repository; on pull requests and issues)
+;; ---------------------------------------------------------------------
+
+Label = {
+    id: text,
+    ;;; Unique in the repository, case ignored.
+    name: text,
+    ;;; Six hexadecimal digits, without "#".
+    color: text,
+    ? description: text
+}
+LabelList = { labels: [* Label] }
+CreateLabelRequest = { ctx: Ctx, repo: RepoRef, name: text, ? color: text, ? description: text }
+UpdateLabelRequest = { ctx: Ctx, repo: RepoRef, id: text, ? name: text, ? color: text, ? description: text }
+LabelRef = { ctx: Ctx, repo: RepoRef, id: text }
+;;; Replaces the labels of the pull request or issue with this number
+;;; (requests and issues share one number sequence). Names, case ignored.
+;;; A name that does not exist is created with the default color.
+SetLabelsRequest = { ctx: Ctx, repo: RepoRef, number: uint, labels: [* text] }
+;;; Replaces the assignees of the pull request or issue with this number.
+;;; Identity keys (`user_id@domain`).
+SetAssigneesRequest = { ctx: Ctx, repo: RepoRef, number: uint, assignees: [* text] }
+
+@wire-id(14)
+service Labels {
+    @wire-id(0)
+    list: GetRepoRequest -> LabelList / ServiceError,
+    @wire-id(1)
+    create: CreateLabelRequest -> Label / ServiceError,
+    @wire-id(2)
+    update: UpdateLabelRequest -> Label / ServiceError,
+    @wire-id(3)
+    delete: LabelRef -> Ok / ServiceError,
+    @wire-id(4)
+    set-labels: SetLabelsRequest -> LabelList / ServiceError,
+    @wire-id(5)
+    set-assignees: SetAssigneesRequest -> Identities / ServiceError
+}
+Identities = { identities: [* Identity] }
+
+;; ---------------------------------------------------------------------
+;; Issues (one number sequence with pull requests)
+;; ---------------------------------------------------------------------
+
+Issue = {
+    repo: RepoRef,
+    number: uint,
+    title: text,
+    ? body: text,
+    author: Identity,
+    ;;; "open" | "closed"
+    state: text,
+    labels: [* Label],
+    assignees: [* Identity],
+    comments: uint,
+    created_at: Timestamp,
+    updated_at: Timestamp,
+    ? closed_at: Timestamp,
+    ? closed_by: Identity,
+    ? github_number: uint,
+    ? github_url: text
+}
+IssueRef = { ctx: Ctx, repo: RepoRef, number: uint }
+OpenIssueRequest = {
+    ctx: Ctx,
+    repo: RepoRef,
+    title: text,
+    ? body: text,
+    ? labels: [* text],
+    ? assignees: [* text]
+}
+;;; `state`: "open" (default), "closed", or "all". `label`: a label name.
+ListIssuesRequest = { ctx: Ctx, repo: RepoRef, ? state: text, ? label: text, ? page: Page }
+IssuePage = { issues: [* Issue], ? next_cursor: text }
+UpdateIssueRequest = { ctx: Ctx, repo: RepoRef, number: uint, ? title: text, ? body: text }
+IssueCommentRequest = { ctx: Ctx, repo: RepoRef, number: uint, body: text }
+
+@wire-id(13)
+service Issues {
+    @wire-id(0)
+    open: OpenIssueRequest -> Issue / ServiceError,
+    @wire-id(1)
+    get: IssueRef -> Issue / ServiceError,
+    @wire-id(2)
+    list: ListIssuesRequest -> IssuePage / ServiceError,
+    @wire-id(3)
+    update: UpdateIssueRequest -> Issue / ServiceError,
+    @wire-id(4)
+    close: IssueRef -> Issue / ServiceError,
+    @wire-id(5)
+    reopen: IssueRef -> Issue / ServiceError,
+    @wire-id(6)
+    comment: IssueCommentRequest -> Comment / ServiceError,
+    @wire-id(7)
+    list-comments: IssueRef -> ListCommentsResponse / ServiceError,
+    @wire-id(8)
+    edit-comment: EditCommentRequest -> Comment / ServiceError,
+    @wire-id(9)
+    delete-comment: DeleteCommentRequest -> Ok / ServiceError
+}
+
+;; ---------------------------------------------------------------------
 ;; Pull requests
 ;; ---------------------------------------------------------------------
 
@@ -629,16 +731,26 @@ PullRequest = {
     ;;; is mirrored: opened here and created there, or opened there and
     ;;; imported here.
     ? github_number: uint,
-    ? github_url: text
+    ? github_url: text,
+    ;;; A draft cannot merge. Absent means not a draft.
+    ? draft: bool,
+    ? labels: [* Label],
+    ? assignees: [* Identity],
+    ;;; People asked to review. A review by one of them removes the request.
+    ? requested_reviewers: [* Identity]
 }
 PrRef = { ctx: Ctx, repo: RepoRef, number: uint }
+SetDraftRequest = { ctx: Ctx, repo: RepoRef, number: uint, draft: bool }
+;;; Replaces the requested reviewers. Identity keys (`user_id@domain`).
+RequestReviewersRequest = { ctx: Ctx, repo: RepoRef, number: uint, reviewers: [* text] }
 OpenPrRequest = {
     ctx: Ctx,
     repo: RepoRef,
     title: text,
     ? body: text,
     base_ref: text,
-    head: PrHead
+    head: PrHead,
+    ? draft: bool
 }
 ListPrRequest = { ctx: Ctx, repo: RepoRef, ? state: text, ? page: Page }
 PrPage = { pull_requests: [* PullRequest], ? next_cursor: text }
@@ -723,7 +835,11 @@ service PullRequests {
     @wire-id(12)
     edit-comment: EditCommentRequest -> Comment / ServiceError,
     @wire-id(13)
-    delete-comment: DeleteCommentRequest -> Ok / ServiceError
+    delete-comment: DeleteCommentRequest -> Ok / ServiceError,
+    @wire-id(14)
+    set-draft: SetDraftRequest -> PullRequest / ServiceError,
+    @wire-id(15)
+    request-reviewers: RequestReviewersRequest -> PullRequest / ServiceError
 }
 
 ;; ---------------------------------------------------------------------
@@ -1396,8 +1512,25 @@ PrPayload = {
     ? review_id: text,
     ? pull_request: PullRequest,
     ? review: Review,
-    ? comment: Comment
+    ? comment: Comment,
+    ;;; The label of `pr_labeled` / `pr_unlabeled`.
+    ? label: Label,
+    ;;; The person of `pr_assigned` / `pr_unassigned`.
+    ? assignee: Identity,
+    ;;; The person of `pr_review_requested` / `pr_review_request_removed`.
+    ? requested_reviewer: Identity
 }
+;;; Issue events. `issue` is the record when the event was written.
+IssuePayload = {
+    number: uint,
+    ? issue: Issue,
+    ? comment_id: text,
+    ? comment: Comment,
+    ? label: Label,
+    ? assignee: Identity
+}
+;;; Label definition events. `old_name` on a rename.
+LabelPayload = { label: Label, ? old_name: text }
 ReleasePayload = { tag: text, name: text, ? body: text, draft: bool, prerelease: bool }
 MirrorPayload = { object_key: text, ? error: text, action_kind: text }
 SettingsPayload = { changed: [* text] }
@@ -1411,6 +1544,7 @@ StatusPayload = {
 MembershipPayload = { identity: text, ? role: text, ? team: text }
 EventPayload = PushPayload / RefPayload / PrPayload / ReleasePayload
              / MirrorPayload / SettingsPayload / StatusPayload / MembershipPayload
+             / IssuePayload / LabelPayload
 
 Event = {
     lane: text,

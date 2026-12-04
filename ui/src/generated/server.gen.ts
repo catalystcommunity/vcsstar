@@ -2,9 +2,9 @@
 // Source: <csil spec>
 // Target: typescript-server
 
-import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, DeleteCommentRequest, DeleteRepoRequest, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, FedHello, FedHelloAck, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallationList, GithubLink, GithubRepoPage, Grant, HeadInfo, HeadQuery, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, KeyRef, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MergeRequest, MergeResult, MirrorStatus, Ok, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, PrPage, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, ReconcileReport, RefInfo, RegisterKeyRequest, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRoleResponse, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAuditSettingsRequest, SetCredentialRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SignedActAsScopeSet, SshKeyInfo, StreamControl, StreamMessage, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, TreeRequest, TreeResponse, UnlinkProviderRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
+import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLabelRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, DeleteCommentRequest, DeleteRepoRequest, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, FedHello, FedHelloAck, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallationList, GithubLink, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identities, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, Issue, IssueCommentRequest, IssuePage, IssueRef, KeyRef, Label, LabelList, LabelRef, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListIssuesRequest, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, MergeRequest, MergeResult, MirrorStatus, Ok, OpenIssueRequest, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, PrPage, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, ReconcileReport, RefInfo, RegisterKeyRequest, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRoleResponse, RequestReviewersRequest, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAssigneesRequest, SetAuditSettingsRequest, SetCredentialRequest, SetDraftRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetLabelsRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SignedActAsScopeSet, SshKeyInfo, StreamControl, StreamMessage, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, TreeRequest, TreeResponse, UnlinkProviderRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateIssueRequest, UpdateLabelRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
 
-import { type RpcReply, encodeMetaServerInfoReply, encodeAuthBeginLoginReply, encodeAuthCompleteLoginReply, encodeAuthCreateTokenReply, encodeAuthRevokeTokenReply, encodeAuthWhoamiReply, encodeAuthBeginDeviceLoginReply, encodeAuthPollDeviceLoginReply, encodeAuthExchangeActAsCredentialReply, encodeAuthScopeSetReply, encodeAuthApproveDeviceLoginReply, encodeAuthRegisterKeyReply, encodeAuthListKeysReply, encodeAuthRevokeKeyReply, encodeAuthListTokensReply, encodeAuthLogoutReply, encodeAuthGithubLinkStatusReply, encodeAuthSetGithubTokenReply, encodeAuthUnlinkGithubReply, encodeAuthGetPreferencesReply, encodeAuthSetPreferencesReply, encodeAuthLocalLoginReply, encodeAuthLocalAccountReply, encodeAuthChangeLocalPasswordReply, encodeOrgsCreateReply, encodeOrgsGetReply, encodeOrgsListReply, encodeOrgsUpdateReply, encodeOrgsSetMemberReply, encodeOrgsRemoveMemberReply, encodeOrgsListMembersReply, encodeOrgsCreateTeamReply, encodeOrgsDeleteTeamReply, encodeOrgsSetTeamMemberReply, encodeOrgsListTeamsReply, encodeReposCreateReply, encodeReposGetReply, encodeReposListReply, encodeReposUpdateReply, encodeReposForkReply, encodeReposListRefsReply, encodeReposLogReply, encodeReposTreeReply, encodeReposBlobReply, encodeReposDiffReply, encodeReposDeleteReply, encodeReposUpdateRefReply, encodeReposGetCommitReply, encodeReposSetGrantReply, encodeReposRemoveGrantReply, encodeReposListGrantsReply, encodeReposSetProtectionReply, encodeReposRemoveProtectionReply, encodeReposListProtectionsReply, encodeReposCaptureHistoryReply, encodeReposListForksReply, encodeReposGetRoleReply, encodePullRequestsOpenReply, encodePullRequestsGetReply, encodePullRequestsListReply, encodePullRequestsReviewReply, encodePullRequestsCommentReply, encodePullRequestsMergeReply, encodePullRequestsCloseReply, encodePullRequestsReopenReply, encodePullRequestsRetargetReply, encodePullRequestsUpdateReply, encodePullRequestsListReviewsReply, encodePullRequestsListCommentsReply, encodePullRequestsEditCommentReply, encodePullRequestsDeleteCommentReply, encodeStatusesSetReply, encodeStatusesListReply, encodeHooksCreateEndpointReply, encodeHooksListEndpointsReply, encodeHooksDeleteEndpointReply, encodeHooksListDeliveriesReply, encodeHooksRedeliverReply, encodeHooksUpdateEndpointReply, encodeMirrorStatusReply, encodeMirrorListBlockedReply, encodeMirrorReplayBlockedReply, encodeMirrorSetCredentialReply, encodeMirrorReconcileReply, encodeMirrorPauseReply, encodeMirrorResumeReply, encodeMirrorImportRepoReply, encodeMirrorConfigureReply, encodeMirrorListCredentialsReply, encodeMirrorRemoveCredentialReply, encodeMirrorListGithubReposReply, encodeMirrorHealthReply, encodeMirrorBackfillReply, encodeMirrorListGithubInstallationsReply, encodeMirrorImportAllReply, encodeMirrorSetScheduleReply, encodeMirrorListConnectionsReply, encodeMirrorConnectReply, encodeMirrorUpdateConnectionReply, encodeMirrorSyncNowReply, encodeMirrorWebhookSecretReply, encodeMirrorGetPolicyReply, encodeMirrorSetPolicyReply, encodeMirrorListConflictsReply, encodeMirrorResolveConflictReply, encodeMirrorLinkProviderReply, encodeMirrorListProviderLinksReply, encodeMirrorUnlinkProviderReply, encodeMirrorListSyncRecordsReply, encodeInstanceListRolesReply, encodeInstanceSetRoleReply, encodeInstanceRemoveRoleReply, encodeInstanceCreateLocalAccountReply, encodeInstanceResetLocalPasswordReply, encodeInstanceGetAuditSettingsReply, encodeInstanceSetAuditSettingsReply, encodeServiceAccountsCreateReply, encodeServiceAccountsListReply, encodeServiceAccountsDisableReply, encodeServiceAccountsEnableReply, encodeServiceAccountsCreateTokenReply, encodeServiceAccountsListTokensReply, encodeServiceAccountsRevokeTokenReply, encodeFederationHandshakeReply, encodeFederationVerifyHeadReply, encodeFederationHeadInfoReply, encodeFederationRepoInfoReply } from "./codec.gen.ts";
+import { type RpcReply, encodeMetaServerInfoReply, encodeAuthBeginLoginReply, encodeAuthCompleteLoginReply, encodeAuthCreateTokenReply, encodeAuthRevokeTokenReply, encodeAuthWhoamiReply, encodeAuthBeginDeviceLoginReply, encodeAuthPollDeviceLoginReply, encodeAuthExchangeActAsCredentialReply, encodeAuthScopeSetReply, encodeAuthApproveDeviceLoginReply, encodeAuthRegisterKeyReply, encodeAuthListKeysReply, encodeAuthRevokeKeyReply, encodeAuthListTokensReply, encodeAuthLogoutReply, encodeAuthGithubLinkStatusReply, encodeAuthSetGithubTokenReply, encodeAuthUnlinkGithubReply, encodeAuthGetPreferencesReply, encodeAuthSetPreferencesReply, encodeAuthLocalLoginReply, encodeAuthLocalAccountReply, encodeAuthChangeLocalPasswordReply, encodeOrgsCreateReply, encodeOrgsGetReply, encodeOrgsListReply, encodeOrgsUpdateReply, encodeOrgsSetMemberReply, encodeOrgsRemoveMemberReply, encodeOrgsListMembersReply, encodeOrgsCreateTeamReply, encodeOrgsDeleteTeamReply, encodeOrgsSetTeamMemberReply, encodeOrgsListTeamsReply, encodeReposCreateReply, encodeReposGetReply, encodeReposListReply, encodeReposUpdateReply, encodeReposForkReply, encodeReposListRefsReply, encodeReposLogReply, encodeReposTreeReply, encodeReposBlobReply, encodeReposDiffReply, encodeReposDeleteReply, encodeReposUpdateRefReply, encodeReposGetCommitReply, encodeReposSetGrantReply, encodeReposRemoveGrantReply, encodeReposListGrantsReply, encodeReposSetProtectionReply, encodeReposRemoveProtectionReply, encodeReposListProtectionsReply, encodeReposCaptureHistoryReply, encodeReposListForksReply, encodeReposGetRoleReply, encodeLabelsListReply, encodeLabelsCreateReply, encodeLabelsUpdateReply, encodeLabelsDeleteReply, encodeLabelsSetLabelsReply, encodeLabelsSetAssigneesReply, encodeIssuesOpenReply, encodeIssuesGetReply, encodeIssuesListReply, encodeIssuesUpdateReply, encodeIssuesCloseReply, encodeIssuesReopenReply, encodeIssuesCommentReply, encodeIssuesListCommentsReply, encodeIssuesEditCommentReply, encodeIssuesDeleteCommentReply, encodePullRequestsOpenReply, encodePullRequestsGetReply, encodePullRequestsListReply, encodePullRequestsReviewReply, encodePullRequestsCommentReply, encodePullRequestsMergeReply, encodePullRequestsCloseReply, encodePullRequestsReopenReply, encodePullRequestsRetargetReply, encodePullRequestsUpdateReply, encodePullRequestsListReviewsReply, encodePullRequestsListCommentsReply, encodePullRequestsEditCommentReply, encodePullRequestsDeleteCommentReply, encodePullRequestsSetDraftReply, encodePullRequestsRequestReviewersReply, encodeStatusesSetReply, encodeStatusesListReply, encodeHooksCreateEndpointReply, encodeHooksListEndpointsReply, encodeHooksDeleteEndpointReply, encodeHooksListDeliveriesReply, encodeHooksRedeliverReply, encodeHooksUpdateEndpointReply, encodeMirrorStatusReply, encodeMirrorListBlockedReply, encodeMirrorReplayBlockedReply, encodeMirrorSetCredentialReply, encodeMirrorReconcileReply, encodeMirrorPauseReply, encodeMirrorResumeReply, encodeMirrorImportRepoReply, encodeMirrorConfigureReply, encodeMirrorListCredentialsReply, encodeMirrorRemoveCredentialReply, encodeMirrorListGithubReposReply, encodeMirrorHealthReply, encodeMirrorBackfillReply, encodeMirrorListGithubInstallationsReply, encodeMirrorImportAllReply, encodeMirrorSetScheduleReply, encodeMirrorListConnectionsReply, encodeMirrorConnectReply, encodeMirrorUpdateConnectionReply, encodeMirrorSyncNowReply, encodeMirrorWebhookSecretReply, encodeMirrorGetPolicyReply, encodeMirrorSetPolicyReply, encodeMirrorListConflictsReply, encodeMirrorResolveConflictReply, encodeMirrorLinkProviderReply, encodeMirrorListProviderLinksReply, encodeMirrorUnlinkProviderReply, encodeMirrorListSyncRecordsReply, encodeInstanceListRolesReply, encodeInstanceSetRoleReply, encodeInstanceRemoveRoleReply, encodeInstanceCreateLocalAccountReply, encodeInstanceResetLocalPasswordReply, encodeInstanceGetAuditSettingsReply, encodeInstanceSetAuditSettingsReply, encodeServiceAccountsCreateReply, encodeServiceAccountsListReply, encodeServiceAccountsDisableReply, encodeServiceAccountsEnableReply, encodeServiceAccountsCreateTokenReply, encodeServiceAccountsListTokensReply, encodeServiceAccountsRevokeTokenReply, encodeFederationHandshakeReply, encodeFederationVerifyHeadReply, encodeFederationHeadInfoReply, encodeFederationRepoInfoReply } from "./codec.gen.ts";
 
 // The consumer-defined context carries auth, request id, etc. It is opaque to
 // generated code; the adapter defines its shape.
@@ -212,6 +212,56 @@ export const InstanceWireIds = {
   },
 } as const;
 
+export interface IssuesHandlers {
+  open(req: OpenIssueRequest, ctx: RequestContext): Promise<Issue>;
+  get(req: IssueRef, ctx: RequestContext): Promise<Issue>;
+  list(req: ListIssuesRequest, ctx: RequestContext): Promise<IssuePage>;
+  update(req: UpdateIssueRequest, ctx: RequestContext): Promise<Issue>;
+  close(req: IssueRef, ctx: RequestContext): Promise<Issue>;
+  reopen(req: IssueRef, ctx: RequestContext): Promise<Issue>;
+  comment(req: IssueCommentRequest, ctx: RequestContext): Promise<Comment>;
+  listComments(req: IssueRef, ctx: RequestContext): Promise<ListCommentsResponse>;
+  editComment(req: EditCommentRequest, ctx: RequestContext): Promise<Comment>;
+  deleteComment(req: DeleteCommentRequest, ctx: RequestContext): Promise<Ok>;
+}
+
+export const IssuesWireIds = {
+  service: 13,
+  ops: {
+    open: 0,
+    get: 1,
+    list: 2,
+    update: 3,
+    close: 4,
+    reopen: 5,
+    comment: 6,
+    listComments: 7,
+    editComment: 8,
+    deleteComment: 9,
+  },
+} as const;
+
+export interface LabelsHandlers {
+  list(req: GetRepoRequest, ctx: RequestContext): Promise<LabelList>;
+  create(req: CreateLabelRequest, ctx: RequestContext): Promise<Label>;
+  update(req: UpdateLabelRequest, ctx: RequestContext): Promise<Label>;
+  delete(req: LabelRef, ctx: RequestContext): Promise<Ok>;
+  setLabels(req: SetLabelsRequest, ctx: RequestContext): Promise<LabelList>;
+  setAssignees(req: SetAssigneesRequest, ctx: RequestContext): Promise<Identities>;
+}
+
+export const LabelsWireIds = {
+  service: 14,
+  ops: {
+    list: 0,
+    create: 1,
+    update: 2,
+    delete: 3,
+    setLabels: 4,
+    setAssignees: 5,
+  },
+} as const;
+
 export interface MetaHandlers {
   serverInfo(req: Empty, ctx: RequestContext): Promise<ServerInfo>;
 }
@@ -359,6 +409,8 @@ export interface PullRequestsHandlers {
   listComments(req: PrRef, ctx: RequestContext): Promise<ListCommentsResponse>;
   editComment(req: EditCommentRequest, ctx: RequestContext): Promise<Comment>;
   deleteComment(req: DeleteCommentRequest, ctx: RequestContext): Promise<Ok>;
+  setDraft(req: SetDraftRequest, ctx: RequestContext): Promise<PullRequest>;
+  requestReviewers(req: RequestReviewersRequest, ctx: RequestContext): Promise<PullRequest>;
 }
 
 export const PullRequestsWireIds = {
@@ -378,6 +430,8 @@ export const PullRequestsWireIds = {
     listComments: 11,
     editComment: 12,
     deleteComment: 13,
+    setDraft: 14,
+    requestReviewers: 15,
   },
 } as const;
 
@@ -492,6 +546,8 @@ export interface ServerHandlers {
   federation: FederationHandlers;
   hooks: HooksHandlers;
   instance: InstanceHandlers;
+  issues: IssuesHandlers;
+  labels: LabelsHandlers;
   meta: MetaHandlers;
   mirror: MirrorHandlers;
   orgs: OrgsHandlers;
@@ -700,6 +756,82 @@ export async function dispatch(
         case "set-audit-settings": {
           const req = codec.decode<SetAuditSettingsRequest>(reqBytes);
           return encodeInstanceSetAuditSettingsReply(() => handlers.instance.setAuditSettings(req, ctx));
+        }
+        default:
+          throw { code: 404, message: `unknown method ${service}.${method}` } satisfies ServiceError;
+      }
+    }
+    case "Issues": {
+      switch (method) {
+        case "open": {
+          const req = codec.decode<OpenIssueRequest>(reqBytes);
+          return encodeIssuesOpenReply(() => handlers.issues.open(req, ctx));
+        }
+        case "get": {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesGetReply(() => handlers.issues.get(req, ctx));
+        }
+        case "list": {
+          const req = codec.decode<ListIssuesRequest>(reqBytes);
+          return encodeIssuesListReply(() => handlers.issues.list(req, ctx));
+        }
+        case "update": {
+          const req = codec.decode<UpdateIssueRequest>(reqBytes);
+          return encodeIssuesUpdateReply(() => handlers.issues.update(req, ctx));
+        }
+        case "close": {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesCloseReply(() => handlers.issues.close(req, ctx));
+        }
+        case "reopen": {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesReopenReply(() => handlers.issues.reopen(req, ctx));
+        }
+        case "comment": {
+          const req = codec.decode<IssueCommentRequest>(reqBytes);
+          return encodeIssuesCommentReply(() => handlers.issues.comment(req, ctx));
+        }
+        case "list-comments": {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesListCommentsReply(() => handlers.issues.listComments(req, ctx));
+        }
+        case "edit-comment": {
+          const req = codec.decode<EditCommentRequest>(reqBytes);
+          return encodeIssuesEditCommentReply(() => handlers.issues.editComment(req, ctx));
+        }
+        case "delete-comment": {
+          const req = codec.decode<DeleteCommentRequest>(reqBytes);
+          return encodeIssuesDeleteCommentReply(() => handlers.issues.deleteComment(req, ctx));
+        }
+        default:
+          throw { code: 404, message: `unknown method ${service}.${method}` } satisfies ServiceError;
+      }
+    }
+    case "Labels": {
+      switch (method) {
+        case "list": {
+          const req = codec.decode<GetRepoRequest>(reqBytes);
+          return encodeLabelsListReply(() => handlers.labels.list(req, ctx));
+        }
+        case "create": {
+          const req = codec.decode<CreateLabelRequest>(reqBytes);
+          return encodeLabelsCreateReply(() => handlers.labels.create(req, ctx));
+        }
+        case "update": {
+          const req = codec.decode<UpdateLabelRequest>(reqBytes);
+          return encodeLabelsUpdateReply(() => handlers.labels.update(req, ctx));
+        }
+        case "delete": {
+          const req = codec.decode<LabelRef>(reqBytes);
+          return encodeLabelsDeleteReply(() => handlers.labels.delete(req, ctx));
+        }
+        case "set-labels": {
+          const req = codec.decode<SetLabelsRequest>(reqBytes);
+          return encodeLabelsSetLabelsReply(() => handlers.labels.setLabels(req, ctx));
+        }
+        case "set-assignees": {
+          const req = codec.decode<SetAssigneesRequest>(reqBytes);
+          return encodeLabelsSetAssigneesReply(() => handlers.labels.setAssignees(req, ctx));
         }
         default:
           throw { code: 404, message: `unknown method ${service}.${method}` } satisfies ServiceError;
@@ -948,6 +1080,14 @@ export async function dispatch(
         case "delete-comment": {
           const req = codec.decode<DeleteCommentRequest>(reqBytes);
           return encodePullRequestsDeleteCommentReply(() => handlers.pullRequests.deleteComment(req, ctx));
+        }
+        case "set-draft": {
+          const req = codec.decode<SetDraftRequest>(reqBytes);
+          return encodePullRequestsSetDraftReply(() => handlers.pullRequests.setDraft(req, ctx));
+        }
+        case "request-reviewers": {
+          const req = codec.decode<RequestReviewersRequest>(reqBytes);
+          return encodePullRequestsRequestReviewersReply(() => handlers.pullRequests.requestReviewers(req, ctx));
         }
         default:
           throw { code: 404, message: `unknown method ${service}.${method}` } satisfies ServiceError;
@@ -1306,6 +1446,82 @@ export async function dispatchCompact(
           throw { code: 404, message: `unknown ordinal ${service}.${method}` } satisfies ServiceError;
       }
     }
+    case 13: {
+      switch (method) {
+        case 0: {
+          const req = codec.decode<OpenIssueRequest>(reqBytes);
+          return encodeIssuesOpenReply(() => handlers.issues.open(req, ctx));
+        }
+        case 1: {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesGetReply(() => handlers.issues.get(req, ctx));
+        }
+        case 2: {
+          const req = codec.decode<ListIssuesRequest>(reqBytes);
+          return encodeIssuesListReply(() => handlers.issues.list(req, ctx));
+        }
+        case 3: {
+          const req = codec.decode<UpdateIssueRequest>(reqBytes);
+          return encodeIssuesUpdateReply(() => handlers.issues.update(req, ctx));
+        }
+        case 4: {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesCloseReply(() => handlers.issues.close(req, ctx));
+        }
+        case 5: {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesReopenReply(() => handlers.issues.reopen(req, ctx));
+        }
+        case 6: {
+          const req = codec.decode<IssueCommentRequest>(reqBytes);
+          return encodeIssuesCommentReply(() => handlers.issues.comment(req, ctx));
+        }
+        case 7: {
+          const req = codec.decode<IssueRef>(reqBytes);
+          return encodeIssuesListCommentsReply(() => handlers.issues.listComments(req, ctx));
+        }
+        case 8: {
+          const req = codec.decode<EditCommentRequest>(reqBytes);
+          return encodeIssuesEditCommentReply(() => handlers.issues.editComment(req, ctx));
+        }
+        case 9: {
+          const req = codec.decode<DeleteCommentRequest>(reqBytes);
+          return encodeIssuesDeleteCommentReply(() => handlers.issues.deleteComment(req, ctx));
+        }
+        default:
+          throw { code: 404, message: `unknown ordinal ${service}.${method}` } satisfies ServiceError;
+      }
+    }
+    case 14: {
+      switch (method) {
+        case 0: {
+          const req = codec.decode<GetRepoRequest>(reqBytes);
+          return encodeLabelsListReply(() => handlers.labels.list(req, ctx));
+        }
+        case 1: {
+          const req = codec.decode<CreateLabelRequest>(reqBytes);
+          return encodeLabelsCreateReply(() => handlers.labels.create(req, ctx));
+        }
+        case 2: {
+          const req = codec.decode<UpdateLabelRequest>(reqBytes);
+          return encodeLabelsUpdateReply(() => handlers.labels.update(req, ctx));
+        }
+        case 3: {
+          const req = codec.decode<LabelRef>(reqBytes);
+          return encodeLabelsDeleteReply(() => handlers.labels.delete(req, ctx));
+        }
+        case 4: {
+          const req = codec.decode<SetLabelsRequest>(reqBytes);
+          return encodeLabelsSetLabelsReply(() => handlers.labels.setLabels(req, ctx));
+        }
+        case 5: {
+          const req = codec.decode<SetAssigneesRequest>(reqBytes);
+          return encodeLabelsSetAssigneesReply(() => handlers.labels.setAssignees(req, ctx));
+        }
+        default:
+          throw { code: 404, message: `unknown ordinal ${service}.${method}` } satisfies ServiceError;
+      }
+    }
     case 10: {
       switch (method) {
         case 0: {
@@ -1549,6 +1765,14 @@ export async function dispatchCompact(
         case 13: {
           const req = codec.decode<DeleteCommentRequest>(reqBytes);
           return encodePullRequestsDeleteCommentReply(() => handlers.pullRequests.deleteComment(req, ctx));
+        }
+        case 14: {
+          const req = codec.decode<SetDraftRequest>(reqBytes);
+          return encodePullRequestsSetDraftReply(() => handlers.pullRequests.setDraft(req, ctx));
+        }
+        case 15: {
+          const req = codec.decode<RequestReviewersRequest>(reqBytes);
+          return encodePullRequestsRequestReviewersReply(() => handlers.pullRequests.requestReviewers(req, ctx));
         }
         default:
           throw { code: 404, message: `unknown ordinal ${service}.${method}` } satisfies ServiceError;

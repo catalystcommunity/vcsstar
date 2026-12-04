@@ -749,6 +749,198 @@ pub fn resolve_rpc_reply(
                 "invalid reply variant {variant:?}"
             ))),
         },
+        ("Labels", "list") => match variant {
+            Some("LabelList") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Labels", "create") => match variant {
+            Some("Label") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Labels", "update") => match variant {
+            Some("Label") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Labels", "delete") => match variant {
+            Some("Ok") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Labels", "set-labels") => match variant {
+            Some("LabelList") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Labels", "set-assignees") => match variant {
+            Some("Identities") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "open") => match variant {
+            Some("Issue") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "get") => match variant {
+            Some("Issue") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "list") => match variant {
+            Some("IssuePage") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "update") => match variant {
+            Some("Issue") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "close") => match variant {
+            Some("Issue") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "reopen") => match variant {
+            Some("Issue") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "comment") => match variant {
+            Some("Comment") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "list-comments") => match variant {
+            Some("ListCommentsResponse") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "edit-comment") => match variant {
+            Some("Comment") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("Issues", "delete-comment") => match variant {
+            Some("Ok") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
         ("PullRequests", "open") => match variant {
             Some("PullRequest") => Ok(payload),
             Some("ServiceError") => {
@@ -907,6 +1099,30 @@ pub fn resolve_rpc_reply(
         },
         ("PullRequests", "delete-comment") => match variant {
             Some("Ok") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("PullRequests", "set-draft") => match variant {
+            Some("PullRequest") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
+        ("PullRequests", "request-reviewers") => match variant {
+            Some("PullRequest") => Ok(payload),
             Some("ServiceError") => {
                 let value = decode_service_error(&payload)?;
                 let value = Box::new(value);
@@ -2637,6 +2853,296 @@ impl<T: Transport> ReposClient<T> {
     }
 }
 
+/// Typed client for the Labels service.
+pub struct LabelsClient<T: Transport> {
+    #[allow(dead_code)]
+    transport: T,
+}
+
+impl<T: Transport> LabelsClient<T> {
+    pub fn new(transport: T) -> Self {
+        Self { transport }
+    }
+
+    /// list (request/response).
+    pub fn list(&self, req: GetRepoRequest) -> Result<LabelList, ClientError> {
+        let csil_req = match encode_get_repo_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Labels", "list", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Labels",
+            "list",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label_list(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// create (request/response).
+    pub fn create(&self, req: CreateLabelRequest) -> Result<Label, ClientError> {
+        let csil_req = match encode_create_label_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Labels", "create", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Labels",
+            "create",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// update (request/response).
+    pub fn update(&self, req: UpdateLabelRequest) -> Result<Label, ClientError> {
+        let csil_req = match encode_update_label_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Labels", "update", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Labels",
+            "update",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// delete (request/response).
+    pub fn delete(&self, req: LabelRef) -> Result<Ok, ClientError> {
+        let csil_req = match encode_label_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Labels", "delete", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Labels",
+            "delete",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-labels (request/response).
+    pub fn set_labels(&self, req: SetLabelsRequest) -> Result<LabelList, ClientError> {
+        let csil_req = match encode_set_labels_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "set-labels", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Labels",
+            "set-labels",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label_list(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-assignees (request/response).
+    pub fn set_assignees(&self, req: SetAssigneesRequest) -> Result<Identities, ClientError> {
+        let csil_req = match encode_set_assignees_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "set-assignees", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Labels",
+            "set-assignees",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_identities(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+}
+
+/// Typed client for the Issues service.
+pub struct IssuesClient<T: Transport> {
+    #[allow(dead_code)]
+    transport: T,
+}
+
+impl<T: Transport> IssuesClient<T> {
+    pub fn new(transport: T) -> Self {
+        Self { transport }
+    }
+
+    /// open (request/response).
+    pub fn open(&self, req: OpenIssueRequest) -> Result<Issue, ClientError> {
+        let csil_req = match encode_open_issue_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "open", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "open",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// get (request/response).
+    pub fn get(&self, req: IssueRef) -> Result<Issue, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "get", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "get",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// list (request/response).
+    pub fn list(&self, req: ListIssuesRequest) -> Result<IssuePage, ClientError> {
+        let csil_req = match encode_list_issues_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "list", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "list",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue_page(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// update (request/response).
+    pub fn update(&self, req: UpdateIssueRequest) -> Result<Issue, ClientError> {
+        let csil_req = match encode_update_issue_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "update", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "update",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// close (request/response).
+    pub fn close(&self, req: IssueRef) -> Result<Issue, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "close", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "close",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// reopen (request/response).
+    pub fn reopen(&self, req: IssueRef) -> Result<Issue, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "reopen", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "reopen",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// comment (request/response).
+    pub fn comment(&self, req: IssueCommentRequest) -> Result<Comment, ClientError> {
+        let csil_req = match encode_issue_comment_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self.transport.call_reply("Issues", "comment", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "comment",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_comment(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// list-comments (request/response).
+    pub fn list_comments(&self, req: IssueRef) -> Result<ListCommentsResponse, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "list-comments", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "list-comments",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_list_comments_response(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// edit-comment (request/response).
+    pub fn edit_comment(&self, req: EditCommentRequest) -> Result<Comment, ClientError> {
+        let csil_req = match encode_edit_comment_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "edit-comment", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "edit-comment",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_comment(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// delete-comment (request/response).
+    pub fn delete_comment(&self, req: DeleteCommentRequest) -> Result<Ok, ClientError> {
+        let csil_req = match encode_delete_comment_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "delete-comment", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Issues",
+            "delete-comment",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+}
+
 /// Typed client for the PullRequests service.
 pub struct PullRequestsClient<T: Transport> {
     #[allow(dead_code)]
@@ -2898,6 +3404,45 @@ impl<T: Transport> PullRequestsClient<T> {
             csil_reply.payload,
         )?;
         decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-draft (request/response).
+    pub fn set_draft(&self, req: SetDraftRequest) -> Result<PullRequest, ClientError> {
+        let csil_req = match encode_set_draft_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("PullRequests", "set-draft", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "PullRequests",
+            "set-draft",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_pull_request(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// request-reviewers (request/response).
+    pub fn request_reviewers(
+        &self,
+        req: RequestReviewersRequest,
+    ) -> Result<PullRequest, ClientError> {
+        let csil_req = match encode_request_reviewers_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply =
+            self.transport
+                .call_reply("PullRequests", "request-reviewers", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "PullRequests",
+            "request-reviewers",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_pull_request(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 }
 

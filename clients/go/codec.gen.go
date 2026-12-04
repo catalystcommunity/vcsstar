@@ -7640,6 +7640,1255 @@ func DecodeRepoRoleResponse(csilData []byte) (RepoRoleResponse, error) {
 	return csilDecRepoRoleResponse(csilRoot)
 }
 
+// csilEncLabel builds the canonical CBOR value tree for a Label.
+func csilEncLabel(csilV Label, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	csilEntries := make(cborMap, 0, 4)
+	csilEntries = append(csilEntries, cborEntry{cborText("id"), cborText(csilV.Id)})
+	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
+	csilEntries = append(csilEntries, cborEntry{cborText("color"), cborText(csilV.Color)})
+	if csilV.Description != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("description"), cborText((*csilV.Description))})
+	}
+	return csilEntries, nil
+}
+
+// csilDecLabel reconstructs a Label from a decoded CBOR value tree.
+func csilDecLabel(csilRoot cborValue) (Label, error) {
+	var csilOut Label
+	{
+		csilField, csilErr := cborRequire(csilRoot, "id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Id = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "name")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Name = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "color")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Color = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "description"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Description = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeLabel encodes a Label to canonical CSIL CBOR bytes.
+func EncodeLabel(csilV Label) ([]byte, error) {
+	return cborEncodeE(csilEncLabel(csilV, 0))
+}
+
+// DecodeLabel decodes canonical CSIL CBOR bytes into a Label.
+func DecodeLabel(csilData []byte) (Label, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero Label
+		return csilZero, csilErr
+	}
+	return csilDecLabel(csilRoot)
+}
+
+// csilEncLabelList builds the canonical CBOR value tree for a LabelList.
+func csilEncLabelList(csilV LabelList, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 1)
+	csilEntries = append(csilEntries, cborEntry{cborText("labels"), csilE.val(cborEncArray(csilV.Labels, func(csilElem Label) (cborValue, error) { return csilEncLabel(csilElem, csilDepth+1) }))})
+	return csilE.result(csilEntries)
+}
+
+// csilDecLabelList reconstructs a LabelList from a decoded CBOR value tree.
+func csilDecLabelList(csilRoot cborValue) (LabelList, error) {
+	var csilOut LabelList
+	{
+		csilField, csilErr := cborRequire(csilRoot, "labels")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Label, error) { return cborDecArray(csilV, csilDecLabel) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Labels = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeLabelList encodes a LabelList to canonical CSIL CBOR bytes.
+func EncodeLabelList(csilV LabelList) ([]byte, error) {
+	return cborEncodeE(csilEncLabelList(csilV, 0))
+}
+
+// DecodeLabelList decodes canonical CSIL CBOR bytes into a LabelList.
+func DecodeLabelList(csilData []byte) (LabelList, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero LabelList
+		return csilZero, csilErr
+	}
+	return csilDecLabelList(csilRoot)
+}
+
+// csilEncCreateLabelRequest builds the canonical CBOR value tree for a CreateLabelRequest.
+func csilEncCreateLabelRequest(csilV CreateLabelRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 5)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	if csilV.Color != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("color"), cborText((*csilV.Color))})
+	}
+	if csilV.Description != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("description"), cborText((*csilV.Description))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecCreateLabelRequest reconstructs a CreateLabelRequest from a decoded CBOR value tree.
+func csilDecCreateLabelRequest(csilRoot cborValue) (CreateLabelRequest, error) {
+	var csilOut CreateLabelRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "name")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Name = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "color"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Color = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "description"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Description = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeCreateLabelRequest encodes a CreateLabelRequest to canonical CSIL CBOR bytes.
+func EncodeCreateLabelRequest(csilV CreateLabelRequest) ([]byte, error) {
+	return cborEncodeE(csilEncCreateLabelRequest(csilV, 0))
+}
+
+// DecodeCreateLabelRequest decodes canonical CSIL CBOR bytes into a CreateLabelRequest.
+func DecodeCreateLabelRequest(csilData []byte) (CreateLabelRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero CreateLabelRequest
+		return csilZero, csilErr
+	}
+	return csilDecCreateLabelRequest(csilRoot)
+}
+
+// csilEncUpdateLabelRequest builds the canonical CBOR value tree for a UpdateLabelRequest.
+func csilEncUpdateLabelRequest(csilV UpdateLabelRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 6)
+	csilEntries = append(csilEntries, cborEntry{cborText("id"), cborText(csilV.Id)})
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	if csilV.Name != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText((*csilV.Name))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	if csilV.Color != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("color"), cborText((*csilV.Color))})
+	}
+	if csilV.Description != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("description"), cborText((*csilV.Description))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecUpdateLabelRequest reconstructs a UpdateLabelRequest from a decoded CBOR value tree.
+func csilDecUpdateLabelRequest(csilRoot cborValue) (UpdateLabelRequest, error) {
+	var csilOut UpdateLabelRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Id = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "name"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Name = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "color"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Color = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "description"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Description = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeUpdateLabelRequest encodes a UpdateLabelRequest to canonical CSIL CBOR bytes.
+func EncodeUpdateLabelRequest(csilV UpdateLabelRequest) ([]byte, error) {
+	return cborEncodeE(csilEncUpdateLabelRequest(csilV, 0))
+}
+
+// DecodeUpdateLabelRequest decodes canonical CSIL CBOR bytes into a UpdateLabelRequest.
+func DecodeUpdateLabelRequest(csilData []byte) (UpdateLabelRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero UpdateLabelRequest
+		return csilZero, csilErr
+	}
+	return csilDecUpdateLabelRequest(csilRoot)
+}
+
+// csilEncLabelRef builds the canonical CBOR value tree for a LabelRef.
+func csilEncLabelRef(csilV LabelRef, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 3)
+	csilEntries = append(csilEntries, cborEntry{cborText("id"), cborText(csilV.Id)})
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	return csilE.result(csilEntries)
+}
+
+// csilDecLabelRef reconstructs a LabelRef from a decoded CBOR value tree.
+func csilDecLabelRef(csilRoot cborValue) (LabelRef, error) {
+	var csilOut LabelRef
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Id = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeLabelRef encodes a LabelRef to canonical CSIL CBOR bytes.
+func EncodeLabelRef(csilV LabelRef) ([]byte, error) {
+	return cborEncodeE(csilEncLabelRef(csilV, 0))
+}
+
+// DecodeLabelRef decodes canonical CSIL CBOR bytes into a LabelRef.
+func DecodeLabelRef(csilData []byte) (LabelRef, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero LabelRef
+		return csilZero, csilErr
+	}
+	return csilDecLabelRef(csilRoot)
+}
+
+// csilEncSetLabelsRequest builds the canonical CBOR value tree for a SetLabelsRequest.
+func csilEncSetLabelsRequest(csilV SetLabelsRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 4)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("labels"), csilE.val(cborEncArray(csilV.Labels, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	return csilE.result(csilEntries)
+}
+
+// csilDecSetLabelsRequest reconstructs a SetLabelsRequest from a decoded CBOR value tree.
+func csilDecSetLabelsRequest(csilRoot cborValue) (SetLabelsRequest, error) {
+	var csilOut SetLabelsRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "labels")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Labels = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeSetLabelsRequest encodes a SetLabelsRequest to canonical CSIL CBOR bytes.
+func EncodeSetLabelsRequest(csilV SetLabelsRequest) ([]byte, error) {
+	return cborEncodeE(csilEncSetLabelsRequest(csilV, 0))
+}
+
+// DecodeSetLabelsRequest decodes canonical CSIL CBOR bytes into a SetLabelsRequest.
+func DecodeSetLabelsRequest(csilData []byte) (SetLabelsRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero SetLabelsRequest
+		return csilZero, csilErr
+	}
+	return csilDecSetLabelsRequest(csilRoot)
+}
+
+// csilEncSetAssigneesRequest builds the canonical CBOR value tree for a SetAssigneesRequest.
+func csilEncSetAssigneesRequest(csilV SetAssigneesRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 4)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	csilEntries = append(csilEntries, cborEntry{cborText("assignees"), csilE.val(cborEncArray(csilV.Assignees, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	return csilE.result(csilEntries)
+}
+
+// csilDecSetAssigneesRequest reconstructs a SetAssigneesRequest from a decoded CBOR value tree.
+func csilDecSetAssigneesRequest(csilRoot cborValue) (SetAssigneesRequest, error) {
+	var csilOut SetAssigneesRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "assignees")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Assignees = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeSetAssigneesRequest encodes a SetAssigneesRequest to canonical CSIL CBOR bytes.
+func EncodeSetAssigneesRequest(csilV SetAssigneesRequest) ([]byte, error) {
+	return cborEncodeE(csilEncSetAssigneesRequest(csilV, 0))
+}
+
+// DecodeSetAssigneesRequest decodes canonical CSIL CBOR bytes into a SetAssigneesRequest.
+func DecodeSetAssigneesRequest(csilData []byte) (SetAssigneesRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero SetAssigneesRequest
+		return csilZero, csilErr
+	}
+	return csilDecSetAssigneesRequest(csilRoot)
+}
+
+// csilEncIdentities builds the canonical CBOR value tree for a Identities.
+func csilEncIdentities(csilV Identities, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 1)
+	csilEntries = append(csilEntries, cborEntry{cborText("identities"), csilE.val(cborEncArray(csilV.Identities, func(csilElem Identity) (cborValue, error) { return csilEncIdentity(csilElem, csilDepth+1) }))})
+	return csilE.result(csilEntries)
+}
+
+// csilDecIdentities reconstructs a Identities from a decoded CBOR value tree.
+func csilDecIdentities(csilRoot cborValue) (Identities, error) {
+	var csilOut Identities
+	{
+		csilField, csilErr := cborRequire(csilRoot, "identities")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Identity, error) { return cborDecArray(csilV, csilDecIdentity) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Identities = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeIdentities encodes a Identities to canonical CSIL CBOR bytes.
+func EncodeIdentities(csilV Identities) ([]byte, error) {
+	return cborEncodeE(csilEncIdentities(csilV, 0))
+}
+
+// DecodeIdentities decodes canonical CSIL CBOR bytes into a Identities.
+func DecodeIdentities(csilData []byte) (Identities, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero Identities
+		return csilZero, csilErr
+	}
+	return csilDecIdentities(csilRoot)
+}
+
+// csilEncIssue builds the canonical CBOR value tree for a Issue.
+func csilEncIssue(csilV Issue, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 15)
+	if csilV.Body != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText(csilV.State)})
+	csilEntries = append(csilEntries, cborEntry{cborText("title"), cborText(csilV.Title)})
+	csilEntries = append(csilEntries, cborEntry{cborText("author"), csilE.val(csilEncIdentity(csilV.Author, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("labels"), csilE.val(cborEncArray(csilV.Labels, func(csilElem Label) (cborValue, error) { return csilEncLabel(csilElem, csilDepth+1) }))})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	csilEntries = append(csilEntries, cborEntry{cborText("comments"), cborUint(csilV.Comments)})
+	csilEntries = append(csilEntries, cborEntry{cborText("assignees"), csilE.val(cborEncArray(csilV.Assignees, func(csilElem Identity) (cborValue, error) { return csilEncIdentity(csilElem, csilDepth+1) }))})
+	if csilV.ClosedAt != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("closed_at"), cborInt((*csilV.ClosedAt))})
+	}
+	if csilV.ClosedBy != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("closed_by"), csilE.val(csilEncIdentity((*csilV.ClosedBy), csilDepth+1))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("created_at"), cborInt(csilV.CreatedAt)})
+	if csilV.GithubUrl != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("github_url"), cborText((*csilV.GithubUrl))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("updated_at"), cborInt(csilV.UpdatedAt)})
+	if csilV.GithubNumber != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("github_number"), cborUint((*csilV.GithubNumber))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecIssue reconstructs a Issue from a decoded CBOR value tree.
+func csilDecIssue(csilRoot cborValue) (Issue, error) {
+	var csilOut Issue
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "title")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Title = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "body"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Body = &csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "author")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecIdentity)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Author = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "state")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.State = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "labels")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Label, error) { return cborDecArray(csilV, csilDecLabel) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Labels = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "assignees")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Identity, error) { return cborDecArray(csilV, csilDecIdentity) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Assignees = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "comments")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Comments = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "created_at")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) (Timestamp, error) {
+			csilInner, csilErr := (cborAsI64)(csilV)
+			return Timestamp(csilInner), csilErr
+		})(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.CreatedAt = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "updated_at")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) (Timestamp, error) {
+			csilInner, csilErr := (cborAsI64)(csilV)
+			return Timestamp(csilInner), csilErr
+		})(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.UpdatedAt = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "closed_at"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) (Timestamp, error) {
+			csilInner, csilErr := (cborAsI64)(csilV)
+			return Timestamp(csilInner), csilErr
+		})(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.ClosedAt = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "closed_by"); csilOk {
+		csilVal, csilErr := (csilDecIdentity)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.ClosedBy = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "github_number"); csilOk {
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.GithubNumber = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "github_url"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.GithubUrl = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeIssue encodes a Issue to canonical CSIL CBOR bytes.
+func EncodeIssue(csilV Issue) ([]byte, error) {
+	return cborEncodeE(csilEncIssue(csilV, 0))
+}
+
+// DecodeIssue decodes canonical CSIL CBOR bytes into a Issue.
+func DecodeIssue(csilData []byte) (Issue, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero Issue
+		return csilZero, csilErr
+	}
+	return csilDecIssue(csilRoot)
+}
+
+// csilEncIssueRef builds the canonical CBOR value tree for a IssueRef.
+func csilEncIssueRef(csilV IssueRef, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 3)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	return csilE.result(csilEntries)
+}
+
+// csilDecIssueRef reconstructs a IssueRef from a decoded CBOR value tree.
+func csilDecIssueRef(csilRoot cborValue) (IssueRef, error) {
+	var csilOut IssueRef
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeIssueRef encodes a IssueRef to canonical CSIL CBOR bytes.
+func EncodeIssueRef(csilV IssueRef) ([]byte, error) {
+	return cborEncodeE(csilEncIssueRef(csilV, 0))
+}
+
+// DecodeIssueRef decodes canonical CSIL CBOR bytes into a IssueRef.
+func DecodeIssueRef(csilData []byte) (IssueRef, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero IssueRef
+		return csilZero, csilErr
+	}
+	return csilDecIssueRef(csilRoot)
+}
+
+// csilEncOpenIssueRequest builds the canonical CBOR value tree for a OpenIssueRequest.
+func csilEncOpenIssueRequest(csilV OpenIssueRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 6)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	if csilV.Body != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("title"), cborText(csilV.Title)})
+	if csilV.Labels != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("labels"), csilE.val(cborEncArray(csilV.Labels, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	}
+	if csilV.Assignees != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("assignees"), csilE.val(cborEncArray(csilV.Assignees, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecOpenIssueRequest reconstructs a OpenIssueRequest from a decoded CBOR value tree.
+func csilDecOpenIssueRequest(csilRoot cborValue) (OpenIssueRequest, error) {
+	var csilOut OpenIssueRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "title")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Title = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "body"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Body = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "labels"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Labels = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "assignees"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Assignees = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeOpenIssueRequest encodes a OpenIssueRequest to canonical CSIL CBOR bytes.
+func EncodeOpenIssueRequest(csilV OpenIssueRequest) ([]byte, error) {
+	return cborEncodeE(csilEncOpenIssueRequest(csilV, 0))
+}
+
+// DecodeOpenIssueRequest decodes canonical CSIL CBOR bytes into a OpenIssueRequest.
+func DecodeOpenIssueRequest(csilData []byte) (OpenIssueRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero OpenIssueRequest
+		return csilZero, csilErr
+	}
+	return csilDecOpenIssueRequest(csilRoot)
+}
+
+// csilEncListIssuesRequest builds the canonical CBOR value tree for a ListIssuesRequest.
+func csilEncListIssuesRequest(csilV ListIssuesRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 5)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	if csilV.Page != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("page"), csilE.val(csilEncPage((*csilV.Page), csilDepth+1))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	if csilV.Label != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("label"), cborText((*csilV.Label))})
+	}
+	if csilV.State != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText((*csilV.State))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecListIssuesRequest reconstructs a ListIssuesRequest from a decoded CBOR value tree.
+func csilDecListIssuesRequest(csilRoot cborValue) (ListIssuesRequest, error) {
+	var csilOut ListIssuesRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "state"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.State = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "label"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Label = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "page"); csilOk {
+		csilVal, csilErr := (csilDecPage)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Page = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeListIssuesRequest encodes a ListIssuesRequest to canonical CSIL CBOR bytes.
+func EncodeListIssuesRequest(csilV ListIssuesRequest) ([]byte, error) {
+	return cborEncodeE(csilEncListIssuesRequest(csilV, 0))
+}
+
+// DecodeListIssuesRequest decodes canonical CSIL CBOR bytes into a ListIssuesRequest.
+func DecodeListIssuesRequest(csilData []byte) (ListIssuesRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero ListIssuesRequest
+		return csilZero, csilErr
+	}
+	return csilDecListIssuesRequest(csilRoot)
+}
+
+// csilEncIssuePage builds the canonical CBOR value tree for a IssuePage.
+func csilEncIssuePage(csilV IssuePage, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 2)
+	csilEntries = append(csilEntries, cborEntry{cborText("issues"), csilE.val(cborEncArray(csilV.Issues, func(csilElem Issue) (cborValue, error) { return csilEncIssue(csilElem, csilDepth+1) }))})
+	if csilV.NextCursor != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("next_cursor"), cborText((*csilV.NextCursor))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecIssuePage reconstructs a IssuePage from a decoded CBOR value tree.
+func csilDecIssuePage(csilRoot cborValue) (IssuePage, error) {
+	var csilOut IssuePage
+	{
+		csilField, csilErr := cborRequire(csilRoot, "issues")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]Issue, error) { return cborDecArray(csilV, csilDecIssue) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Issues = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "next_cursor"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.NextCursor = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeIssuePage encodes a IssuePage to canonical CSIL CBOR bytes.
+func EncodeIssuePage(csilV IssuePage) ([]byte, error) {
+	return cborEncodeE(csilEncIssuePage(csilV, 0))
+}
+
+// DecodeIssuePage decodes canonical CSIL CBOR bytes into a IssuePage.
+func DecodeIssuePage(csilData []byte) (IssuePage, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero IssuePage
+		return csilZero, csilErr
+	}
+	return csilDecIssuePage(csilRoot)
+}
+
+// csilEncUpdateIssueRequest builds the canonical CBOR value tree for a UpdateIssueRequest.
+func csilEncUpdateIssueRequest(csilV UpdateIssueRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 5)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	if csilV.Body != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	if csilV.Title != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("title"), cborText((*csilV.Title))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	return csilE.result(csilEntries)
+}
+
+// csilDecUpdateIssueRequest reconstructs a UpdateIssueRequest from a decoded CBOR value tree.
+func csilDecUpdateIssueRequest(csilRoot cborValue) (UpdateIssueRequest, error) {
+	var csilOut UpdateIssueRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "title"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Title = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "body"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Body = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeUpdateIssueRequest encodes a UpdateIssueRequest to canonical CSIL CBOR bytes.
+func EncodeUpdateIssueRequest(csilV UpdateIssueRequest) ([]byte, error) {
+	return cborEncodeE(csilEncUpdateIssueRequest(csilV, 0))
+}
+
+// DecodeUpdateIssueRequest decodes canonical CSIL CBOR bytes into a UpdateIssueRequest.
+func DecodeUpdateIssueRequest(csilData []byte) (UpdateIssueRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero UpdateIssueRequest
+		return csilZero, csilErr
+	}
+	return csilDecUpdateIssueRequest(csilRoot)
+}
+
+// csilEncIssueCommentRequest builds the canonical CBOR value tree for a IssueCommentRequest.
+func csilEncIssueCommentRequest(csilV IssueCommentRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 4)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText(csilV.Body)})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	return csilE.result(csilEntries)
+}
+
+// csilDecIssueCommentRequest reconstructs a IssueCommentRequest from a decoded CBOR value tree.
+func csilDecIssueCommentRequest(csilRoot cborValue) (IssueCommentRequest, error) {
+	var csilOut IssueCommentRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "body")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Body = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeIssueCommentRequest encodes a IssueCommentRequest to canonical CSIL CBOR bytes.
+func EncodeIssueCommentRequest(csilV IssueCommentRequest) ([]byte, error) {
+	return cborEncodeE(csilEncIssueCommentRequest(csilV, 0))
+}
+
+// DecodeIssueCommentRequest decodes canonical CSIL CBOR bytes into a IssueCommentRequest.
+func DecodeIssueCommentRequest(csilData []byte) (IssueCommentRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero IssueCommentRequest
+		return csilZero, csilErr
+	}
+	return csilDecIssueCommentRequest(csilRoot)
+}
+
 // csilEncPrHead builds the canonical CBOR value tree for a PrHead.
 func csilEncPrHead(csilV PrHead, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
@@ -7701,19 +8950,28 @@ func csilEncPullRequest(csilV PullRequest, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 20)
+	csilEntries := make(cborMap, 0, 24)
 	if csilV.Body != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
 	}
 	csilEntries = append(csilEntries, cborEntry{cborText("head"), csilE.val(csilEncPrHead(csilV.Head, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	if csilV.Draft != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("draft"), cborBool((*csilV.Draft))})
+	}
 	csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText(csilV.State)})
 	csilEntries = append(csilEntries, cborEntry{cborText("title"), cborText(csilV.Title)})
 	csilEntries = append(csilEntries, cborEntry{cborText("author"), csilE.val(csilEncIdentity(csilV.Author, csilDepth+1))})
+	if csilV.Labels != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("labels"), csilE.val(cborEncArray(csilV.Labels, func(csilElem Label) (cborValue, error) { return csilEncLabel(csilElem, csilDepth+1) }))})
+	}
 	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
 	csilEntries = append(csilEntries, cborEntry{cborText("base_ref"), cborText(csilV.BaseRef)})
 	csilEntries = append(csilEntries, cborEntry{cborText("base_sha"), cborText(csilV.BaseSha)})
 	csilEntries = append(csilEntries, cborEntry{cborText("head_sha"), cborText(csilV.HeadSha)})
+	if csilV.Assignees != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("assignees"), csilE.val(cborEncArray(csilV.Assignees, func(csilElem Identity) (cborValue, error) { return csilEncIdentity(csilElem, csilDepth+1) }))})
+	}
 	if csilV.ClosedAt != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("closed_at"), cborInt((*csilV.ClosedAt))})
 	}
@@ -7737,6 +8995,9 @@ func csilEncPullRequest(csilV PullRequest, csilDepth int) (cborValue, error) {
 	}
 	if csilV.MergeBaseSha != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("merge_base_sha"), cborText((*csilV.MergeBaseSha))})
+	}
+	if csilV.RequestedReviewers != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("requested_reviewers"), csilE.val(cborEncArray(csilV.RequestedReviewers, func(csilElem Identity) (cborValue, error) { return csilEncIdentity(csilElem, csilDepth+1) }))})
 	}
 	return csilE.result(csilEntries)
 }
@@ -7941,6 +9202,34 @@ func csilDecPullRequest(csilRoot cborValue) (PullRequest, error) {
 		}
 		csilOut.GithubUrl = &csilVal
 	}
+	if csilField, csilOk := cborMapGet(csilRoot, "draft"); csilOk {
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Draft = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "labels"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]Label, error) { return cborDecArray(csilV, csilDecLabel) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Labels = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "assignees"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]Identity, error) { return cborDecArray(csilV, csilDecIdentity) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Assignees = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "requested_reviewers"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]Identity, error) { return cborDecArray(csilV, csilDecIdentity) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.RequestedReviewers = csilVal
+	}
 	return csilOut, nil
 }
 
@@ -8026,19 +9315,180 @@ func DecodePrRef(csilData []byte) (PrRef, error) {
 	return csilDecPrRef(csilRoot)
 }
 
+// csilEncSetDraftRequest builds the canonical CBOR value tree for a SetDraftRequest.
+func csilEncSetDraftRequest(csilV SetDraftRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 4)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("draft"), cborBool(csilV.Draft)})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	return csilE.result(csilEntries)
+}
+
+// csilDecSetDraftRequest reconstructs a SetDraftRequest from a decoded CBOR value tree.
+func csilDecSetDraftRequest(csilRoot cborValue) (SetDraftRequest, error) {
+	var csilOut SetDraftRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "draft")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Draft = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeSetDraftRequest encodes a SetDraftRequest to canonical CSIL CBOR bytes.
+func EncodeSetDraftRequest(csilV SetDraftRequest) ([]byte, error) {
+	return cborEncodeE(csilEncSetDraftRequest(csilV, 0))
+}
+
+// DecodeSetDraftRequest decodes canonical CSIL CBOR bytes into a SetDraftRequest.
+func DecodeSetDraftRequest(csilData []byte) (SetDraftRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero SetDraftRequest
+		return csilZero, csilErr
+	}
+	return csilDecSetDraftRequest(csilRoot)
+}
+
+// csilEncRequestReviewersRequest builds the canonical CBOR value tree for a RequestReviewersRequest.
+func csilEncRequestReviewersRequest(csilV RequestReviewersRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 4)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	csilEntries = append(csilEntries, cborEntry{cborText("reviewers"), csilE.val(cborEncArray(csilV.Reviewers, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	return csilE.result(csilEntries)
+}
+
+// csilDecRequestReviewersRequest reconstructs a RequestReviewersRequest from a decoded CBOR value tree.
+func csilDecRequestReviewersRequest(csilRoot cborValue) (RequestReviewersRequest, error) {
+	var csilOut RequestReviewersRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "repo")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecRepoRef)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Repo = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "reviewers")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Reviewers = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeRequestReviewersRequest encodes a RequestReviewersRequest to canonical CSIL CBOR bytes.
+func EncodeRequestReviewersRequest(csilV RequestReviewersRequest) ([]byte, error) {
+	return cborEncodeE(csilEncRequestReviewersRequest(csilV, 0))
+}
+
+// DecodeRequestReviewersRequest decodes canonical CSIL CBOR bytes into a RequestReviewersRequest.
+func DecodeRequestReviewersRequest(csilData []byte) (RequestReviewersRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero RequestReviewersRequest
+		return csilZero, csilErr
+	}
+	return csilDecRequestReviewersRequest(csilRoot)
+}
+
 // csilEncOpenPrRequest builds the canonical CBOR value tree for a OpenPrRequest.
 func csilEncOpenPrRequest(csilV OpenPrRequest, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 6)
+	csilEntries := make(cborMap, 0, 7)
 	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
 	if csilV.Body != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
 	}
 	csilEntries = append(csilEntries, cborEntry{cborText("head"), csilE.val(csilEncPrHead(csilV.Head, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
+	if csilV.Draft != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("draft"), cborBool((*csilV.Draft))})
+	}
 	csilEntries = append(csilEntries, cborEntry{cborText("title"), cborText(csilV.Title)})
 	csilEntries = append(csilEntries, cborEntry{cborText("base_ref"), cborText(csilV.BaseRef)})
 	return csilE.result(csilEntries)
@@ -8108,6 +9558,13 @@ func csilDecOpenPrRequest(csilRoot cborValue) (OpenPrRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.Head = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "draft"); csilOk {
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Draft = &csilVal
 	}
 	return csilOut, nil
 }
@@ -16118,7 +17575,10 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 12)
+	csilEntries := make(cborMap, 0, 15)
+	if csilV.Label != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("label"), csilE.val(csilEncLabel((*csilV.Label), csilDepth+1))})
+	}
 	if csilV.State != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("state"), cborText((*csilV.State))})
 	}
@@ -16128,6 +17588,9 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 	}
 	if csilV.Comment != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("comment"), csilE.val(csilEncComment((*csilV.Comment), csilDepth+1))})
+	}
+	if csilV.Assignee != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("assignee"), csilE.val(csilEncIdentity((*csilV.Assignee), csilDepth+1))})
 	}
 	if csilV.BaseRef != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("base_ref"), cborText((*csilV.BaseRef))})
@@ -16152,6 +17615,9 @@ func csilEncPrPayload(csilV PrPayload, csilDepth int) (cborValue, error) {
 	}
 	if csilV.PullRequest != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("pull_request"), csilE.val(csilEncPullRequest((*csilV.PullRequest), csilDepth+1))})
+	}
+	if csilV.RequestedReviewer != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("requested_reviewer"), csilE.val(csilEncIdentity((*csilV.RequestedReviewer), csilDepth+1))})
 	}
 	return csilE.result(csilEntries)
 }
@@ -16247,6 +17713,27 @@ func csilDecPrPayload(csilRoot cborValue) (PrPayload, error) {
 		}
 		csilOut.Comment = &csilVal
 	}
+	if csilField, csilOk := cborMapGet(csilRoot, "label"); csilOk {
+		csilVal, csilErr := (csilDecLabel)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Label = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "assignee"); csilOk {
+		csilVal, csilErr := (csilDecIdentity)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Assignee = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "requested_reviewer"); csilOk {
+		csilVal, csilErr := (csilDecIdentity)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.RequestedReviewer = &csilVal
+	}
 	return csilOut, nil
 }
 
@@ -16263,6 +17750,152 @@ func DecodePrPayload(csilData []byte) (PrPayload, error) {
 		return csilZero, csilErr
 	}
 	return csilDecPrPayload(csilRoot)
+}
+
+// csilEncIssuePayload builds the canonical CBOR value tree for a IssuePayload.
+func csilEncIssuePayload(csilV IssuePayload, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 6)
+	if csilV.Issue != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("issue"), csilE.val(csilEncIssue((*csilV.Issue), csilDepth+1))})
+	}
+	if csilV.Label != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("label"), csilE.val(csilEncLabel((*csilV.Label), csilDepth+1))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("number"), cborUint(csilV.Number)})
+	if csilV.Comment != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("comment"), csilE.val(csilEncComment((*csilV.Comment), csilDepth+1))})
+	}
+	if csilV.Assignee != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("assignee"), csilE.val(csilEncIdentity((*csilV.Assignee), csilDepth+1))})
+	}
+	if csilV.CommentId != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("comment_id"), cborText((*csilV.CommentId))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecIssuePayload reconstructs a IssuePayload from a decoded CBOR value tree.
+func csilDecIssuePayload(csilRoot cborValue) (IssuePayload, error) {
+	var csilOut IssuePayload
+	{
+		csilField, csilErr := cborRequire(csilRoot, "number")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Number = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "issue"); csilOk {
+		csilVal, csilErr := (csilDecIssue)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Issue = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "comment_id"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.CommentId = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "comment"); csilOk {
+		csilVal, csilErr := (csilDecComment)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Comment = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "label"); csilOk {
+		csilVal, csilErr := (csilDecLabel)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Label = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "assignee"); csilOk {
+		csilVal, csilErr := (csilDecIdentity)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Assignee = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeIssuePayload encodes a IssuePayload to canonical CSIL CBOR bytes.
+func EncodeIssuePayload(csilV IssuePayload) ([]byte, error) {
+	return cborEncodeE(csilEncIssuePayload(csilV, 0))
+}
+
+// DecodeIssuePayload decodes canonical CSIL CBOR bytes into a IssuePayload.
+func DecodeIssuePayload(csilData []byte) (IssuePayload, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero IssuePayload
+		return csilZero, csilErr
+	}
+	return csilDecIssuePayload(csilRoot)
+}
+
+// csilEncLabelPayload builds the canonical CBOR value tree for a LabelPayload.
+func csilEncLabelPayload(csilV LabelPayload, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 2)
+	csilEntries = append(csilEntries, cborEntry{cborText("label"), csilE.val(csilEncLabel(csilV.Label, csilDepth+1))})
+	if csilV.OldName != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("old_name"), cborText((*csilV.OldName))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecLabelPayload reconstructs a LabelPayload from a decoded CBOR value tree.
+func csilDecLabelPayload(csilRoot cborValue) (LabelPayload, error) {
+	var csilOut LabelPayload
+	{
+		csilField, csilErr := cborRequire(csilRoot, "label")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecLabel)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Label = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "old_name"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.OldName = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeLabelPayload encodes a LabelPayload to canonical CSIL CBOR bytes.
+func EncodeLabelPayload(csilV LabelPayload) ([]byte, error) {
+	return cborEncodeE(csilEncLabelPayload(csilV, 0))
+}
+
+// DecodeLabelPayload decodes canonical CSIL CBOR bytes into a LabelPayload.
+func DecodeLabelPayload(csilData []byte) (LabelPayload, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero LabelPayload
+		return csilZero, csilErr
+	}
+	return csilDecLabelPayload(csilRoot)
 }
 
 // csilEncReleasePayload builds the canonical CBOR value tree for a ReleasePayload.
@@ -16957,6 +18590,10 @@ func csilEncEventPayload(csilV EventPayload, csilDepth int) (cborValue, error) {
 		return csilE.result(cborArray{cborUint(6), csilE.val(csilEncStatusPayload(csilX, csilDepth+1))})
 	case MembershipPayload:
 		return csilE.result(cborArray{cborUint(7), csilE.val(csilEncMembershipPayload(csilX, csilDepth+1))})
+	case IssuePayload:
+		return csilE.result(cborArray{cborUint(8), csilE.val(csilEncIssuePayload(csilX, csilDepth+1))})
+	case LabelPayload:
+		return csilE.result(cborArray{cborUint(9), csilE.val(csilEncLabelPayload(csilX, csilDepth+1))})
 	default:
 		return nil, fmt.Errorf("csil cbor: %T matches no arm of the declared choice", csilV)
 	}
@@ -16998,6 +18635,12 @@ func csilDecEventPayload(csilV cborValue) (EventPayload, error) {
 		return csilVal, csilErr
 	case 7:
 		csilVal, csilErr := (csilDecMembershipPayload)(csilArr[1])
+		return csilVal, csilErr
+	case 8:
+		csilVal, csilErr := (csilDecIssuePayload)(csilArr[1])
+		return csilVal, csilErr
+	case 9:
+		csilVal, csilErr := (csilDecLabelPayload)(csilArr[1])
 		return csilVal, csilErr
 	default:
 		var csilZero EventPayload
@@ -18234,6 +19877,310 @@ func EncodeReposGetRoleReply(value RepoRoleResponse, err error) (string, []byte,
 	return "", nil, err
 }
 
+func EncodeLabelsListReply(value LabelList, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeLabelList(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "LabelList", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeLabelsCreateReply(value Label, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeLabel(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Label", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeLabelsUpdateReply(value Label, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeLabel(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Label", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeLabelsDeleteReply(value Ok, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeOk(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Ok", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeLabelsSetLabelsReply(value LabelList, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeLabelList(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "LabelList", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeLabelsSetAssigneesReply(value Identities, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIdentities(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Identities", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesOpenReply(value Issue, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIssue(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Issue", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesGetReply(value Issue, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIssue(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Issue", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesListReply(value IssuePage, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIssuePage(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "IssuePage", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesUpdateReply(value Issue, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIssue(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Issue", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesCloseReply(value Issue, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIssue(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Issue", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesReopenReply(value Issue, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeIssue(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Issue", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesCommentReply(value Comment, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeComment(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Comment", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesListCommentsReply(value ListCommentsResponse, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeListCommentsResponse(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ListCommentsResponse", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesEditCommentReply(value Comment, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeComment(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Comment", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodeIssuesDeleteCommentReply(value Ok, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeOk(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Ok", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
 func EncodePullRequestsOpenReply(value PullRequest, err error) (string, []byte, error) {
 	if err == nil {
 		payload, encErr := EncodePullRequest(value)
@@ -18488,6 +20435,44 @@ func EncodePullRequestsDeleteCommentReply(value Ok, err error) (string, []byte, 
 			return "", nil, &RPCEncodeError{encErr}
 		}
 		return "Ok", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodePullRequestsSetDraftReply(value PullRequest, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodePullRequest(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "PullRequest", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
+func EncodePullRequestsRequestReviewersReply(value PullRequest, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodePullRequest(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "PullRequest", payload, nil
 	}
 	var refusal1 *RPCApplicationError[ServiceError]
 	if errors.As(err, &refusal1) && refusal1 != nil {
@@ -20480,6 +22465,262 @@ func ResolveRPCReply(service, op string, variant *string, payload []byte) ([]byt
 		default:
 			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
 		}
+	case service == "Labels" && op == "list":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "LabelList":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Labels" && op == "create":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Label":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Labels" && op == "update":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Label":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Labels" && op == "delete":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Ok":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Labels" && op == "set-labels":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "LabelList":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Labels" && op == "set-assignees":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Identities":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "open":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Issue":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "get":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Issue":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "list":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "IssuePage":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "update":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Issue":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "close":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Issue":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "reopen":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Issue":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "comment":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Comment":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "list-comments":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "ListCommentsResponse":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "edit-comment":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Comment":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Issues" && op == "delete-comment":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Ok":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
 	case service == "PullRequests" && op == "open":
 		if variant == nil {
 			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
@@ -20694,6 +22935,38 @@ func ResolveRPCReply(service, op string, variant *string, payload []byte) ([]byt
 		}
 		switch *variant {
 		case "Ok":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "PullRequests" && op == "set-draft":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "PullRequest":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "PullRequests" && op == "request-reviewers":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "PullRequest":
 			return payload, nil
 		case "ServiceError":
 			value, err := DecodeServiceError(payload)

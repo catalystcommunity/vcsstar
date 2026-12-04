@@ -42,7 +42,7 @@ impl Item {
 /// - GitHub removes white space at the end of a body and keeps white
 ///   space around a title. Vcsstar trims a title.
 /// - A status that the mirror wrote with an App or credential has an
-///   attribution (`[VCSStar: author]`) at the end of its description.
+///   attribution (`[VcsStar: author]`, or the older `[VCSStar: author]`) at the end of its description.
 /// - A fork that no longer exists is `github:<deleted>` in a GitHub
 ///   import and empty in a connection read.
 fn comparable(kind: &str, data: &Value) -> Value {
@@ -55,24 +55,58 @@ fn comparable(kind: &str, data: &Value) -> Value {
             out.remove(*field);
         }
     }
-    let mut edit = |field: &str, f: &dyn Fn(&str) -> String| {
+    fn edit(out: &mut serde_json::Map<String, Value>, field: &str, f: &dyn Fn(&str) -> String) {
         if let Some(Value::String(s)) = out.get_mut(field) {
             *s = f(s);
         }
-    };
-    edit("title", &|s| s.trim().to_string());
-    edit("body", &|s| s.trim_end().to_string());
+    }
+    edit(&mut out, "title", &|s| s.trim().to_string());
+    edit(&mut out, "body", &|s| s.trim_end().to_string());
     if kind == "status" {
-        edit("description", &|s| {
+        edit(&mut out, "description", &|s| {
             let s = s.trim_end();
-            match s.rfind("[VCSStar: ") {
+            match s.rfind("[VCSStar: ").or_else(|| s.rfind("[VcsStar: ")) {
                 Some(at) if s.ends_with(']') => s[..at].trim_end().to_string(),
                 _ => s.to_string(),
             }
         });
     }
+    if matches!(kind, "pr" | "issue") {
+        // Attributes that older baselines do not have: blank is absent.
+        // Label names ignore case; people and labels have no order.
+        for field in ["labels", "assignees", "reviewers"] {
+            if let Some(Value::Array(a)) = out.get_mut(field) {
+                let mut v: Vec<String> = a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|s| {
+                        if field == "labels" {
+                            s.to_lowercase()
+                        } else {
+                            s.to_string()
+                        }
+                    })
+                    .collect();
+                v.sort();
+                v.dedup();
+                *a = v.into_iter().map(Value::String).collect();
+            }
+        }
+        out.retain(|k, v| {
+            !(matches!(k.as_str(), "labels" | "assignees" | "reviewers" | "draft") && blank_attr(v))
+        });
+    }
+    if kind == "label" {
+        edit(&mut out, "name", &|s| s.trim().to_string());
+        edit(&mut out, "color", &|s| {
+            s.trim_start_matches('#').to_lowercase()
+        });
+        if out.get("description").is_some_and(|d| blank(Some(d))) {
+            out.remove("description");
+        }
+    }
     if kind == "pr" {
-        edit("head_remote", &|s| {
+        edit(&mut out, "head_remote", &|s| {
             if s == "github:<deleted>" {
                 String::new()
             } else {
@@ -81,6 +115,11 @@ fn comparable(kind: &str, data: &Value) -> Value {
         });
     }
     Value::Object(out)
+}
+
+/// An attribute with its default value: false, null, or an empty list.
+fn blank_attr(v: &Value) -> bool {
+    matches!(v, Value::Null | Value::Bool(false)) || v.as_array().is_some_and(|a| a.is_empty())
 }
 
 /// A value that holds no content: absent, null, false, zero, or empty.

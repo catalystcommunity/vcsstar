@@ -3162,6 +3162,540 @@ class RepoRoleResponse:
 
 
 @dataclass
+class Label:
+    id: str
+    name: str
+    color: str
+    description: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'id') and self.id is not None:
+            result['id'] = self.id
+        if hasattr(self, 'name') and self.name is not None:
+            result['name'] = self.name
+        if hasattr(self, 'color') and self.color is not None:
+            result['color'] = self.color
+        if hasattr(self, 'description') and self.description is not None:
+            result['description'] = self.description
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'Label':
+        """Create instance from dictionary."""
+        return cls(id=data.get('id'), name=data.get('name'), color=data.get('color'), description=data.get('description'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'Label':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class LabelList:
+    labels: List[Label]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'labels') and self.labels is not None:
+            result['labels'] = [item0.to_dict() for item0 in self.labels]
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'LabelList':
+        """Create instance from dictionary."""
+        return cls(labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'LabelList':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class CreateLabelRequest:
+    ctx: Ctx
+    repo: RepoRef
+    name: str
+    color: Optional[str] = None
+    description: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'name') and self.name is not None:
+            result['name'] = self.name
+        if hasattr(self, 'color') and self.color is not None:
+            result['color'] = self.color
+        if hasattr(self, 'description') and self.description is not None:
+            result['description'] = self.description
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'CreateLabelRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), name=data.get('name'), color=data.get('color'), description=data.get('description'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'CreateLabelRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class UpdateLabelRequest:
+    ctx: Ctx
+    repo: RepoRef
+    id: str
+    name: Optional[str] = None
+    color: Optional[str] = None
+    description: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'id') and self.id is not None:
+            result['id'] = self.id
+        if hasattr(self, 'name') and self.name is not None:
+            result['name'] = self.name
+        if hasattr(self, 'color') and self.color is not None:
+            result['color'] = self.color
+        if hasattr(self, 'description') and self.description is not None:
+            result['description'] = self.description
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'UpdateLabelRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), id=data.get('id'), name=data.get('name'), color=data.get('color'), description=data.get('description'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'UpdateLabelRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class LabelRef:
+    ctx: Ctx
+    repo: RepoRef
+    id: str
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'id') and self.id is not None:
+            result['id'] = self.id
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'LabelRef':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), id=data.get('id'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'LabelRef':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class SetLabelsRequest:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    labels: List[str]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'labels') and self.labels is not None:
+            result['labels'] = self.labels
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SetLabelsRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), labels=data.get('labels'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'SetLabelsRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class SetAssigneesRequest:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    assignees: List[str]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'assignees') and self.assignees is not None:
+            result['assignees'] = self.assignees
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SetAssigneesRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), assignees=data.get('assignees'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'SetAssigneesRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class Identities:
+    identities: List[Identity]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'identities') and self.identities is not None:
+            result['identities'] = [item0.to_dict() for item0 in self.identities]
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'Identities':
+        """Create instance from dictionary."""
+        return cls(identities=(None if data.get('identities') is None else [Identity.from_dict(item0) for item0 in data['identities']]))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'Identities':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class Issue:
+    repo: RepoRef
+    number: int
+    title: str
+    author: Identity
+    state: str
+    labels: List[Label]
+    assignees: List[Identity]
+    comments: int
+    created_at: Timestamp
+    updated_at: Timestamp
+    body: Optional[str] = None
+    closed_at: Optional[Timestamp] = None
+    closed_by: Optional[Identity] = None
+    github_number: Optional[int] = None
+    github_url: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'title') and self.title is not None:
+            result['title'] = self.title
+        if hasattr(self, 'body') and self.body is not None:
+            result['body'] = self.body
+        if hasattr(self, 'author') and self.author is not None:
+            result['author'] = self.author.to_dict()
+        if hasattr(self, 'state') and self.state is not None:
+            result['state'] = self.state
+        if hasattr(self, 'labels') and self.labels is not None:
+            result['labels'] = [item0.to_dict() for item0 in self.labels]
+        if hasattr(self, 'assignees') and self.assignees is not None:
+            result['assignees'] = [item0.to_dict() for item0 in self.assignees]
+        if hasattr(self, 'comments') and self.comments is not None:
+            result['comments'] = self.comments
+        if hasattr(self, 'created_at') and self.created_at is not None:
+            result['created_at'] = self.created_at
+        if hasattr(self, 'updated_at') and self.updated_at is not None:
+            result['updated_at'] = self.updated_at
+        if hasattr(self, 'closed_at') and self.closed_at is not None:
+            result['closed_at'] = self.closed_at
+        if hasattr(self, 'closed_by') and self.closed_by is not None:
+            result['closed_by'] = self.closed_by.to_dict()
+        if hasattr(self, 'github_number') and self.github_number is not None:
+            result['github_number'] = self.github_number
+        if hasattr(self, 'github_url') and self.github_url is not None:
+            result['github_url'] = self.github_url
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'Issue':
+        """Create instance from dictionary."""
+        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]), assignees=(None if data.get('assignees') is None else [Identity.from_dict(item0) for item0 in data['assignees']]), comments=data.get('comments'), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), closed_by=(None if data.get('closed_by') is None else Identity.from_dict(data['closed_by'])), github_number=data.get('github_number'), github_url=data.get('github_url'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'Issue':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class IssueRef:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'IssueRef':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'IssueRef':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class OpenIssueRequest:
+    ctx: Ctx
+    repo: RepoRef
+    title: str
+    body: Optional[str] = None
+    labels: Optional[List[str]] = None
+    assignees: Optional[List[str]] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'title') and self.title is not None:
+            result['title'] = self.title
+        if hasattr(self, 'body') and self.body is not None:
+            result['body'] = self.body
+        if hasattr(self, 'labels') and self.labels is not None:
+            result['labels'] = self.labels
+        if hasattr(self, 'assignees') and self.assignees is not None:
+            result['assignees'] = self.assignees
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'OpenIssueRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), title=data.get('title'), body=data.get('body'), labels=data.get('labels'), assignees=data.get('assignees'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'OpenIssueRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class ListIssuesRequest:
+    ctx: Ctx
+    repo: RepoRef
+    state: Optional[str] = None
+    label: Optional[str] = None
+    page: Optional[Page] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'state') and self.state is not None:
+            result['state'] = self.state
+        if hasattr(self, 'label') and self.label is not None:
+            result['label'] = self.label
+        if hasattr(self, 'page') and self.page is not None:
+            result['page'] = self.page.to_dict()
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'ListIssuesRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), state=data.get('state'), label=data.get('label'), page=(None if data.get('page') is None else Page.from_dict(data['page'])))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'ListIssuesRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class IssuePage:
+    issues: List[Issue]
+    next_cursor: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'issues') and self.issues is not None:
+            result['issues'] = [item0.to_dict() for item0 in self.issues]
+        if hasattr(self, 'next_cursor') and self.next_cursor is not None:
+            result['next_cursor'] = self.next_cursor
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'IssuePage':
+        """Create instance from dictionary."""
+        return cls(issues=(None if data.get('issues') is None else [Issue.from_dict(item0) for item0 in data['issues']]), next_cursor=data.get('next_cursor'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'IssuePage':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class UpdateIssueRequest:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    title: Optional[str] = None
+    body: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'title') and self.title is not None:
+            result['title'] = self.title
+        if hasattr(self, 'body') and self.body is not None:
+            result['body'] = self.body
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'UpdateIssueRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'UpdateIssueRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class IssueCommentRequest:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    body: str
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'body') and self.body is not None:
+            result['body'] = self.body
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'IssueCommentRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), body=data.get('body'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'IssueCommentRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
 class PrHead:
     repo: RepoRef
     ref: str
@@ -3211,6 +3745,10 @@ class PullRequest:
     closed_at: Optional[Timestamp] = None
     github_number: Optional[int] = None
     github_url: Optional[str] = None
+    draft: Optional[bool] = None
+    labels: Optional[List[Label]] = None
+    assignees: Optional[List[Identity]] = None
+    requested_reviewers: Optional[List[Identity]] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -3254,12 +3792,20 @@ class PullRequest:
             result['github_number'] = self.github_number
         if hasattr(self, 'github_url') and self.github_url is not None:
             result['github_url'] = self.github_url
+        if hasattr(self, 'draft') and self.draft is not None:
+            result['draft'] = self.draft
+        if hasattr(self, 'labels') and self.labels is not None:
+            result['labels'] = [item0.to_dict() for item0 in self.labels]
+        if hasattr(self, 'assignees') and self.assignees is not None:
+            result['assignees'] = [item0.to_dict() for item0 in self.assignees]
+        if hasattr(self, 'requested_reviewers') and self.requested_reviewers is not None:
+            result['requested_reviewers'] = [item0.to_dict() for item0 in self.requested_reviewers]
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PullRequest':
         """Create instance from dictionary."""
-        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), base_sha=data.get('base_sha'), head_sha=data.get('head_sha'), merge_base_sha=data.get('merge_base_sha'), mergeable=data.get('mergeable'), merge_kind=data.get('merge_kind'), merged_commit=data.get('merged_commit'), merged_by=(None if data.get('merged_by') is None else Identity.from_dict(data['merged_by'])), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), github_number=data.get('github_number'), github_url=data.get('github_url'))
+        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), base_sha=data.get('base_sha'), head_sha=data.get('head_sha'), merge_base_sha=data.get('merge_base_sha'), mergeable=data.get('mergeable'), merge_kind=data.get('merge_kind'), merged_commit=data.get('merged_commit'), merged_by=(None if data.get('merged_by') is None else Identity.from_dict(data['merged_by'])), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), github_number=data.get('github_number'), github_url=data.get('github_url'), draft=data.get('draft'), labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]), assignees=(None if data.get('assignees') is None else [Identity.from_dict(item0) for item0 in data['assignees']]), requested_reviewers=(None if data.get('requested_reviewers') is None else [Identity.from_dict(item0) for item0 in data['requested_reviewers']]))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -3303,6 +3849,74 @@ class PrRef:
 
 
 @dataclass
+class SetDraftRequest:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    draft: bool
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'draft') and self.draft is not None:
+            result['draft'] = self.draft
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SetDraftRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), draft=data.get('draft'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'SetDraftRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class RequestReviewersRequest:
+    ctx: Ctx
+    repo: RepoRef
+    number: int
+    reviewers: List[str]
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'repo') and self.repo is not None:
+            result['repo'] = self.repo.to_dict()
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'reviewers') and self.reviewers is not None:
+            result['reviewers'] = self.reviewers
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'RequestReviewersRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), reviewers=data.get('reviewers'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'RequestReviewersRequest':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
 class OpenPrRequest:
     ctx: Ctx
     repo: RepoRef
@@ -3310,6 +3924,7 @@ class OpenPrRequest:
     base_ref: str
     head: PrHead
     body: Optional[str] = None
+    draft: Optional[bool] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -3325,12 +3940,14 @@ class OpenPrRequest:
             result['base_ref'] = self.base_ref
         if hasattr(self, 'head') and self.head is not None:
             result['head'] = self.head.to_dict()
+        if hasattr(self, 'draft') and self.draft is not None:
+            result['draft'] = self.draft
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'OpenPrRequest':
         """Create instance from dictionary."""
-        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), title=data.get('title'), body=data.get('body'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])))
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), title=data.get('title'), body=data.get('body'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), draft=data.get('draft'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -6687,6 +7304,9 @@ class PrPayload:
     pull_request: Optional[PullRequest] = None
     review: Optional[Review] = None
     comment: Optional[Comment] = None
+    label: Optional[Label] = None
+    assignee: Optional[Identity] = None
+    requested_reviewer: Optional[Identity] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -6714,12 +7334,18 @@ class PrPayload:
             result['review'] = self.review.to_dict()
         if hasattr(self, 'comment') and self.comment is not None:
             result['comment'] = self.comment.to_dict()
+        if hasattr(self, 'label') and self.label is not None:
+            result['label'] = self.label.to_dict()
+        if hasattr(self, 'assignee') and self.assignee is not None:
+            result['assignee'] = self.assignee.to_dict()
+        if hasattr(self, 'requested_reviewer') and self.requested_reviewer is not None:
+            result['requested_reviewer'] = self.requested_reviewer.to_dict()
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PrPayload':
         """Create instance from dictionary."""
-        return cls(base_sha=data.get('base_sha'), merge_sha=data.get('merge_sha'), number=data.get('number'), head_sha=data.get('head_sha'), base_ref=data.get('base_ref'), state=data.get('state'), merge_kind=data.get('merge_kind'), comment_id=data.get('comment_id'), review_id=data.get('review_id'), pull_request=(None if data.get('pull_request') is None else PullRequest.from_dict(data['pull_request'])), review=(None if data.get('review') is None else Review.from_dict(data['review'])), comment=(None if data.get('comment') is None else Comment.from_dict(data['comment'])))
+        return cls(base_sha=data.get('base_sha'), merge_sha=data.get('merge_sha'), number=data.get('number'), head_sha=data.get('head_sha'), base_ref=data.get('base_ref'), state=data.get('state'), merge_kind=data.get('merge_kind'), comment_id=data.get('comment_id'), review_id=data.get('review_id'), pull_request=(None if data.get('pull_request') is None else PullRequest.from_dict(data['pull_request'])), review=(None if data.get('review') is None else Review.from_dict(data['review'])), comment=(None if data.get('comment') is None else Comment.from_dict(data['comment'])), label=(None if data.get('label') is None else Label.from_dict(data['label'])), assignee=(None if data.get('assignee') is None else Identity.from_dict(data['assignee'])), requested_reviewer=(None if data.get('requested_reviewer') is None else Identity.from_dict(data['requested_reviewer'])))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -6727,6 +7353,74 @@ class PrPayload:
 
     @classmethod
     def from_json(cls, json_str: str) -> 'PrPayload':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class IssuePayload:
+    number: int
+    issue: Optional[Issue] = None
+    comment_id: Optional[str] = None
+    comment: Optional[Comment] = None
+    label: Optional[Label] = None
+    assignee: Optional[Identity] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'number') and self.number is not None:
+            result['number'] = self.number
+        if hasattr(self, 'issue') and self.issue is not None:
+            result['issue'] = self.issue.to_dict()
+        if hasattr(self, 'comment_id') and self.comment_id is not None:
+            result['comment_id'] = self.comment_id
+        if hasattr(self, 'comment') and self.comment is not None:
+            result['comment'] = self.comment.to_dict()
+        if hasattr(self, 'label') and self.label is not None:
+            result['label'] = self.label.to_dict()
+        if hasattr(self, 'assignee') and self.assignee is not None:
+            result['assignee'] = self.assignee.to_dict()
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'IssuePayload':
+        """Create instance from dictionary."""
+        return cls(number=data.get('number'), issue=(None if data.get('issue') is None else Issue.from_dict(data['issue'])), comment_id=data.get('comment_id'), comment=(None if data.get('comment') is None else Comment.from_dict(data['comment'])), label=(None if data.get('label') is None else Label.from_dict(data['label'])), assignee=(None if data.get('assignee') is None else Identity.from_dict(data['assignee'])))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'IssuePayload':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class LabelPayload:
+    label: Label
+    old_name: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'label') and self.label is not None:
+            result['label'] = self.label.to_dict()
+        if hasattr(self, 'old_name') and self.old_name is not None:
+            result['old_name'] = self.old_name
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'LabelPayload':
+        """Create instance from dictionary."""
+        return cls(label=(None if data.get('label') is None else Label.from_dict(data['label'])), old_name=data.get('old_name'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'LabelPayload':
         """Create instance from JSON string."""
         return cls.from_dict(json.loads(json_str))
 
@@ -6892,7 +7586,7 @@ class MembershipPayload:
         return cls.from_dict(json.loads(json_str))
 
 
-EventPayload = Union[PushPayload, RefPayload, PrPayload, ReleasePayload, MirrorPayload, SettingsPayload, StatusPayload, MembershipPayload]
+EventPayload = Union[PushPayload, RefPayload, PrPayload, ReleasePayload, MirrorPayload, SettingsPayload, StatusPayload, MembershipPayload, IssuePayload, LabelPayload]
 
 @dataclass
 class Event:

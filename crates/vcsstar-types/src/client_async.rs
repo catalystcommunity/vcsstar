@@ -1182,6 +1182,334 @@ impl<T: AsyncTransport> ReposAsyncClient<T> {
     }
 }
 
+/// Typed client for the Labels service.
+pub struct LabelsAsyncClient<T: AsyncTransport> {
+    #[allow(dead_code)]
+    transport: T,
+}
+
+impl<T: AsyncTransport> LabelsAsyncClient<T> {
+    pub fn new(transport: T) -> Self {
+        Self { transport }
+    }
+
+    /// list (request/response).
+    pub async fn list(&self, req: GetRepoRequest) -> Result<LabelList, ClientError> {
+        let csil_req = match encode_get_repo_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "list", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Labels",
+            "list",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label_list(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// create (request/response).
+    pub async fn create(&self, req: CreateLabelRequest) -> Result<Label, ClientError> {
+        let csil_req = match encode_create_label_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "create", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Labels",
+            "create",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// update (request/response).
+    pub async fn update(&self, req: UpdateLabelRequest) -> Result<Label, ClientError> {
+        let csil_req = match encode_update_label_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "update", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Labels",
+            "update",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// delete (request/response).
+    pub async fn delete(&self, req: LabelRef) -> Result<Ok, ClientError> {
+        let csil_req = match encode_label_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "delete", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Labels",
+            "delete",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-labels (request/response).
+    pub async fn set_labels(&self, req: SetLabelsRequest) -> Result<LabelList, ClientError> {
+        let csil_req = match encode_set_labels_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "set-labels", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Labels",
+            "set-labels",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_label_list(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-assignees (request/response).
+    pub async fn set_assignees(&self, req: SetAssigneesRequest) -> Result<Identities, ClientError> {
+        let csil_req = match encode_set_assignees_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Labels", "set-assignees", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Labels",
+            "set-assignees",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_identities(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+}
+
+/// Typed client for the Issues service.
+pub struct IssuesAsyncClient<T: AsyncTransport> {
+    #[allow(dead_code)]
+    transport: T,
+}
+
+impl<T: AsyncTransport> IssuesAsyncClient<T> {
+    pub fn new(transport: T) -> Self {
+        Self { transport }
+    }
+
+    /// open (request/response).
+    pub async fn open(&self, req: OpenIssueRequest) -> Result<Issue, ClientError> {
+        let csil_req = match encode_open_issue_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "open", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "open",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// get (request/response).
+    pub async fn get(&self, req: IssueRef) -> Result<Issue, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "get", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "get",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// list (request/response).
+    pub async fn list(&self, req: ListIssuesRequest) -> Result<IssuePage, ClientError> {
+        let csil_req = match encode_list_issues_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "list", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "list",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue_page(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// update (request/response).
+    pub async fn update(&self, req: UpdateIssueRequest) -> Result<Issue, ClientError> {
+        let csil_req = match encode_update_issue_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "update", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "update",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// close (request/response).
+    pub async fn close(&self, req: IssueRef) -> Result<Issue, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "close", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "close",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// reopen (request/response).
+    pub async fn reopen(&self, req: IssueRef) -> Result<Issue, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "reopen", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "reopen",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_issue(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// comment (request/response).
+    pub async fn comment(&self, req: IssueCommentRequest) -> Result<Comment, ClientError> {
+        let csil_req = match encode_issue_comment_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "comment", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "comment",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_comment(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// list-comments (request/response).
+    pub async fn list_comments(&self, req: IssueRef) -> Result<ListCommentsResponse, ClientError> {
+        let csil_req = match encode_issue_ref(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "list-comments", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "list-comments",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_list_comments_response(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// edit-comment (request/response).
+    pub async fn edit_comment(&self, req: EditCommentRequest) -> Result<Comment, ClientError> {
+        let csil_req = match encode_edit_comment_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "edit-comment", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "edit-comment",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_comment(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// delete-comment (request/response).
+    pub async fn delete_comment(&self, req: DeleteCommentRequest) -> Result<Ok, ClientError> {
+        let csil_req = match encode_delete_comment_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Issues", "delete-comment", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "Issues",
+            "delete-comment",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+}
+
 /// Typed client for the PullRequests service.
 pub struct PullRequestsAsyncClient<T: AsyncTransport> {
     #[allow(dead_code)]
@@ -1457,6 +1785,47 @@ impl<T: AsyncTransport> PullRequestsAsyncClient<T> {
             csil_reply.payload,
         )?;
         decode_ok(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// set-draft (request/response).
+    pub async fn set_draft(&self, req: SetDraftRequest) -> Result<PullRequest, ClientError> {
+        let csil_req = match encode_set_draft_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("PullRequests", "set-draft", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "PullRequests",
+            "set-draft",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_pull_request(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// request-reviewers (request/response).
+    pub async fn request_reviewers(
+        &self,
+        req: RequestReviewersRequest,
+    ) -> Result<PullRequest, ClientError> {
+        let csil_req = match encode_request_reviewers_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("PullRequests", "request-reviewers", &csil_req)
+            .await?;
+        let csil_resp = super::client::resolve_rpc_reply(
+            "PullRequests",
+            "request-reviewers",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_pull_request(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 }
 

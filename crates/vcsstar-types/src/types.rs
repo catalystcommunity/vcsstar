@@ -730,6 +730,134 @@ pub struct RepoRoleResponse {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Label {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelList {
+    pub labels: Vec<Label>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreateLabelRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub name: String,
+    pub color: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpdateLabelRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub id: String,
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelRef {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetLabelsRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+    pub labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetAssigneesRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+    pub assignees: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Identities {
+    pub identities: Vec<Identity>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Issue {
+    pub repo: RepoRef,
+    pub number: u64,
+    pub title: String,
+    pub body: Option<String>,
+    pub author: Identity,
+    pub state: String,
+    pub labels: Vec<Label>,
+    pub assignees: Vec<Identity>,
+    pub comments: u64,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub closed_at: Option<Timestamp>,
+    pub closed_by: Option<Identity>,
+    pub github_number: Option<u64>,
+    pub github_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IssueRef {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenIssueRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub title: String,
+    pub body: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub assignees: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListIssuesRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub state: Option<String>,
+    pub label: Option<String>,
+    pub page: Option<Page>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IssuePage {
+    pub issues: Vec<Issue>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UpdateIssueRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+    pub title: Option<String>,
+    pub body: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IssueCommentRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct PrHead {
     pub repo: RepoRef,
     pub r#ref: String,
@@ -757,6 +885,10 @@ pub struct PullRequest {
     pub closed_at: Option<Timestamp>,
     pub github_number: Option<u64>,
     pub github_url: Option<String>,
+    pub draft: Option<bool>,
+    pub labels: Option<Vec<Label>>,
+    pub assignees: Option<Vec<Identity>>,
+    pub requested_reviewers: Option<Vec<Identity>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -767,6 +899,22 @@ pub struct PrRef {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct SetDraftRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+    pub draft: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RequestReviewersRequest {
+    pub ctx: Ctx,
+    pub repo: RepoRef,
+    pub number: u64,
+    pub reviewers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct OpenPrRequest {
     pub ctx: Ctx,
     pub repo: RepoRef,
@@ -774,6 +922,7 @@ pub struct OpenPrRequest {
     pub body: Option<String>,
     pub base_ref: String,
     pub head: PrHead,
+    pub draft: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1597,6 +1746,25 @@ pub struct PrPayload {
     pub pull_request: Option<PullRequest>,
     pub review: Option<Review>,
     pub comment: Option<Comment>,
+    pub label: Option<Label>,
+    pub assignee: Option<Identity>,
+    pub requested_reviewer: Option<Identity>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IssuePayload {
+    pub number: u64,
+    pub issue: Option<Issue>,
+    pub comment_id: Option<String>,
+    pub comment: Option<Comment>,
+    pub label: Option<Label>,
+    pub assignee: Option<Identity>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelPayload {
+    pub label: Label,
+    pub old_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1647,6 +1815,8 @@ pub enum EventPayload {
     Variant5(SettingsPayload),
     Variant6(StatusPayload),
     Variant7(MembershipPayload),
+    Variant8(IssuePayload),
+    Variant9(LabelPayload),
 }
 
 #[derive(Debug, Clone, PartialEq)]

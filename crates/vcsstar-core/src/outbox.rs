@@ -58,8 +58,14 @@ pub fn lane_for_org(org: &str) -> String {
 
 /// Append one event. Returns the per-lane sequence.
 pub fn emit(conn: &mut PgConnection, mut e: Emit<'_>) -> Result<i64, Error> {
-    if let (Some(repo_id), EventPayload::Variant2(p)) = (e.repo_id, &mut e.payload) {
-        crate::services::prs::complete_payload(conn, repo_id, p)?;
+    match (e.repo_id, &mut e.payload) {
+        (Some(repo_id), EventPayload::Variant2(p)) => {
+            crate::services::prs::complete_payload(conn, repo_id, p)?
+        }
+        (Some(repo_id), EventPayload::Variant8(p)) => {
+            crate::services::issues::complete_payload(conn, repo_id, p)?
+        }
+        _ => {}
     }
     let seq = vcsstar_db::next_lane_seq(conn, &e.lane)?;
     let event = Event {

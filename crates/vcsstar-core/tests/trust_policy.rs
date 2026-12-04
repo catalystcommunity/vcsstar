@@ -295,6 +295,7 @@ fn protected_refs_need_the_authority_and_current_approval_and_status() {
         &app,
         &a,
         t::OpenPrRequest {
+            draft: None,
             ctx: wire(),
             repo: r.clone(),
             title: "change".into(),
@@ -532,6 +533,7 @@ fn sibling_base_after_merge(follow: bool) {
             &app,
             &actor,
             t::OpenPrRequest {
+                draft: None,
                 ctx: wire(),
                 repo: r.clone(),
                 title: branch.into(),

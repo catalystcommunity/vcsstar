@@ -319,7 +319,7 @@ pub fn resolve(
             return Err(Error::invalid("status history is an audit record; change the status at its source and keep the local history record"));
         }
         if req.choice == "remote" && remote_item.as_ref().is_some_and(|i| i.kind != conflict.object_key.split(':').next().unwrap_or("") && local_item.as_ref().and_then(|local|remote::expand_projection(local,i)).is_none()) {
-            return Err(Error::invalid("the destination has a summary; restore the full record in VCSStar and select the local version"));
+            return Err(Error::invalid("the destination has a summary; restore the full record in VcsStar and select the local version"));
         }
         // The worker reads both sides again and fetches objects before it
         // applies this choice. A later edit requires a new decision.

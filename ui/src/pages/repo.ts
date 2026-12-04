@@ -10,12 +10,13 @@ import { codeView, drawMermaid, isMarkdown, isMermaid, languageOf, markdown, med
 import { syncTab } from "./sync";
 import { hooksSection } from "./hooks";
 import { sigTone } from "./pull";
+import { labelChips, labelsSection } from "./triage";
 import type { BranchProtection, Repo } from "../generated/types.gen.ts";
 
-const TABS = [["code", "Code"], ["commits", "Commits"], ["pulls", "Pull requests"], ["mirror", "Sync"], ["hooks", "Webhooks"], ["settings", "Settings"]] as const;
+const TABS = [["code", "Code"], ["commits", "Commits"], ["pulls", "Pull requests"], ["issues", "Issues"], ["mirror", "Sync"], ["hooks", "Webhooks"], ["settings", "Settings"]] as const;
 type TabId = (typeof TABS)[number][0];
 /** What an anonymous viewer gets; the other tabs need a sign-in and are not shown. */
-const PUBLIC_TABS: readonly TabId[] = ["code", "commits", "pulls"];
+const PUBLIC_TABS: readonly TabId[] = ["code", "commits", "pulls", "issues"];
 /** Repository roles, lowest first, as `Repo.viewerRole` names them. */
 const ROLES = ["read", "write", "maintain", "admin"] as const;
 type Role = (typeof ROLES)[number];
@@ -151,6 +152,7 @@ export class RepoPage extends Page {
       case "code": this.tab = codeTab(common, this.rest); break;
       case "commits": this.tab = commitsTab(common, this.rest); break;
       case "pulls": this.tab = pullsTab(common); break;
+      case "issues": this.tab = issuesTab(common); break;
       case "mirror": this.tab = syncTab(common); break;
       case "hooks": this.tab = { element: hooksSection(this.org, this.name), update() {}, refresh() {} }; break;
       case "settings": this.tab = settingsTab(common); break;
@@ -320,8 +322,8 @@ function pullsTab(c: Common): Tab {
     try {
       const page = await api.pullRequests.list({ ctx: ctx(), repo, state: state.value, page: { limit: 50 } });
       fill(list.body, ...page.pullRequests.map((pr) => tr(
-        sortKey(td("", link(`${c.base}/pulls/${pr.number}`, h("span", { class: "muted pr-number" }, `#${pr.number} `), pr.title), meta(who(pr.author), h("span", null, mono(refShort(pr.head.ref)), " into ", mono(refShort(pr.baseRef))))), pr.number),
-        td("", badge(pr.state, pr.state === "merged" ? "ok" : pr.state === "closed" ? "bad" : "info"), pr.state === "open" && badge(pr.mergeable === "clean" ? "can merge" : pr.mergeable, pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflicts" ? "bad" : "neutral")),
+        sortKey(td("", link(`${c.base}/pulls/${pr.number}`, h("span", { class: "muted pr-number" }, `#${pr.number} `), pr.title), labelChips(pr.labels), meta(who(pr.author), h("span", null, mono(refShort(pr.head.ref)), " into ", mono(refShort(pr.baseRef))))), pr.number),
+        td("", badge(pr.state, pr.state === "merged" ? "ok" : pr.state === "closed" ? "bad" : "info"), pr.state === "open" && pr.draft && badge("draft", "neutral"), pr.state === "open" && !pr.draft && badge(pr.mergeable === "clean" ? "can merge" : pr.mergeable, pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflicts" ? "bad" : "neutral")),
         timeCell(pr.updatedAt),
       )));
       fill(status, page.pullRequests.length === 0 && empty(`No ${state.value === "all" ? "" : state.value + " "}pull requests.`));
@@ -345,6 +347,7 @@ function pullsTab(c: Common): Tab {
     const head = comboBox("Head branch", [], { required: true, placeholder: "Select" });
     const title = textField("Title", { required: true, class: "w-xl" });
     const body = textArea("Description", { rows: 5, class: "w-xl" });
+    const draft = checkBox("Open as a draft (it cannot merge until it is ready for review)");
     const compare = h("div");
     const formFeedback = new Feedback();
     const branchesOf = async (r: Ref) => (await api.repos.listRefs({ ctx: ctx(), repo: r, prefix: "refs/heads/" }).catch(() => ({ refs: [] }))).refs.map((x) => refShort(x.name));
@@ -386,12 +389,12 @@ function pullsTab(c: Common): Tab {
     base.addEventListener("change", () => void showCompare());
     fill(formBox, panel(h("h3", null, "New pull request"), formFeedback.element, form({ class: "form-stack", onSubmit: () => void act(async () => {
       const target = parse(baseRepo.value);
-      const pr = await api.pullRequests.open({ ctx: ctx(), repo: target, title: title.value, body: body.value || undefined, baseRef: base.value, head: { repo: parse(headRepo.value), ref: head.value } });
+      const pr = await api.pullRequests.open({ ctx: ctx(), repo: target, title: title.value, body: body.value || undefined, baseRef: base.value, head: { repo: parse(headRepo.value), ref: head.value }, draft: draft.checked || undefined });
       c.navigate(`/${target.org}/${target.name}/pulls/${pr.number}`);
     }, { feedback: formFeedback }) },
       h("div", { class: "form-row" }, baseRepo, base),
       h("div", { class: "form-row" }, headRepo, head),
-      title, body,
+      title, body, draft,
       h("div", { class: "row" }, button("Open pull request", { type: "submit" }), textButton("Cancel", () => { formOpen = false; fill(formBox); })),
       compare)));
     await loadBase();
@@ -402,6 +405,51 @@ function pullsTab(c: Common): Tab {
   void load();
   const toolbar = h("div", { class: "row toolbar" }, state, h("span", { class: "grow" }), c.signedIn && button("New pull request", { variant: "primary", onClick: () => { formOpen = !formOpen; if (formOpen) void openForm(); else fill(formBox); } }));
   return { element: h("div", null, toolbar, formBox, feedback.element, list.wrap, status), update() {}, refresh() { void load(); } };
+}
+
+// --- Issues ------------------------------------------------------------------
+
+function issuesTab(c: Common): Tab {
+  const repo = { org: c.org, name: c.name };
+  const state = comboBox("Show", [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }, { value: "all", label: "All" }], { value: "open" });
+  const label = textField("Label", { placeholder: "any", class: "w-sm" });
+  const list = table(["Issue", "State", "Comments", "Updated"]);
+  const status = h("div");
+  const feedback = new Feedback();
+  const formBox = h("div");
+  const labelsBox = h("div");
+  async function load() {
+    try {
+      const page = await api.issues.list({ ctx: ctx(), repo, state: state.value, label: label.value.trim() || undefined, page: { limit: 100 } });
+      fill(list.body, ...page.issues.map((i) => tr(
+        sortKey(td("", link(`${c.base}/issues/${i.number}`, h("span", { class: "muted pr-number" }, `#${i.number} `), i.title), labelChips(i.labels), meta(who(i.author), i.assignees.length > 0 && `assigned to ${i.assignees.map((a) => who(a)).join(", ")}`)), i.number),
+        td("", badge(i.state, i.state === "open" ? "info" : "bad")),
+        sortKey(td("", String(i.comments)), i.comments),
+        timeCell(i.updatedAt),
+      )));
+      fill(status, page.issues.length === 0 && empty(`No ${state.value === "all" ? "" : state.value + " "}issues.`));
+    } catch (error) {
+      fill(status);
+      feedback.error(error);
+    }
+  }
+  function openForm() {
+    const title = textField("Title", { required: true, class: "w-xl" });
+    const body = textArea("Description", { rows: 6, class: "w-xl" });
+    const formFeedback = new Feedback();
+    fill(formBox, panel(h("h3", null, "New issue"), formFeedback.element, form({ class: "form-stack", onSubmit: () => void act(async () => {
+      const issue = await api.issues.open({ ctx: ctx(), repo, title: title.value, body: body.value || undefined });
+      c.navigate(`${c.base}/issues/${issue.number}`);
+    }, { feedback: formFeedback }) }, title, body, h("div", { class: "row" }, button("Open issue", { type: "submit" }), textButton("Cancel", () => fill(formBox))))));
+  }
+  state.addEventListener("change", () => void load());
+  label.addEventListener("change", () => void load());
+  fill(status, loading());
+  void load();
+  const toolbar = h("div", { class: "row toolbar" }, state, label, h("span", { class: "grow" }),
+    button("Labels", { variant: "default", onClick: () => { if (labelsBox.childElementCount) fill(labelsBox); else fill(labelsBox, panel(h("h3", null, "Labels"), labelsSection(repo, c.can("write")))); } }),
+    c.signedIn && button("New issue", { variant: "primary", onClick: () => { if (formBox.childElementCount) fill(formBox); else openForm(); } }));
+  return { element: h("div", null, toolbar, labelsBox, formBox, feedback.element, list.wrap, status), update() {}, refresh() { void load(); } };
 }
 
 // --- Mirror ------------------------------------------------------------------
@@ -445,8 +493,8 @@ function settingsTab(c: Common): Tab {
     }
   }
   const pattern = textField("Ref pattern", { value: c.repo.defaultBranch, required: true, placeholder: "main, release/*", class: "w-md" });
-  const authority = comboBox("Merge authority", [{ value: "local", label: "This VCSStar instance" }], { value: "local" });
-  void api.mirror.listConnections({ ctx: ctx(), repo }).then(list => { authority.options = [{ value: "local", label: "This VCSStar instance" }, ...list.connections.map(c => ({ value: c.id, label: `${c.host}/${c.project}` }))]; }).catch(e => feedback.error(e));
+  const authority = comboBox("Merge authority", [{ value: "local", label: "This VcsStar instance" }], { value: "local" });
+  void api.mirror.listConnections({ ctx: ctx(), repo }).then(list => { authority.options = [{ value: "local", label: "This VcsStar instance" }, ...list.connections.map(c => ({ value: c.id, label: `${c.host}/${c.project}` }))]; }).catch(e => feedback.error(e));
   const overrides = textField("Override accounts", { placeholder: "user_id@domain, …" });
   const eligible = textField("Allowed approvers", { helper: "Leave empty to allow repository writers. Otherwise, list account identities." });
   const reporters = textField("Trusted check reporters", { placeholder: "user_id@domain, …" });

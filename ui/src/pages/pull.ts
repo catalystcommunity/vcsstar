@@ -7,6 +7,7 @@ import { live } from "../live";
 import { Page } from "../page";
 import { act, badge, confirmDanger, Feedback, firstLine, loading, meta, mono, pageHead, panel, refShort, table, td, tr, type Tone } from "../ui";
 import { diffView, type DiffFile } from "./diff";
+import { labelChips, triagePanel } from "./triage";
 import type { Comment, PullRequest, Review } from "../generated/types.gen.ts";
 
 export class PullPage extends Page {
@@ -76,6 +77,8 @@ export class PullPage extends Page {
     const fromFork = p.head.repo.org !== this.org || p.head.repo.name !== this.name;
     fill(this.summary,
       badge(p.state, p.state === "merged" ? "ok" : p.state === "closed" ? "bad" : "info"),
+      p.state === "open" && p.draft && badge("draft", "neutral"),
+      labelChips(p.labels),
       p.state === "open" && badge(p.mergeable === "clean" ? "can merge" : p.mergeable === "conflicts" ? "conflicts" : p.mergeable, p.mergeable === "clean" ? "ok" : p.mergeable === "conflicts" ? "bad" : "neutral"),
       h("span", null, h("strong", null, who(p.author)), " wants to merge ", mono(refShort(p.head.ref)), fromFork ? ` from ${p.head.repo.org}/${p.head.repo.name}` : "", " into ", mono(refShort(p.baseRef))),
     );
@@ -99,7 +102,11 @@ export class PullPage extends Page {
     const items = timeline.map((item) => item.kind === "review"
       ? this.entry([h("strong", null, who(item.r.reviewer)), badge(item.r.state.replace("_", " "), item.r.state === "approved" ? "ok" : item.r.state === "changes_requested" ? "bad" : "neutral"), h("span", null, "at ", mono(short(item.r.headSha))), item.r.headSha !== p.headSha && badge("stale", "warn"), h("span", { class: "muted" }, when(item.at))], item.r.body)
       : this.commentEntry(item.c));
+    const writer = ["write", "maintain", "admin"].includes(this.repoRole ?? "");
+    const me = this.context.session?.identity;
+    const author = Boolean(me && me.userId === p.author.userId && me.domain === p.author.domain);
     fill(this.conversation,
+      triagePanel({ repo: this.ref, number: this.number, labels: p.labels, assignees: p.assignees, reviewers: p.requestedReviewers, pr: true, canEdit: writer || author, onChange: () => void this.load() }),
       p.body && this.entry([h("strong", null, who(p.author)), h("span", { class: "muted" }, `opened ${when(p.createdAt)}`)], p.body),
       ...items,
       statuses && statuses.statuses.length > 0 && panel(h("h3", null, "Checks on ", mono(short(p.headSha))), h("div", { class: "stack" }, ...statuses.statuses.map((s) => h("div", { class: "row small" }, badge(s.state, s.state === "success" ? "ok" : s.state === "pending" ? "warn" : "bad"), h("span", null, s.context), s.targetUrl && external(s.targetUrl, "details"), h("span", { class: "muted" }, s.description))))),
@@ -118,7 +125,7 @@ export class PullPage extends Page {
         const body = textArea("Comment", { value: c.body, rows: 4, autogrow: true });
         fill(edit, form({ onSubmit: () => void act(() => api.pullRequests.editComment({ ctx: ctx(), repo: this.ref, number: this.number, commentId: c.id, body: body.value }), { feedback: this.feedback, after: () => void this.load() }) }, body, button("Save", { type: "submit" }), button("Cancel", { onClick: () => fill(edit) })));
       } }), button("Delete", { variant: "default", onClick: async () => {
-        if (await confirmDanger("Delete this comment?", "The deletion will be sent to connected repositories. VCSStar keeps a stored record.", "Delete")) {
+        if (await confirmDanger("Delete this comment?", "The deletion will be sent to connected repositories. VcsStar keeps a stored record.", "Delete")) {
           void act(() => api.pullRequests.deleteComment({ ctx: ctx(), repo: this.ref, number: this.number, commentId: c.id }), { feedback: this.feedback, after: () => void this.load() });
         }
       } })), edit);
@@ -140,6 +147,11 @@ export class PullPage extends Page {
     const writer = ["write", "maintain", "admin"].includes(this.repoRole ?? "");
     const me = this.context.session?.identity;
     const author = Boolean(me && me.userId === p.author.userId && me.domain === p.author.domain);
+    if (p.state === "open" && (writer || author)) {
+      parts.push(h("div", { class: "row" }, p.draft
+        ? button("Ready for review", { variant: "default", onClick: () => void act(() => api.pullRequests.setDraft({ ctx: ctx(), repo: this.ref, number: this.number, draft: false }), { done: "Ready for review.", after: () => void this.load() }) })
+        : button("Convert to draft", { variant: "default", onClick: () => void act(() => api.pullRequests.setDraft({ ctx: ctx(), repo: this.ref, number: this.number, draft: true }), { done: "Converted to a draft.", after: () => void this.load() }) })));
+    }
     if (p.state === "open" && !writer && author) {
       parts.push(button("Close", { variant: "danger", onClick: async () => {
         if (await confirmDanger("Close this pull request?", "You can reopen it later. On GitHub it closes too.", "Close pull request")) void act(() => api.pullRequests.close({ ctx: ctx(), repo: this.ref, number: this.number }), { done: "Pull request closed.", after: () => void this.load() });
@@ -148,13 +160,13 @@ export class PullPage extends Page {
     if (p.state === "open" && writer) {
       const kind = comboBox("Merge kind", [{ value: "merge", label: "Merge commit" }, { value: "squash", label: "Squash" }, { value: "rebase", label: "Rebase" }], { value: "merge" });
       const message = textField("Message", { placeholder: "optional", class: "w-lg" });
-      const merge = button(["Merge ", mono(short(p.headSha))], { type: "submit", disabled: p.mergeable === "conflicts" });
+      const merge = button(["Merge ", mono(short(p.headSha))], { type: "submit", disabled: p.mergeable === "conflicts" || Boolean(p.draft) });
       const close = button("Close", { variant: "danger", onClick: async () => {
         if (await confirmDanger("Close this pull request?", "You can reopen it later. On GitHub it closes too.", "Close pull request")) void act(() => api.pullRequests.close({ ctx: ctx(), repo: this.ref, number: this.number }), { done: "Pull request closed.", after: () => void this.load() });
       } });
       parts.push(panel(h("h3", null, "Merge"),
         form({ class: "form-row", onSubmit: () => void act(() => api.pullRequests.merge({ ctx: ctx(), repo: this.ref, number: this.number, expectedHeadSha: p.headSha, mergeKind: kind.value, message: message.value || undefined }), { done: "Merged.", after: () => void this.load() }) }, kind, message, merge, close),
-        h("p", { class: "hint" }, "The merge is refused when the head moved since you saw it, or when a protection is not met. The reason is shown as a notice."),
+        h("p", { class: "hint" }, p.draft ? "A draft cannot merge. Select Ready for review first." : "The merge is refused when the head moved since you saw it, or when a protection is not met. The reason is shown as a notice."),
       ));
     }
     if (p.state === "closed" && (writer || author)) parts.push(button("Reopen", { variant: "default", onClick: () => void act(() => api.pullRequests.reopen({ ctx: ctx(), repo: this.ref, number: this.number }), { done: "Reopened.", after: () => void this.load() }) }));

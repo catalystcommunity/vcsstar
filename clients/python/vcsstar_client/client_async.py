@@ -343,6 +343,96 @@ class ReposAsyncClient:
         variant, payload = await self._transport.call_reply("Repos", "get-role", req.to_cbor())
         return RepoRoleResponse.from_cbor(resolve_rpc_reply("Repos", "get-role", variant, payload))
 
+class LabelsAsyncClient:
+    """Typed client for the Labels service."""
+    def __init__(self, transport: AsyncTransport):
+        self._transport = transport
+
+    async def list(self, req: GetRepoRequest) -> LabelList:
+        """list"""
+        variant, payload = await self._transport.call_reply("Labels", "list", req.to_cbor())
+        return LabelList.from_cbor(resolve_rpc_reply("Labels", "list", variant, payload))
+
+    async def create(self, req: CreateLabelRequest) -> Label:
+        """create"""
+        variant, payload = await self._transport.call_reply("Labels", "create", req.to_cbor())
+        return Label.from_cbor(resolve_rpc_reply("Labels", "create", variant, payload))
+
+    async def update(self, req: UpdateLabelRequest) -> Label:
+        """update"""
+        variant, payload = await self._transport.call_reply("Labels", "update", req.to_cbor())
+        return Label.from_cbor(resolve_rpc_reply("Labels", "update", variant, payload))
+
+    async def delete(self, req: LabelRef) -> Ok:
+        """delete"""
+        variant, payload = await self._transport.call_reply("Labels", "delete", req.to_cbor())
+        return Ok.from_cbor(resolve_rpc_reply("Labels", "delete", variant, payload))
+
+    async def set_labels(self, req: SetLabelsRequest) -> LabelList:
+        """set-labels"""
+        variant, payload = await self._transport.call_reply("Labels", "set-labels", req.to_cbor())
+        return LabelList.from_cbor(resolve_rpc_reply("Labels", "set-labels", variant, payload))
+
+    async def set_assignees(self, req: SetAssigneesRequest) -> Identities:
+        """set-assignees"""
+        variant, payload = await self._transport.call_reply("Labels", "set-assignees", req.to_cbor())
+        return Identities.from_cbor(resolve_rpc_reply("Labels", "set-assignees", variant, payload))
+
+class IssuesAsyncClient:
+    """Typed client for the Issues service."""
+    def __init__(self, transport: AsyncTransport):
+        self._transport = transport
+
+    async def open(self, req: OpenIssueRequest) -> Issue:
+        """open"""
+        variant, payload = await self._transport.call_reply("Issues", "open", req.to_cbor())
+        return Issue.from_cbor(resolve_rpc_reply("Issues", "open", variant, payload))
+
+    async def get(self, req: IssueRef) -> Issue:
+        """get"""
+        variant, payload = await self._transport.call_reply("Issues", "get", req.to_cbor())
+        return Issue.from_cbor(resolve_rpc_reply("Issues", "get", variant, payload))
+
+    async def list(self, req: ListIssuesRequest) -> IssuePage:
+        """list"""
+        variant, payload = await self._transport.call_reply("Issues", "list", req.to_cbor())
+        return IssuePage.from_cbor(resolve_rpc_reply("Issues", "list", variant, payload))
+
+    async def update(self, req: UpdateIssueRequest) -> Issue:
+        """update"""
+        variant, payload = await self._transport.call_reply("Issues", "update", req.to_cbor())
+        return Issue.from_cbor(resolve_rpc_reply("Issues", "update", variant, payload))
+
+    async def close(self, req: IssueRef) -> Issue:
+        """close"""
+        variant, payload = await self._transport.call_reply("Issues", "close", req.to_cbor())
+        return Issue.from_cbor(resolve_rpc_reply("Issues", "close", variant, payload))
+
+    async def reopen(self, req: IssueRef) -> Issue:
+        """reopen"""
+        variant, payload = await self._transport.call_reply("Issues", "reopen", req.to_cbor())
+        return Issue.from_cbor(resolve_rpc_reply("Issues", "reopen", variant, payload))
+
+    async def comment(self, req: IssueCommentRequest) -> Comment:
+        """comment"""
+        variant, payload = await self._transport.call_reply("Issues", "comment", req.to_cbor())
+        return Comment.from_cbor(resolve_rpc_reply("Issues", "comment", variant, payload))
+
+    async def list_comments(self, req: IssueRef) -> ListCommentsResponse:
+        """list-comments"""
+        variant, payload = await self._transport.call_reply("Issues", "list-comments", req.to_cbor())
+        return ListCommentsResponse.from_cbor(resolve_rpc_reply("Issues", "list-comments", variant, payload))
+
+    async def edit_comment(self, req: EditCommentRequest) -> Comment:
+        """edit-comment"""
+        variant, payload = await self._transport.call_reply("Issues", "edit-comment", req.to_cbor())
+        return Comment.from_cbor(resolve_rpc_reply("Issues", "edit-comment", variant, payload))
+
+    async def delete_comment(self, req: DeleteCommentRequest) -> Ok:
+        """delete-comment"""
+        variant, payload = await self._transport.call_reply("Issues", "delete-comment", req.to_cbor())
+        return Ok.from_cbor(resolve_rpc_reply("Issues", "delete-comment", variant, payload))
+
 class PullRequestsAsyncClient:
     """Typed client for the PullRequests service."""
     def __init__(self, transport: AsyncTransport):
@@ -417,6 +507,16 @@ class PullRequestsAsyncClient:
         """delete-comment"""
         variant, payload = await self._transport.call_reply("PullRequests", "delete-comment", req.to_cbor())
         return Ok.from_cbor(resolve_rpc_reply("PullRequests", "delete-comment", variant, payload))
+
+    async def set_draft(self, req: SetDraftRequest) -> PullRequest:
+        """set-draft"""
+        variant, payload = await self._transport.call_reply("PullRequests", "set-draft", req.to_cbor())
+        return PullRequest.from_cbor(resolve_rpc_reply("PullRequests", "set-draft", variant, payload))
+
+    async def request_reviewers(self, req: RequestReviewersRequest) -> PullRequest:
+        """request-reviewers"""
+        variant, payload = await self._transport.call_reply("PullRequests", "request-reviewers", req.to_cbor())
+        return PullRequest.from_cbor(resolve_rpc_reply("PullRequests", "request-reviewers", variant, payload))
 
 class StatusesAsyncClient:
     """Typed client for the Statuses service."""

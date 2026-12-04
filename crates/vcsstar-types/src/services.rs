@@ -449,6 +449,130 @@ pub mod repos_wire_ids {
     pub const OP_GET_ROLE: u64 = 21;
 }
 
+/// Labels service trait
+pub trait Labels {
+    type Context;
+    #[allow(clippy::result_large_err)]
+    /// list (request/response).
+    fn list(&self, ctx: &Self::Context, input: GetRepoRequest) -> Result<LabelList, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// create (request/response).
+    fn create(
+        &self,
+        ctx: &Self::Context,
+        input_value: CreateLabelRequest,
+    ) -> Result<Label, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// update (request/response).
+    fn update(
+        &self,
+        ctx: &Self::Context,
+        input_value: UpdateLabelRequest,
+    ) -> Result<Label, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// delete (request/response).
+    fn delete(&self, ctx: &Self::Context, input: LabelRef) -> Result<Ok, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// set-labels (request/response).
+    fn set_labels(
+        &self,
+        ctx: &Self::Context,
+        input: SetLabelsRequest,
+    ) -> Result<LabelList, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// set-assignees (request/response).
+    fn set_assignees(
+        &self,
+        ctx: &Self::Context,
+        input: SetAssigneesRequest,
+    ) -> Result<Identities, ServiceError>;
+}
+
+/// Wire-id ordinals for the Labels service (transport compact profiles).
+pub mod labels_wire_ids {
+    pub const SERVICE: u64 = 14;
+    pub const OP_LIST: u64 = 0;
+    pub const OP_CREATE: u64 = 1;
+    pub const OP_UPDATE: u64 = 2;
+    pub const OP_DELETE: u64 = 3;
+    pub const OP_SET_LABELS: u64 = 4;
+    pub const OP_SET_ASSIGNEES: u64 = 5;
+}
+
+/// Issues service trait
+pub trait Issues {
+    type Context;
+    #[allow(clippy::result_large_err)]
+    /// open (request/response).
+    fn open(&self, ctx: &Self::Context, input: OpenIssueRequest) -> Result<Issue, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// get (request/response).
+    fn get(&self, ctx: &Self::Context, input: IssueRef) -> Result<Issue, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// list (request/response).
+    fn list(
+        &self,
+        ctx: &Self::Context,
+        input: ListIssuesRequest,
+    ) -> Result<IssuePage, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// update (request/response).
+    fn update(
+        &self,
+        ctx: &Self::Context,
+        input_value: UpdateIssueRequest,
+    ) -> Result<Issue, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// close (request/response).
+    fn close(&self, ctx: &Self::Context, input: IssueRef) -> Result<Issue, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// reopen (request/response).
+    fn reopen(&self, ctx: &Self::Context, input: IssueRef) -> Result<Issue, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// comment (request/response).
+    fn comment(
+        &self,
+        ctx: &Self::Context,
+        input: IssueCommentRequest,
+    ) -> Result<Comment, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// list-comments (request/response).
+    fn list_comments(
+        &self,
+        ctx: &Self::Context,
+        input: IssueRef,
+    ) -> Result<ListCommentsResponse, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// edit-comment (request/response).
+    fn edit_comment(
+        &self,
+        ctx: &Self::Context,
+        input: EditCommentRequest,
+    ) -> Result<Comment, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// delete-comment (request/response).
+    fn delete_comment(
+        &self,
+        ctx: &Self::Context,
+        input: DeleteCommentRequest,
+    ) -> Result<Ok, ServiceError>;
+}
+
+/// Wire-id ordinals for the Issues service (transport compact profiles).
+pub mod issues_wire_ids {
+    pub const SERVICE: u64 = 13;
+    pub const OP_OPEN: u64 = 0;
+    pub const OP_GET: u64 = 1;
+    pub const OP_LIST: u64 = 2;
+    pub const OP_UPDATE: u64 = 3;
+    pub const OP_CLOSE: u64 = 4;
+    pub const OP_REOPEN: u64 = 5;
+    pub const OP_COMMENT: u64 = 6;
+    pub const OP_LIST_COMMENTS: u64 = 7;
+    pub const OP_EDIT_COMMENT: u64 = 8;
+    pub const OP_DELETE_COMMENT: u64 = 9;
+}
+
 /// PullRequests service trait
 pub trait PullRequests {
     type Context;
@@ -518,6 +642,20 @@ pub trait PullRequests {
         ctx: &Self::Context,
         input: DeleteCommentRequest,
     ) -> Result<Ok, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// set-draft (request/response).
+    fn set_draft(
+        &self,
+        ctx: &Self::Context,
+        input: SetDraftRequest,
+    ) -> Result<PullRequest, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// request-reviewers (request/response).
+    fn request_reviewers(
+        &self,
+        ctx: &Self::Context,
+        input: RequestReviewersRequest,
+    ) -> Result<PullRequest, ServiceError>;
 }
 
 /// Wire-id ordinals for the PullRequests service (transport compact profiles).
@@ -537,6 +675,8 @@ pub mod pull_requests_wire_ids {
     pub const OP_LIST_COMMENTS: u64 = 11;
     pub const OP_EDIT_COMMENT: u64 = 12;
     pub const OP_DELETE_COMMENT: u64 = 13;
+    pub const OP_SET_DRAFT: u64 = 14;
+    pub const OP_REQUEST_REVIEWERS: u64 = 15;
 }
 
 /// Statuses service trait

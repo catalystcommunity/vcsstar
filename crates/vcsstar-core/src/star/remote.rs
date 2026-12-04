@@ -470,7 +470,7 @@ fn make(
             Some(crate::github_sync::shadow_identity(conn, user)?.id)
         }
         Some(user) => Some(local::identity(conn, c, user)?.id),
-        None if matches!(kind, "pr" | "comment" | "review") => Some(
+        None if matches!(kind, "pr" | "comment" | "review" | "issue") => Some(
             local::identity(
                 conn,
                 c,
@@ -665,6 +665,8 @@ pub struct Scope {
     pub pulls: BTreeSet<String>,
     /// Revisions whose statuses were read.
     pub shas: BTreeSet<String>,
+    /// The complete label list was read.
+    pub labels: bool,
 }
 
 /// Records that a partial pass reads although they did not change at the
@@ -673,6 +675,10 @@ pub struct Scope {
 pub struct Extra {
     pub pulls: BTreeSet<u64>,
     pub shas: BTreeSet<String>,
+    /// Issues (GitHub numbers) behind unsynced local changes.
+    pub issues: BTreeSet<u64>,
+    /// A local label is not synced: read the label list.
+    pub labels: bool,
 }
 
 /// How much of the destination a pass reads.
@@ -774,6 +780,419 @@ fn changed_pulls(
         }
     }
     Ok(result)
+}
+
+/// GitHub issues (and pull requests, which the caller skips) updated after
+/// `since`, newest first. The first page has a stable URL, so an unchanged
+/// repository answers 304 from the ETag cache.
+fn changed_issues(
+    client: &Client,
+    path: &str,
+    since: time::OffsetDateTime,
+) -> Result<Vec<Value>, Error> {
+    let limit = crate::to_ms(since - time::Duration::minutes(5));
+    let mut result = vec![];
+    for page in 1.. {
+        let value = client.call(
+            "GET",
+            &format!(
+                "{path}/issues?state=all&sort=updated&direction=desc&per_page=100&page={page}"
+            ),
+            None,
+        )?;
+        let batch = value
+            .as_array()
+            .ok_or_else(|| Error::invalid("provider list response is not an array"))?;
+        for issue in batch {
+            if time(issue, "updated_at") < limit {
+                return Ok(result);
+            }
+            result.push(issue.clone());
+        }
+        if batch.len() < 100 {
+            break;
+        }
+    }
+    Ok(result)
+}
+
+/// An issue that the summary writer made for a record GitHub cannot hold
+/// (`[VcsStar history]`, or the older `[VCSStar history]`).
+fn stand_in(issue: &Value) -> bool {
+    let title = text(issue, "title");
+    title.starts_with("[VcsStar history]") || title.starts_with("[VCSStar history]")
+}
+
+fn issue_data(issue: &Value) -> Value {
+    json!({"title":text(issue,"title"),"body":clean(text(issue,"body")),
+        "state":if text(issue,"state")=="closed" {"closed"} else {"open"}})
+}
+
+fn label_data(label: &Value) -> Value {
+    json!({"name":text(label,"name"),"color":text(label,"color").to_lowercase(),
+        "description":text(label,"description")})
+}
+
+/// Local identity ids for GitHub users, sorted. A user without a local
+/// identity gets a shadow identity, as an author does.
+fn github_people(
+    conn: &mut PgConnection,
+    c: &Connection,
+    users: &Value,
+) -> Result<Vec<String>, Error> {
+    let mut out = Vec::new();
+    for user in users.as_array().into_iter().flatten() {
+        if user.get("id").is_some_and(|id| !id.is_null()) && user.get("login").is_some() {
+            out.push(local::identity(conn, c, user)?.id.to_string());
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+/// Labels, assignees, and (for a pull request) requested reviewers and
+/// draft state, from a GitHub pull request or issue. Team review
+/// requests do not sync.
+fn github_attributes(
+    conn: &mut PgConnection,
+    c: &Connection,
+    raw: &Value,
+    data: &mut Value,
+    pr: bool,
+) -> Result<(), Error> {
+    let mut labels: Vec<String> = raw["labels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l.get("name").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    labels.sort_by_key(|l| l.to_lowercase());
+    data["labels"] = json!(labels);
+    data["assignees"] = json!(github_people(conn, c, &raw["assignees"])?);
+    if pr {
+        data["reviewers"] = json!(github_people(conn, c, &raw["requested_reviewers"])?);
+        data["draft"] = json!(raw["draft"].as_bool().unwrap_or(false));
+    }
+    Ok(())
+}
+
+/// (logins, the ids that have one, the ids that have none).
+type Logins = (Vec<String>, Vec<String>, Vec<String>);
+
+/// The GitHub login of each local identity: a linked account first, then
+/// the GitHub user behind a shadow identity.
+fn github_logins(conn: &mut PgConnection, ids: &[String]) -> Result<Logins, Error> {
+    use vcsstar_db::schema::{github_identities as gi, github_links as gl};
+    let (mut logins, mut mapped, mut unmapped) = (vec![], vec![], vec![]);
+    for id in ids {
+        let Ok(uuid) = Uuid::parse_str(id) else {
+            unmapped.push(id.clone());
+            continue;
+        };
+        let login = match gl::table
+            .find(uuid)
+            .filter(gl::broken_at.is_null())
+            .select(gl::login)
+            .first::<String>(conn)
+            .optional()?
+        {
+            Some(l) => Some(l),
+            None => gi::table
+                .find(uuid)
+                .select(gi::login)
+                .first::<String>(conn)
+                .optional()?,
+        };
+        match login {
+            Some(l) => {
+                logins.push(l);
+                mapped.push(id.clone());
+            }
+            None => unmapped.push(id.clone()),
+        }
+    }
+    Ok((logins, mapped, unmapped))
+}
+
+/// Record people that GitHub cannot hold. The record syncs without them.
+fn note_unmapped(conn: &mut PgConnection, c: &Connection, key: &str, field: &str, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    tracing::info!(connection=%c.id, key, field, people=?ids, "people without a GitHub account do not sync");
+    let _ = super::store::archive(
+        conn,
+        c.id,
+        &format!("note:{key}:{field}"),
+        &json!({"note":"these people have no GitHub account and are not on GitHub","field":field,"identities":ids}),
+    );
+}
+
+fn strings_of(v: &Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+fn same_set(a: &[String], b: &[String], lower: bool) -> bool {
+    let norm = |v: &[String]| {
+        let mut v: Vec<String> = v
+            .iter()
+            .map(|s| if lower { s.to_lowercase() } else { s.clone() })
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    norm(a) == norm(b)
+}
+
+/// Bring the labels, assignees, requested reviewers, and draft state of
+/// GitHub issue or pull request `n` to the local values. Only the parts
+/// that differ from `current` cost a call. Returns the values GitHub holds.
+#[allow(clippy::too_many_arguments)]
+fn github_write_attributes(
+    app: &App,
+    client: &Client,
+    c: &Connection,
+    key: &str,
+    n: u64,
+    item: &Item,
+    current: &Value,
+    node_id: Option<&str>,
+    pr: bool,
+) -> Result<serde_json::Map<String, Value>, Error> {
+    let path = client.project_path(c);
+    let want_labels = strings_of(&item.data["labels"]);
+    let want_assignees = strings_of(&item.data["assignees"]);
+    let want_reviewers = strings_of(&item.data["reviewers"]);
+    let want_draft = item.data["draft"].as_bool().unwrap_or(false);
+    let have_labels = strings_of(&current["labels"]);
+    let have_assignees = strings_of(&current["assignees"]);
+    let have_reviewers = strings_of(&current["reviewers"]);
+    let have_draft = current["draft"].as_bool().unwrap_or(false);
+    let mut out = serde_json::Map::new();
+    out.insert("labels".into(), json!(have_labels));
+    out.insert("assignees".into(), json!(have_assignees));
+    if pr {
+        out.insert("reviewers".into(), json!(have_reviewers));
+        out.insert("draft".into(), json!(have_draft));
+    }
+    let labels_differ = !same_set(&want_labels, &have_labels, true);
+    let assignees_differ = !same_set(&want_assignees, &have_assignees, false);
+    let reviewers_differ = pr && !same_set(&want_reviewers, &have_reviewers, false);
+    if !labels_differ && !assignees_differ && !reviewers_differ && (!pr || want_draft == have_draft)
+    {
+        return Ok(out);
+    }
+    // Never hold a pooled connection across a GitHub call: each call
+    // records lane health on a connection of its own.
+    let added: Vec<String> = want_reviewers
+        .iter()
+        .filter(|r| !have_reviewers.contains(r))
+        .cloned()
+        .collect();
+    let removed: Vec<String> = have_reviewers
+        .iter()
+        .filter(|r| !want_reviewers.contains(r))
+        .cloned()
+        .collect();
+    let (assignee_logins, assignees_mapped, add_logins, remove_logins) = {
+        let mut conn = app.conn()?;
+        let (logins, mapped, unmapped) = github_logins(&mut conn, &want_assignees)?;
+        if assignees_differ {
+            note_unmapped(&mut conn, c, key, "assignees", &unmapped);
+        }
+        let (add, _, unmapped) = github_logins(&mut conn, &added)?;
+        note_unmapped(&mut conn, c, key, "reviewers", &unmapped);
+        let (remove, _, _) = github_logins(&mut conn, &removed)?;
+        (logins, mapped, add, remove)
+    };
+    if labels_differ || assignees_differ {
+        let mut payload = json!({});
+        if labels_differ {
+            payload["labels"] = json!(want_labels);
+        }
+        if assignees_differ && !same_set(&assignees_mapped, &have_assignees, false) {
+            payload["assignees"] = json!(assignee_logins);
+        }
+        if payload.as_object().is_some_and(|o| !o.is_empty()) {
+            let issue = client.call("PATCH", &format!("{path}/issues/{n}"), Some(&payload))?;
+            let mut data = json!({});
+            let mut conn = app.conn()?;
+            github_attributes(&mut conn, c, &issue, &mut data, false)?;
+            out.insert("labels".into(), data["labels"].clone());
+            out.insert("assignees".into(), data["assignees"].clone());
+        }
+    }
+    if reviewers_differ {
+        let endpoint = format!("{path}/pulls/{n}/requested_reviewers");
+        let mut last = None;
+        if !remove_logins.is_empty() {
+            last = Some(client.call(
+                "DELETE",
+                &endpoint,
+                Some(&json!({"reviewers":remove_logins})),
+            )?);
+        }
+        if !add_logins.is_empty() {
+            match client.call("POST", &endpoint, Some(&json!({"reviewers":add_logins}))) {
+                Ok(v) => last = Some(v),
+                // Only collaborators can be requested; the others stay local.
+                Err(e) if e.status == Some(422) => {
+                    let mut conn = app.conn()?;
+                    note_unmapped(&mut conn, c, key, "reviewers", &added);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let pull = match last {
+            Some(v) => v,
+            None => client.call("GET", &format!("{path}/pulls/{n}"), None)?,
+        };
+        let mut conn = app.conn()?;
+        out.insert(
+            "reviewers".into(),
+            json!(github_people(&mut conn, c, &pull["requested_reviewers"])?),
+        );
+    }
+    if pr && want_draft != have_draft {
+        let node = match node_id.filter(|s| !s.is_empty()) {
+            Some(id) => id.to_owned(),
+            None => text(
+                &client.call("GET", &format!("{path}/pulls/{n}"), None)?,
+                "node_id",
+            )
+            .to_owned(),
+        };
+        // REST cannot change draft state; GraphQL can.
+        let mutation = if want_draft {
+            "mutation($id:ID!){convertPullRequestToDraft(input:{pullRequestId:$id}){pullRequest{isDraft}}}"
+        } else {
+            "mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}"
+        };
+        let answer = client.call(
+            "POST",
+            "/graphql",
+            Some(&json!({"query":mutation,"variables":{"id":node}})),
+        )?;
+        if let Some(errors) = answer.get("errors").filter(|e| !e.is_null()) {
+            return Err(Error::new(
+                Code::PreconditionFailed,
+                format!("GitHub refused the draft change: {errors}"),
+            ));
+        }
+        out.insert("draft".into(), json!(want_draft));
+    }
+    Ok(out)
+}
+
+/// Write a label (GitHub). Labels are addressed by name; the replica keeps
+/// the GitHub label id, so a rename at either end moves the same label.
+fn write_github_label(
+    client: &Client,
+    c: &Connection,
+    item: &Item,
+    current: Option<&RemoteItem>,
+) -> Result<Written, Error> {
+    let path = format!("{}/labels", client.project_path(c));
+    let name = text(&item.data, "name");
+    let fields =
+        json!({"color":text(&item.data,"color"),"description":text(&item.data,"description")});
+    let response = match current {
+        Some(r) => {
+            let mut body = fields.clone();
+            body["new_name"] = json!(name);
+            client.call(
+                "PATCH",
+                &format!("{path}/{}", encoded(text(&r.item.data, "name"))),
+                Some(&body),
+            )?
+        }
+        None => {
+            let mut body = fields.clone();
+            body["name"] = json!(name);
+            match client.call("POST", &path, Some(&body)) {
+                Ok(v) => v,
+                // The label exists at GitHub already: take it over.
+                Err(e) if e.status == Some(422) => {
+                    let mut body = fields.clone();
+                    body["new_name"] = json!(name);
+                    client.call("PATCH", &format!("{path}/{}", encoded(name)), Some(&body))?
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    };
+    let mut remote = item.clone();
+    remote.data = label_data(&response);
+    Ok(Written {
+        id: Some(format!("label:{}", response["id"])),
+        remote: Some(remote),
+        skipped: false,
+    })
+}
+
+/// Write an issue (GitHub): one POST or PATCH, and an attribute update
+/// only when labels or assignees differ.
+fn write_github_issue(
+    app: &App,
+    client: &Client,
+    c: &Connection,
+    key: &str,
+    item: &Item,
+    current: Option<&RemoteItem>,
+) -> Result<Written, Error> {
+    let path = format!("{}/issues", client.project_path(c));
+    let body = content(c, key, item, client.user);
+    let state = text(&item.data, "state");
+    let existing = current.filter(|r| r.item.kind == "issue");
+    let mut issue = match existing {
+        Some(r) => {
+            let n = number(&r.id).unwrap_or("");
+            client.call(
+                "PATCH",
+                &format!("{path}/{n}"),
+                Some(&json!({"title":item.data["title"],"body":body,"state":state})),
+            )?
+        }
+        None => client.call(
+            "POST",
+            &path,
+            Some(&json!({"title":item.data["title"],"body":body,"labels":item.data["labels"]})),
+        )?,
+    };
+    let n = issue["number"]
+        .as_u64()
+        .ok_or_else(|| Error::invalid("missing GitHub issue number"))?;
+    if existing.is_none() && state != "open" {
+        issue = client.call(
+            "PATCH",
+            &format!("{path}/{n}"),
+            Some(&json!({"state":state})),
+        )?;
+    }
+    let mut data = issue_data(&issue);
+    let mut have = json!({});
+    {
+        let mut conn = app.conn()?;
+        github_attributes(&mut conn, c, &issue, &mut have, false)?;
+    }
+    let attrs = github_write_attributes(app, client, c, key, n, item, &have, None, false)?;
+    for (k, v) in attrs {
+        data[k] = v;
+    }
+    let mut remote = item.clone();
+    remote.data = data;
+    Ok(Written {
+        id: Some(format!("issue:{n}")),
+        remote: Some(remote),
+        skipped: false,
+    })
 }
 
 /// The children of each GitHub pull request, by number.
@@ -962,7 +1381,10 @@ pub fn snapshot_scoped(
         }]
         .as_str()
         .unwrap_or("");
-        let data = request_data(c, &pull);
+        let mut data = request_data(c, &pull);
+        if github {
+            github_attributes(conn, c, &pull, &mut data, true)?;
+        }
         let head_sha = text(&data, "head_sha").to_string();
         // A full pass reads the statuses of open heads only.
         if !head_sha.is_empty() && (!full || text(&data, "state") == "open") {
@@ -1063,14 +1485,34 @@ pub fn snapshot_scoped(
         }
     }
     // Include API-created history summaries so a retry can find its marker.
-    // A partial pass leaves summaries to the next full pass.
-    let issues = if since.is_some() {
-        vec![]
-    } else {
-        client.list(&format!("{path}/issues?state=all"))?
+    // A partial pass leaves summaries to the next full pass. GitHub issues
+    // sync as records: a full pass reads all of them, a partial pass the
+    // ones changed since its watermark and those behind local changes.
+    let issues = match (mode, github) {
+        (Mode::Deep | Mode::Full(_), _) => client.list(&format!("{path}/issues?state=all"))?,
+        (Mode::Partial(since, extra), true) => {
+            let mut issues = changed_issues(client, &path, since)?;
+            let listed: BTreeSet<u64> =
+                issues.iter().filter_map(|i| i["number"].as_u64()).collect();
+            for n in extra.issues.difference(&listed) {
+                match client.call("GET", &format!("{path}/issues/{n}"), None) {
+                    Ok(issue) => issues.push(issue),
+                    Err(e) if e.status == Some(404) => {}
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            issues
+        }
+        (Mode::Partial(..), false) => vec![],
     };
+    let stand_ins: BTreeSet<String> = super::store::replicas(conn, c.id)?
+        .into_iter()
+        .filter_map(|r| r.remote_id)
+        .filter(|id| id.starts_with("summary:"))
+        .collect();
+    let mut changed_issues: Vec<(u64, Value)> = Vec::new();
     for issue in issues {
-        if issue.get("pull_request").is_some() {
+        if issue.get("pull_request").is_some_and(|v| !v.is_null()) {
             continue;
         }
         let body = issue[if c.provider == "github" {
@@ -1080,14 +1522,26 @@ pub fn snapshot_scoped(
         }]
         .as_str()
         .unwrap_or("");
-        if find_marker(body, c.repo_id).is_some() {
-            let n = issue[if c.provider == "github" {
-                "number"
-            } else {
-                "iid"
-            }]
-            .as_u64()
-            .ok_or_else(|| Error::invalid("summary number missing"))?;
+        let n = issue[if c.provider == "github" {
+            "number"
+        } else {
+            "iid"
+        }]
+        .as_u64()
+        .ok_or_else(|| Error::invalid("issue number missing"))?;
+        let marker = find_marker(body, c.repo_id);
+        if github && marker.as_deref().is_none_or(|k| k.starts_with("issue:")) {
+            // A history stand-in is never an issue record.
+            if stand_in(&issue) || stand_ins.contains(&format!("summary:{n}")) {
+                continue;
+            }
+            changed_issues.push((n, issue));
+            continue;
+        }
+        if since.is_some() {
+            continue;
+        }
+        if marker.is_some() {
             let notes = match children.remove(&n) {
                 Some(mine) => mine.comments,
                 None if github => vec![],
@@ -1107,19 +1561,74 @@ pub fn snapshot_scoped(
             out.push(make(
                 conn,
                 c,
-                format!(
-                    "summary:{}",
-                    issue[if c.provider == "github" {
-                        "number"
-                    } else {
-                        "iid"
-                    }]
-                ),
+                format!("summary:{n}"),
                 "summary",
                 json!({"body":body}),
                 &issue,
                 body,
             )?);
+        }
+    }
+    // Issue comments: a full pass has them from the repository-wide list;
+    // a partial pass reads the comments of each changed issue.
+    let partial_notes = if since.is_some() {
+        client.list_many(
+            &changed_issues
+                .iter()
+                .map(|(n, _)| format!("{path}/issues/{n}/comments"))
+                .collect::<Vec<_>>(),
+        )
+    } else {
+        vec![]
+    };
+    let mut partial_notes = partial_notes.into_iter();
+    for (n, issue) in changed_issues {
+        let issue_id = format!("issue:{n}");
+        if let Some(scope) = scope.as_mut() {
+            scope.pulls.insert(issue_id.clone());
+        }
+        let body = text(&issue, "body").to_string();
+        let mut data = issue_data(&issue);
+        github_attributes(conn, c, &issue, &mut data, false)?;
+        out.push(make(
+            conn,
+            c,
+            issue_id.clone(),
+            "issue",
+            data,
+            &issue,
+            &body,
+        )?);
+        let notes = if since.is_some() {
+            partial_notes.next().transpose()?.unwrap_or_default()
+        } else {
+            children.remove(&n).map(|m| m.comments).unwrap_or_default()
+        };
+        for note in notes {
+            let body = text(&note, "body");
+            out.push(make(conn,c,format!("issue-comment:{n}:{}",note["id"]),"comment",json!({"parent":issue_id,"body":clean(body),"path":null,"line":null,"commit_sha":null}),&note,body)?);
+        }
+    }
+    // Labels: a full pass, or a partial pass behind an unsynced local label.
+    if github
+        && match mode {
+            Mode::Deep | Mode::Full(_) => true,
+            Mode::Partial(_, extra) => extra.labels,
+        }
+    {
+        for label in client.list(&format!("{path}/labels"))? {
+            out.push(make(
+                conn,
+                c,
+                format!("label:{}", label["id"]),
+                "label",
+                label_data(&label),
+                &label,
+                "",
+            )?);
+        }
+        if let Some(scope) = scope.as_mut() {
+            scope.labels = true;
         }
     }
     if since.is_some() {
@@ -1289,7 +1798,7 @@ fn content(c: &Connection, key: &str, item: &Item, user: bool) -> String {
     if !user || item.created_at > 0 {
         body.push_str("\n\n<!-- vcsstar-sync-attribution -->\n");
         body.push_str(&format!(
-            "Synced from VCSStar. Original author: {}. Original time: {}.",
+            "Synced from VcsStar. Original author: {}. Original time: {}.",
             item.author, item.created_at
         ));
         if let Some(url) = &item.url {
@@ -1318,7 +1827,7 @@ fn summary(
     let mut summary = item.clone();
     let details = serde_json::to_string_pretty(&item.data).map_err(Error::internal)?;
     summary.data["body"] = json!(format!(
-        "VCSStar {} record\n\n```json\n{details}\n```",
+        "VcsStar {} record\n\n```json\n{details}\n```",
         item.kind
     ));
     let body = content(c, key, &summary, false);
@@ -1337,9 +1846,9 @@ fn summary(
         (
             format!("{path}/issues"),
             if client.provider == "github" {
-                json!({"title":format!("[VCSStar history] {}",text(&item.data,"title")),"body":body})
+                json!({"title":format!("[VcsStar history] {}",text(&item.data,"title")),"body":body})
             } else {
-                json!({"title":format!("[VCSStar history] {}",text(&item.data,"title")),"description":body})
+                json!({"title":format!("[VcsStar history] {}",text(&item.data,"title")),"description":body})
             },
         )
     };
@@ -1447,6 +1956,18 @@ pub fn write(
             mirror::PushResult::Failed(e) => return Err(e.into()),
         }
     }
+    // GitLab issues and labels are out of scope (docs/gitlab.md).
+    if c.provider != "github" && matches!(kind, "issue" | "label")
+        || (c.provider != "github"
+            && kind == "comment"
+            && parent.is_some_and(|p| p.starts_with("issue:")))
+    {
+        return Ok(Written {
+            id: None,
+            remote: None,
+            skipped: true,
+        });
+    }
     let Some(item) = item else {
         let Some(current) = current else {
             return Ok(Written {
@@ -1455,9 +1976,50 @@ pub fn write(
                 skipped: false,
             });
         };
+        if current.item.kind == "label" {
+            match client.call(
+                "DELETE",
+                &format!(
+                    "{path}/labels/{}",
+                    encoded(text(&current.item.data, "name"))
+                ),
+                None,
+            ) {
+                Ok(_) => {}
+                Err(e) if e.status == Some(404) => {}
+                Err(e) => return Err(e.into()),
+            }
+            return Ok(Written {
+                id: Some(current.id.clone()),
+                remote: None,
+                skipped: false,
+            });
+        }
+        if current.item.kind == "issue" {
+            // GitHub cannot delete an issue through the API: close it.
+            let mut closed = current.item.clone();
+            closed.data["body"] = json!(format!(
+                "{}\n\nThis issue was deleted at VcsStar. The stored history remains available.",
+                text(&closed.data, "body")
+            ));
+            closed.data["state"] = json!("closed");
+            let body = content(c, key, &closed, false);
+            let n = number(&current.id).unwrap_or("");
+            let issue = client.call(
+                "PATCH",
+                &format!("{path}/issues/{n}"),
+                Some(&json!({"state":"closed","body":body})),
+            )?;
+            closed.data = issue_data(&issue);
+            return Ok(Written {
+                id: Some(current.id.clone()),
+                remote: Some(closed),
+                skipped: false,
+            });
+        }
         let ids: Vec<_> = current.id.split(':').collect();
         let endpoint = match (c.provider.as_str(), ids.as_slice()) {
-            ("github", ["comment" | "history-comment", _, id]) => {
+            ("github", ["comment" | "history-comment" | "issue-comment", _, id]) => {
                 Some(format!("{path}/issues/comments/{id}"))
             }
             ("github", ["inline", _, id]) => Some(format!("{path}/pulls/comments/{id}")),
@@ -1514,7 +2076,7 @@ pub fn write(
             }
             let mut deleted = current.item.clone();
             deleted.data["body"] = json!(format!(
-                "{}\n\nThis request was deleted at VCSStar. The stored history remains available.",
+                "{}\n\nThis request was deleted at VcsStar. The stored history remains available.",
                 text(&deleted.data, "body")
             ));
             let body = content(c, key, &deleted, false);
@@ -1549,7 +2111,7 @@ pub fn write(
         if current.item.kind == "summary" {
             let mut projection = current.item.clone();
             let body = format!(
-                "{}\n\nThis record was deleted at VCSStar. The stored history remains available.",
+                "{}\n\nThis record was deleted at VcsStar. The stored history remains available.",
                 text(&projection.data, "body")
             );
             let payload = if c.provider == "github" {
@@ -1585,7 +2147,7 @@ pub fn write(
                 find_marker(text(note, "body"), c.repo_id).as_deref() == Some(&tombstone)
             }) {
                 let mut notice = current.item.clone();
-                notice.data["body"]=json!(format!("This review was deleted at VCSStar. Its original state was {}. The stored history remains available.",text(&notice.data,"state")));
+                notice.data["body"]=json!(format!("This review was deleted at VcsStar. Its original state was {}. The stored history remains available.",text(&notice.data,"state")));
                 match client.call(
                     "POST",
                     &endpoint,
@@ -1659,7 +2221,7 @@ pub fn write(
         };
         let mut body = item.data.clone();
         if !client.user {
-            let attribution = format!("[VCSStar: {}]", item.author);
+            let attribution = format!("[VcsStar: {}]", item.author);
             let attribution: String = attribution.chars().take(100).collect();
             let remaining = 140usize.saturating_sub(attribution.chars().count() + 1);
             let description: String = text(&item.data, "description")
@@ -1687,13 +2249,19 @@ pub fn write(
         });
     }
     if c.provider == "github" && kind == "pr" {
-        return write_github_pr(client, c, key, item, current);
+        return write_github_pr(app, client, c, key, item, current);
+    }
+    if kind == "label" {
+        return write_github_label(client, c, item, current);
+    }
+    if kind == "issue" {
+        return write_github_issue(app, client, c, key, item, current);
     }
     if current.is_some_and(|r| r.item.kind == "summary") {
         let old = current.expect("present");
         let mut summary = item.clone();
         summary.data["body"] = json!(format!(
-            "VCSStar {} record\n\n```json\n{}\n```",
+            "VcsStar {} record\n\n```json\n{}\n```",
             item.kind,
             serde_json::to_string_pretty(&item.data).map_err(Error::internal)?
         ));
@@ -1745,7 +2313,7 @@ pub fn write(
             && current.is_some_and(|r| text(&r.item.data, "state") != "merged")
         {
             described.data["body"] = json!(format!(
-                "{}\n\nVCSStar records this request as merged at commit {}.",
+                "{}\n\nVcsStar records this request as merged at commit {}.",
                 text(&item.data, "body"),
                 text(&item.data, "merge_sha")
             ));
@@ -1876,7 +2444,7 @@ pub fn write(
             let mut remote=item.clone();remote.kind="comment".into();
             if inline { remote.data["body"]=json!(clean(&body)); }
             else { remote.data=json!({"parent":item.data["parent"],"body":clean(&body),"path":null,"line":null,"commit_sha":null}); }
-            (current.map(|r|r.id.clone()).unwrap_or_else(||format!("{}:{n}:{}",if parent.starts_with("summary:"){ "history-comment" }else{"comment"},r["id"])),remote)
+            (current.map(|r|r.id.clone()).unwrap_or_else(||format!("{}:{n}:{}",if parent.starts_with("summary:"){ "history-comment" }else if parent.starts_with("issue:"){"issue-comment"}else{"comment"},r["id"])),remote)
         })
     };
     match result {
@@ -1901,7 +2469,7 @@ fn comment_endpoint(client: &Client, c: &Connection, id: &str) -> Result<String,
     let path = client.project_path(c);
     let ids: Vec<_> = id.split(':').collect();
     match (c.provider.as_str(), ids.as_slice()) {
-        ("github", ["comment" | "history-comment", _, id]) => {
+        ("github", ["comment" | "history-comment" | "issue-comment", _, id]) => {
             Ok(format!("{path}/issues/comments/{id}"))
         }
         ("github", ["inline", _, id]) => Ok(format!("{path}/pulls/comments/{id}")),
@@ -1917,7 +2485,7 @@ fn github_pr_body(item: &Item) -> String {
     let body = text(&item.data, "body");
     if text(&item.data, "state") == "merged" {
         format!(
-            "{body}\n\nVCSStar records this request as merged at commit {}.",
+            "{body}\n\nVcsStar records this request as merged at commit {}.",
             text(&item.data, "merge_sha")
         )
     } else {
@@ -1956,6 +2524,10 @@ pub(super) fn resume_github_pr(
         && (remote.item.data["state"] == "open" || local.data["state"] != "open")
         && remote.item.data["title"] == local.data["title"]
         && (body == github_pr_body(local).trim_end()
+            || body
+                == github_pr_body(local)
+                    .replace("VcsStar records", "VCSStar records")
+                    .trim_end()
             || (remote.item.data["state"] == "open"
                 && body == text(&local.data, "body").trim_end()))
 }
@@ -1963,6 +2535,7 @@ pub(super) fn resume_github_pr(
 /// GitHub PRs and issues share numbers and conversation comments. Convert
 /// an old history issue in place so both the number and discussion survive.
 fn write_github_pr(
+    app: &App,
     client: &Client,
     c: &Connection,
     key: &str,
@@ -2012,6 +2585,9 @@ fn write_github_pr(
                 ));
             }
         }
+        if item.data["draft"].as_bool() == Some(true) && open {
+            payload["draft"] = json!(true);
+        }
         if let Some(issue) = current {
             let id = issue
                 .id
@@ -2057,6 +2633,30 @@ fn write_github_pr(
     }
     let mut remote = item.clone();
     remote.data = request_data(c, &pull);
+    let mut have = json!({});
+    {
+        let mut conn = app.conn()?;
+        github_attributes(&mut conn, c, &pull, &mut have, true)?;
+    }
+    // A closed request keeps its attributes; GitHub refuses a draft change.
+    let mut wanted = item.clone();
+    if !open {
+        wanted.data["draft"] = have["draft"].clone();
+    }
+    let attrs = github_write_attributes(
+        app,
+        client,
+        c,
+        key,
+        n,
+        &wanted,
+        &have,
+        pull.get("node_id").and_then(Value::as_str),
+        true,
+    )?;
+    for (k, v) in attrs {
+        remote.data[k] = v;
+    }
     Ok(Written {
         id: Some(format!("pr:{n}")),
         remote: Some(remote),
@@ -2129,8 +2729,14 @@ pub fn expand_projection(original: &Item, projection: &Item) -> Option<Item> {
         return Some(projection.clone());
     }
     let body = text(&projection.data, "body");
-    let prefix = format!("VCSStar {} record\n\n```json\n", original.kind);
-    let json = body.strip_prefix(&prefix)?.split_once("\n```")?.0;
+    // Older summaries spell the name "VCSStar".
+    let json = ["VcsStar", "VCSStar"]
+        .iter()
+        .find_map(|name| {
+            body.strip_prefix(&format!("{name} {} record\n\n```json\n", original.kind))
+        })?
+        .split_once("\n```")?
+        .0;
     let data: Value = serde_json::from_str(json).ok()?;
     if !data.is_object()
         || original
@@ -2320,7 +2926,10 @@ pub fn read_one(
                 return Ok(ReadOne::Unsupported("remote request not found"));
             };
             let body = text(&pull, if github { "body" } else { "description" }).to_string();
-            let data = request_data(c, &pull);
+            let mut data = request_data(c, &pull);
+            if github {
+                github_attributes(conn, c, &pull, &mut data, true)?;
+            }
             Ok(ReadOne::Found(make(
                 conn,
                 c,
@@ -2358,6 +2967,66 @@ pub fn read_one(
                 &note,
                 &body,
             )?))
+        }
+        ["issue", n] if github => {
+            let Some(issue) = get(&format!("{path}/issues/{n}"))? else {
+                return Ok(ReadOne::Unsupported("remote issue not found"));
+            };
+            let body = text(&issue, "body").to_string();
+            if issue.get("pull_request").is_some_and(|v| !v.is_null())
+                || stand_in(&issue)
+                || find_marker(&body, c.repo_id).is_some_and(|k| !k.starts_with("issue:"))
+            {
+                return Ok(ReadOne::Unsupported("remote issue is not an issue record"));
+            }
+            let mut data = issue_data(&issue);
+            github_attributes(conn, c, &issue, &mut data, false)?;
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "issue",
+                data,
+                &issue,
+                &body,
+            )?))
+        }
+        ["issue-comment", n, id] if github => {
+            let Some(parent_key) = parent(conn, &format!("issue:{n}"))? else {
+                return Ok(ReadOne::Unsupported("comment parent is not mapped"));
+            };
+            let Some(note) = get(&format!("{path}/issues/comments/{id}"))? else {
+                return Ok(ReadOne::Unsupported("remote comment not found"));
+            };
+            let body = text(&note, "body").to_string();
+            Ok(ReadOne::Found(make(
+                conn,
+                c,
+                remote_id.into(),
+                "comment",
+                json!({"parent":parent_key,"body":clean(&body),"path":null,"line":null,"commit_sha":null}),
+                &note,
+                &body,
+            )?))
+        }
+        ["label", id] if github => {
+            // GitHub reads labels by name only; the list is short.
+            let found = client
+                .list(&format!("{path}/labels"))?
+                .into_iter()
+                .find(|l| l["id"].as_u64().is_some_and(|n| id.parse() == Ok(n)));
+            Ok(match found {
+                Some(label) => ReadOne::Found(make(
+                    conn,
+                    c,
+                    remote_id.into(),
+                    "label",
+                    label_data(&label),
+                    &label,
+                    "",
+                )?),
+                None => ReadOne::Absent,
+            })
         }
         ["inline", n, id] if github => {
             let Some(parent_key) = parent(conn, &format!("pr:{n}"))? else {

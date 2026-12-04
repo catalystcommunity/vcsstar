@@ -854,6 +854,140 @@ export interface RepoRoleResponse {
   role?: string;
 }
 
+export interface Label {
+  id: string;
+  /**
+   * Unique in the repository, case ignored.
+   */
+  name: string;
+  /**
+   * Six hexadecimal digits, without "#".
+   */
+  color: string;
+  description?: string;
+}
+
+export interface LabelList {
+  labels: Label[];
+}
+
+export interface CreateLabelRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  name: string;
+  color?: string;
+  description?: string;
+}
+
+export interface UpdateLabelRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  id: string;
+  name?: string;
+  color?: string;
+  description?: string;
+}
+
+export interface LabelRef {
+  ctx: Ctx;
+  repo: RepoRef;
+  id: string;
+}
+
+/**
+ * Replaces the labels of the pull request or issue with this number
+ * (requests and issues share one number sequence). Names, case ignored.
+ * A name that does not exist is created with the default color.
+ */
+export interface SetLabelsRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+  labels: string[];
+}
+
+/**
+ * Replaces the assignees of the pull request or issue with this number.
+ * Identity keys (`user_id@domain`).
+ */
+export interface SetAssigneesRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+  assignees: string[];
+}
+
+export interface Identities {
+  identities: Identity[];
+}
+
+export interface Issue {
+  repo: RepoRef;
+  number: number;
+  title: string;
+  body?: string;
+  author: Identity;
+  /**
+   * "open" | "closed"
+   */
+  state: string;
+  labels: Label[];
+  assignees: Identity[];
+  comments: number;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  closedAt?: Timestamp;
+  closedBy?: Identity;
+  githubNumber?: number;
+  githubUrl?: string;
+}
+
+export interface IssueRef {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+}
+
+export interface OpenIssueRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  title: string;
+  body?: string;
+  labels?: string[];
+  assignees?: string[];
+}
+
+/**
+ * `state`: "open" (default), "closed", or "all". `label`: a label name.
+ */
+export interface ListIssuesRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  state?: string;
+  label?: string;
+  page?: Page;
+}
+
+export interface IssuePage {
+  issues: Issue[];
+  nextCursor?: string;
+}
+
+export interface UpdateIssueRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+  title?: string;
+  body?: string;
+}
+
+export interface IssueCommentRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+  body: string;
+}
+
 export interface PrHead {
   repo: RepoRef;
   ref: string;
@@ -891,12 +1025,39 @@ export interface PullRequest {
    */
   githubNumber?: number;
   githubUrl?: string;
+  /**
+   * A draft cannot merge. Absent means not a draft.
+   */
+  draft?: boolean;
+  labels?: Label[];
+  assignees?: Identity[];
+  /**
+   * People asked to review. A review by one of them removes the request.
+   */
+  requestedReviewers?: Identity[];
 }
 
 export interface PrRef {
   ctx: Ctx;
   repo: RepoRef;
   number: number;
+}
+
+export interface SetDraftRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+  draft: boolean;
+}
+
+/**
+ * Replaces the requested reviewers. Identity keys (`user_id@domain`).
+ */
+export interface RequestReviewersRequest {
+  ctx: Ctx;
+  repo: RepoRef;
+  number: number;
+  reviewers: string[];
 }
 
 export interface OpenPrRequest {
@@ -906,6 +1067,7 @@ export interface OpenPrRequest {
   body?: string;
   baseRef: string;
   head: PrHead;
+  draft?: boolean;
 }
 
 export interface ListPrRequest {
@@ -1870,6 +2032,38 @@ export interface PrPayload {
   pullRequest?: PullRequest;
   review?: Review;
   comment?: Comment;
+  /**
+   * The label of `pr_labeled` / `pr_unlabeled`.
+   */
+  label?: Label;
+  /**
+   * The person of `pr_assigned` / `pr_unassigned`.
+   */
+  assignee?: Identity;
+  /**
+   * The person of `pr_review_requested` / `pr_review_request_removed`.
+   */
+  requestedReviewer?: Identity;
+}
+
+/**
+ * Issue events. `issue` is the record when the event was written.
+ */
+export interface IssuePayload {
+  number: number;
+  issue?: Issue;
+  commentId?: string;
+  comment?: Comment;
+  label?: Label;
+  assignee?: Identity;
+}
+
+/**
+ * Label definition events. `old_name` on a rename.
+ */
+export interface LabelPayload {
+  label: Label;
+  oldName?: string;
 }
 
 export interface ReleasePayload {
@@ -1904,7 +2098,7 @@ export interface MembershipPayload {
   team?: string;
 }
 
-export type EventPayload = PushPayload | RefPayload | PrPayload | ReleasePayload | MirrorPayload | SettingsPayload | StatusPayload | MembershipPayload;
+export type EventPayload = PushPayload | RefPayload | PrPayload | ReleasePayload | MirrorPayload | SettingsPayload | StatusPayload | MembershipPayload | IssuePayload | LabelPayload;
 
 export interface Event {
   lane: string;

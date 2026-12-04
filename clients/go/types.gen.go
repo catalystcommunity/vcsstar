@@ -731,6 +731,134 @@ type RepoRoleResponse struct {
 	Role     *string `json:"role,omitempty" yaml:"role,omitempty"`
 }
 
+// Label represents a structured data type
+type Label struct {
+	Id          string  `json:"id" yaml:"id"`
+	Name        string  `json:"name" yaml:"name"`
+	Color       string  `json:"color" yaml:"color"`
+	Description *string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+// LabelList represents a structured data type
+type LabelList struct {
+	Labels []Label `json:"labels" yaml:"labels"`
+}
+
+// CreateLabelRequest represents a structured data type
+type CreateLabelRequest struct {
+	Ctx         Ctx     `json:"ctx" yaml:"ctx"`
+	Repo        RepoRef `json:"repo" yaml:"repo"`
+	Name        string  `json:"name" yaml:"name"`
+	Color       *string `json:"color,omitempty" yaml:"color,omitempty"`
+	Description *string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+// UpdateLabelRequest represents a structured data type
+type UpdateLabelRequest struct {
+	Ctx         Ctx     `json:"ctx" yaml:"ctx"`
+	Repo        RepoRef `json:"repo" yaml:"repo"`
+	Id          string  `json:"id" yaml:"id"`
+	Name        *string `json:"name,omitempty" yaml:"name,omitempty"`
+	Color       *string `json:"color,omitempty" yaml:"color,omitempty"`
+	Description *string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+// LabelRef represents a structured data type
+type LabelRef struct {
+	Ctx  Ctx     `json:"ctx" yaml:"ctx"`
+	Repo RepoRef `json:"repo" yaml:"repo"`
+	Id   string  `json:"id" yaml:"id"`
+}
+
+// SetLabelsRequest represents a structured data type
+type SetLabelsRequest struct {
+	Ctx    Ctx      `json:"ctx" yaml:"ctx"`
+	Repo   RepoRef  `json:"repo" yaml:"repo"`
+	Number uint64   `json:"number" yaml:"number"`
+	Labels []string `json:"labels" yaml:"labels"`
+}
+
+// SetAssigneesRequest represents a structured data type
+type SetAssigneesRequest struct {
+	Ctx       Ctx      `json:"ctx" yaml:"ctx"`
+	Repo      RepoRef  `json:"repo" yaml:"repo"`
+	Number    uint64   `json:"number" yaml:"number"`
+	Assignees []string `json:"assignees" yaml:"assignees"`
+}
+
+// Identities represents a structured data type
+type Identities struct {
+	Identities []Identity `json:"identities" yaml:"identities"`
+}
+
+// Issue represents a structured data type
+type Issue struct {
+	Repo         RepoRef    `json:"repo" yaml:"repo"`
+	Number       uint64     `json:"number" yaml:"number"`
+	Title        string     `json:"title" yaml:"title"`
+	Body         *string    `json:"body,omitempty" yaml:"body,omitempty"`
+	Author       Identity   `json:"author" yaml:"author"`
+	State        string     `json:"state" yaml:"state"`
+	Labels       []Label    `json:"labels" yaml:"labels"`
+	Assignees    []Identity `json:"assignees" yaml:"assignees"`
+	Comments     uint64     `json:"comments" yaml:"comments"`
+	CreatedAt    Timestamp  `json:"created_at" yaml:"created_at"`
+	UpdatedAt    Timestamp  `json:"updated_at" yaml:"updated_at"`
+	ClosedAt     *Timestamp `json:"closed_at,omitempty" yaml:"closed_at,omitempty"`
+	ClosedBy     *Identity  `json:"closed_by,omitempty" yaml:"closed_by,omitempty"`
+	GithubNumber *uint64    `json:"github_number,omitempty" yaml:"github_number,omitempty"`
+	GithubUrl    *string    `json:"github_url,omitempty" yaml:"github_url,omitempty"`
+}
+
+// IssueRef represents a structured data type
+type IssueRef struct {
+	Ctx    Ctx     `json:"ctx" yaml:"ctx"`
+	Repo   RepoRef `json:"repo" yaml:"repo"`
+	Number uint64  `json:"number" yaml:"number"`
+}
+
+// OpenIssueRequest represents a structured data type
+type OpenIssueRequest struct {
+	Ctx       Ctx      `json:"ctx" yaml:"ctx"`
+	Repo      RepoRef  `json:"repo" yaml:"repo"`
+	Title     string   `json:"title" yaml:"title"`
+	Body      *string  `json:"body,omitempty" yaml:"body,omitempty"`
+	Labels    []string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Assignees []string `json:"assignees,omitempty" yaml:"assignees,omitempty"`
+}
+
+// ListIssuesRequest represents a structured data type
+type ListIssuesRequest struct {
+	Ctx   Ctx     `json:"ctx" yaml:"ctx"`
+	Repo  RepoRef `json:"repo" yaml:"repo"`
+	State *string `json:"state,omitempty" yaml:"state,omitempty"`
+	Label *string `json:"label,omitempty" yaml:"label,omitempty"`
+	Page  *Page   `json:"page,omitempty" yaml:"page,omitempty"`
+}
+
+// IssuePage represents a structured data type
+type IssuePage struct {
+	Issues     []Issue `json:"issues" yaml:"issues"`
+	NextCursor *string `json:"next_cursor,omitempty" yaml:"next_cursor,omitempty"`
+}
+
+// UpdateIssueRequest represents a structured data type
+type UpdateIssueRequest struct {
+	Ctx    Ctx     `json:"ctx" yaml:"ctx"`
+	Repo   RepoRef `json:"repo" yaml:"repo"`
+	Number uint64  `json:"number" yaml:"number"`
+	Title  *string `json:"title,omitempty" yaml:"title,omitempty"`
+	Body   *string `json:"body,omitempty" yaml:"body,omitempty"`
+}
+
+// IssueCommentRequest represents a structured data type
+type IssueCommentRequest struct {
+	Ctx    Ctx     `json:"ctx" yaml:"ctx"`
+	Repo   RepoRef `json:"repo" yaml:"repo"`
+	Number uint64  `json:"number" yaml:"number"`
+	Body   string  `json:"body" yaml:"body"`
+}
+
 // PrHead represents a structured data type
 type PrHead struct {
 	Repo RepoRef `json:"repo" yaml:"repo"`
@@ -739,26 +867,30 @@ type PrHead struct {
 
 // PullRequest represents a structured data type
 type PullRequest struct {
-	Repo         RepoRef    `json:"repo" yaml:"repo"`
-	Number       uint64     `json:"number" yaml:"number"`
-	Title        string     `json:"title" yaml:"title"`
-	Body         *string    `json:"body,omitempty" yaml:"body,omitempty"`
-	Author       Identity   `json:"author" yaml:"author"`
-	State        string     `json:"state" yaml:"state"`
-	BaseRef      string     `json:"base_ref" yaml:"base_ref"`
-	Head         PrHead     `json:"head" yaml:"head"`
-	BaseSha      string     `json:"base_sha" yaml:"base_sha"`
-	HeadSha      string     `json:"head_sha" yaml:"head_sha"`
-	MergeBaseSha *string    `json:"merge_base_sha,omitempty" yaml:"merge_base_sha,omitempty"`
-	Mergeable    string     `json:"mergeable" yaml:"mergeable"`
-	MergeKind    *string    `json:"merge_kind,omitempty" yaml:"merge_kind,omitempty"`
-	MergedCommit *string    `json:"merged_commit,omitempty" yaml:"merged_commit,omitempty"`
-	MergedBy     *Identity  `json:"merged_by,omitempty" yaml:"merged_by,omitempty"`
-	CreatedAt    Timestamp  `json:"created_at" yaml:"created_at"`
-	UpdatedAt    Timestamp  `json:"updated_at" yaml:"updated_at"`
-	ClosedAt     *Timestamp `json:"closed_at,omitempty" yaml:"closed_at,omitempty"`
-	GithubNumber *uint64    `json:"github_number,omitempty" yaml:"github_number,omitempty"`
-	GithubUrl    *string    `json:"github_url,omitempty" yaml:"github_url,omitempty"`
+	Repo               RepoRef    `json:"repo" yaml:"repo"`
+	Number             uint64     `json:"number" yaml:"number"`
+	Title              string     `json:"title" yaml:"title"`
+	Body               *string    `json:"body,omitempty" yaml:"body,omitempty"`
+	Author             Identity   `json:"author" yaml:"author"`
+	State              string     `json:"state" yaml:"state"`
+	BaseRef            string     `json:"base_ref" yaml:"base_ref"`
+	Head               PrHead     `json:"head" yaml:"head"`
+	BaseSha            string     `json:"base_sha" yaml:"base_sha"`
+	HeadSha            string     `json:"head_sha" yaml:"head_sha"`
+	MergeBaseSha       *string    `json:"merge_base_sha,omitempty" yaml:"merge_base_sha,omitempty"`
+	Mergeable          string     `json:"mergeable" yaml:"mergeable"`
+	MergeKind          *string    `json:"merge_kind,omitempty" yaml:"merge_kind,omitempty"`
+	MergedCommit       *string    `json:"merged_commit,omitempty" yaml:"merged_commit,omitempty"`
+	MergedBy           *Identity  `json:"merged_by,omitempty" yaml:"merged_by,omitempty"`
+	CreatedAt          Timestamp  `json:"created_at" yaml:"created_at"`
+	UpdatedAt          Timestamp  `json:"updated_at" yaml:"updated_at"`
+	ClosedAt           *Timestamp `json:"closed_at,omitempty" yaml:"closed_at,omitempty"`
+	GithubNumber       *uint64    `json:"github_number,omitempty" yaml:"github_number,omitempty"`
+	GithubUrl          *string    `json:"github_url,omitempty" yaml:"github_url,omitempty"`
+	Draft              *bool      `json:"draft,omitempty" yaml:"draft,omitempty"`
+	Labels             []Label    `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Assignees          []Identity `json:"assignees,omitempty" yaml:"assignees,omitempty"`
+	RequestedReviewers []Identity `json:"requested_reviewers,omitempty" yaml:"requested_reviewers,omitempty"`
 }
 
 // PrRef represents a structured data type
@@ -766,6 +898,22 @@ type PrRef struct {
 	Ctx    Ctx     `json:"ctx" yaml:"ctx"`
 	Repo   RepoRef `json:"repo" yaml:"repo"`
 	Number uint64  `json:"number" yaml:"number"`
+}
+
+// SetDraftRequest represents a structured data type
+type SetDraftRequest struct {
+	Ctx    Ctx     `json:"ctx" yaml:"ctx"`
+	Repo   RepoRef `json:"repo" yaml:"repo"`
+	Number uint64  `json:"number" yaml:"number"`
+	Draft  bool    `json:"draft" yaml:"draft"`
+}
+
+// RequestReviewersRequest represents a structured data type
+type RequestReviewersRequest struct {
+	Ctx       Ctx      `json:"ctx" yaml:"ctx"`
+	Repo      RepoRef  `json:"repo" yaml:"repo"`
+	Number    uint64   `json:"number" yaml:"number"`
+	Reviewers []string `json:"reviewers" yaml:"reviewers"`
 }
 
 // OpenPrRequest represents a structured data type
@@ -776,6 +924,7 @@ type OpenPrRequest struct {
 	Body    *string `json:"body,omitempty" yaml:"body,omitempty"`
 	BaseRef string  `json:"base_ref" yaml:"base_ref"`
 	Head    PrHead  `json:"head" yaml:"head"`
+	Draft   *bool   `json:"draft,omitempty" yaml:"draft,omitempty"`
 }
 
 // ListPrRequest represents a structured data type
@@ -1587,18 +1736,37 @@ type RefPayload struct {
 
 // PrPayload represents a structured data type
 type PrPayload struct {
-	BaseSha     *string      `json:"base_sha,omitempty" yaml:"base_sha,omitempty"`
-	MergeSha    *string      `json:"merge_sha,omitempty" yaml:"merge_sha,omitempty"`
-	Number      uint64       `json:"number" yaml:"number"`
-	HeadSha     *string      `json:"head_sha,omitempty" yaml:"head_sha,omitempty"`
-	BaseRef     *string      `json:"base_ref,omitempty" yaml:"base_ref,omitempty"`
-	State       *string      `json:"state,omitempty" yaml:"state,omitempty"`
-	MergeKind   *string      `json:"merge_kind,omitempty" yaml:"merge_kind,omitempty"`
-	CommentId   *string      `json:"comment_id,omitempty" yaml:"comment_id,omitempty"`
-	ReviewId    *string      `json:"review_id,omitempty" yaml:"review_id,omitempty"`
-	PullRequest *PullRequest `json:"pull_request,omitempty" yaml:"pull_request,omitempty"`
-	Review      *Review      `json:"review,omitempty" yaml:"review,omitempty"`
-	Comment     *Comment     `json:"comment,omitempty" yaml:"comment,omitempty"`
+	BaseSha           *string      `json:"base_sha,omitempty" yaml:"base_sha,omitempty"`
+	MergeSha          *string      `json:"merge_sha,omitempty" yaml:"merge_sha,omitempty"`
+	Number            uint64       `json:"number" yaml:"number"`
+	HeadSha           *string      `json:"head_sha,omitempty" yaml:"head_sha,omitempty"`
+	BaseRef           *string      `json:"base_ref,omitempty" yaml:"base_ref,omitempty"`
+	State             *string      `json:"state,omitempty" yaml:"state,omitempty"`
+	MergeKind         *string      `json:"merge_kind,omitempty" yaml:"merge_kind,omitempty"`
+	CommentId         *string      `json:"comment_id,omitempty" yaml:"comment_id,omitempty"`
+	ReviewId          *string      `json:"review_id,omitempty" yaml:"review_id,omitempty"`
+	PullRequest       *PullRequest `json:"pull_request,omitempty" yaml:"pull_request,omitempty"`
+	Review            *Review      `json:"review,omitempty" yaml:"review,omitempty"`
+	Comment           *Comment     `json:"comment,omitempty" yaml:"comment,omitempty"`
+	Label             *Label       `json:"label,omitempty" yaml:"label,omitempty"`
+	Assignee          *Identity    `json:"assignee,omitempty" yaml:"assignee,omitempty"`
+	RequestedReviewer *Identity    `json:"requested_reviewer,omitempty" yaml:"requested_reviewer,omitempty"`
+}
+
+// IssuePayload represents a structured data type
+type IssuePayload struct {
+	Number    uint64    `json:"number" yaml:"number"`
+	Issue     *Issue    `json:"issue,omitempty" yaml:"issue,omitempty"`
+	CommentId *string   `json:"comment_id,omitempty" yaml:"comment_id,omitempty"`
+	Comment   *Comment  `json:"comment,omitempty" yaml:"comment,omitempty"`
+	Label     *Label    `json:"label,omitempty" yaml:"label,omitempty"`
+	Assignee  *Identity `json:"assignee,omitempty" yaml:"assignee,omitempty"`
+}
+
+// LabelPayload represents a structured data type
+type LabelPayload struct {
+	Label   Label   `json:"label" yaml:"label"`
+	OldName *string `json:"old_name,omitempty" yaml:"old_name,omitempty"`
 }
 
 // ReleasePayload represents a structured data type

@@ -821,6 +821,10 @@ fn fake_api_with_methods(
         if let Some((_, j)) = routes.iter().find(|(p, _)| p == path) {
             return (200, j.clone());
         }
+        // No labels unless a test names them.
+        if path.ends_with("/labels") {
+            return (200, json!([]));
+        }
         // The repository-wide comment lists, built from the per-request
         // routes, with the URL that names each comment's request.
         for (list, field, kind) in [
@@ -2157,6 +2161,7 @@ fn a_fork_in_another_org_is_listed_and_opens_a_pull_request_back() {
         &app,
         &ctx,
         vcsstar_types::OpenPrRequest {
+            draft: None,
             ctx: wire_ctx(),
             repo: source.clone(),
             title: "From the fork".into(),
@@ -3059,6 +3064,7 @@ fn delayed_github_status_keeps_the_service_account_and_tested_base_for_merge() {
         &app,
         &admin,
         t::OpenPrRequest {
+            draft: None,
             ctx: wire_ctx(),
             repo: r.clone(),
             title: "check".into(),
@@ -3578,7 +3584,9 @@ fn comment_api(
             ("GET", "/pulls") => (200, json!([pull.clone()])),
             ("GET", "/pulls/1") => (200, pull.clone()),
             ("GET", "/pulls/1/commits") => (200, json!([{"sha":main},{"sha":feat}])),
-            ("GET", "/pulls/1/comments" | "/pulls/1/reviews" | "/issues") => (200, json!([])),
+            ("GET", "/pulls/1/comments" | "/pulls/1/reviews" | "/issues" | "/labels") => {
+                (200, json!([]))
+            }
             ("GET", "/commits") => (200, json!([{"sha":main},{"sha":feat}])),
             ("GET", "/issues/1/comments") => (200, Json::Array(comments.clone())),
             ("GET", "/issues/comments") => (
@@ -3821,8 +3829,8 @@ fn object_tasks_sync_one_record_and_passes_keep_it() {
             .lock()
             .unwrap()
             .iter()
-            .any(|(_, p)| p.contains("/issues?")),
-        "a partial pass leaves summaries to the full pass"
+            .any(|(_, p)| p.contains("/issues?") && !p.contains("sort=updated")),
+        "a partial pass reads changed issues only and leaves summaries to the full pass"
     );
     let mut conn = app.conn().unwrap();
     let replica = store::replica(&mut conn, id, &keys[0]).unwrap().unwrap();
@@ -3914,4 +3922,578 @@ fn object_tasks_sync_one_record_and_passes_keep_it() {
         item::Outcome::DeferredFull(_)
     ));
     assert_eq!(posts(&asked), 0);
+}
+
+/// A GitHub stand-in with one draft pull request (#1), one issue (#2) with
+/// a label, an assignee, and a comment, and one history stand-in (#3).
+#[derive(Default)]
+struct IssueHub {
+    pull: Json,
+    issues: Vec<Json>,
+    labels: Vec<Json>,
+    comments: Vec<(u64, Json)>,
+    writes: Vec<(String, String, Json)>,
+}
+
+fn issue_api(prefix: String, hub: std::sync::Arc<std::sync::Mutex<IssueHub>>) -> String {
+    fake_api_responder(move |method, target, payload| {
+        let path = target.split('?').next().unwrap();
+        let mut hub = hub.lock().unwrap();
+        if method != "GET" {
+            hub.writes
+                .push((method.to_string(), target.to_string(), payload.clone()));
+        }
+        if path == "/graphql" {
+            let ready = payload["query"]
+                .as_str()
+                .unwrap_or("")
+                .contains("markPullRequestReadyForReview");
+            hub.pull["draft"] = json!(!ready);
+            return (
+                200,
+                json!({"data":{"x":{"pullRequest":{"isDraft":!ready}}}}),
+            );
+        }
+        let rest = path.strip_prefix(&prefix).unwrap_or("/none").to_string();
+        let label_objects = |hub: &IssueHub, names: &Json| -> Json {
+            Json::Array(
+                names
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|n| {
+                        hub.labels
+                            .iter()
+                            .find(|l| {
+                                l["name"].as_str().map(str::to_lowercase)
+                                    == n.as_str().map(str::to_lowercase)
+                            })
+                            .cloned()
+                            .unwrap_or_else(
+                                || json!({"id":0,"name":n,"color":"ededed","description":null}),
+                            )
+                    })
+                    .collect(),
+            )
+        };
+        let users = |logins: &Json| -> Json {
+            Json::Array(
+                logins
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|l| json!({"id": if l == "octo" {500} else {600}, "login": l}))
+                    .collect(),
+            )
+        };
+        match (method, rest.as_str()) {
+            ("GET", "") => (
+                200,
+                json!({"description":"","default_branch":"main","archived":false}),
+            ),
+            ("GET", "/pulls") => (200, json!([hub.pull.clone()])),
+            ("GET", "/pulls/1") => (200, hub.pull.clone()),
+            (
+                "GET",
+                "/pulls/1/commits" | "/pulls/1/comments" | "/pulls/1/reviews" | "/pulls/comments"
+                | "/commits",
+            ) => (200, json!([])),
+            ("GET", "/issues") => {
+                let mut all = vec![{
+                    let mut p = hub.pull.clone();
+                    p["pull_request"] = json!({"url":"x"});
+                    p
+                }];
+                all.extend(hub.issues.iter().cloned());
+                if target.contains("sort=updated") {
+                    all.sort_by(|a, b| b["updated_at"].as_str().cmp(&a["updated_at"].as_str()));
+                }
+                (200, Json::Array(all))
+            }
+            ("GET", "/issues/comments") => (
+                200,
+                Json::Array(
+                    hub.comments
+                        .iter()
+                        .map(|(n, c)| {
+                            let mut c = c.clone();
+                            c["issue_url"] =
+                                json!(format!("https://api.github.test{prefix}/issues/{n}"));
+                            c
+                        })
+                        .collect(),
+                ),
+            ),
+            ("GET", "/labels") => (200, Json::Array(hub.labels.clone())),
+            ("POST", "/labels") => {
+                let label = json!({"id": 700 + hub.labels.len(), "name": payload["name"], "color": payload["color"], "description": payload["description"]});
+                hub.labels.push(label.clone());
+                (201, label)
+            }
+            ("POST", "/issues") => {
+                let n = 10 + hub.issues.len() as u64;
+                let labels = label_objects(&hub, &payload["labels"]);
+                let issue = json!({"number": n, "title": payload["title"], "body": payload["body"], "state": "open",
+                    "labels": labels, "assignees": [], "user": {"id": 91, "login": "author"},
+                    "created_at": "2026-12-03T00:00:00Z", "updated_at": "2026-12-03T00:00:00Z"});
+                hub.issues.push(issue.clone());
+                (201, issue)
+            }
+            ("PATCH", "/pulls/1") => {
+                for field in ["title", "body", "state"] {
+                    if let Some(v) = payload.get(field) {
+                        hub.pull[field] = v.clone();
+                    }
+                }
+                (200, hub.pull.clone())
+            }
+            ("PATCH", r) if r.starts_with("/issues/") => {
+                let n: u64 = r.trim_start_matches("/issues/").parse().unwrap();
+                let labels = payload.get("labels").map(|l| label_objects(&hub, l));
+                let assignees = payload.get("assignees").map(users);
+                let target = if n == 1 {
+                    &mut hub.pull
+                } else {
+                    match hub.issues.iter_mut().find(|i| i["number"] == n) {
+                        Some(i) => i,
+                        None => return (404, json!({"message":"Not Found"})),
+                    }
+                };
+                for field in ["title", "body", "state"] {
+                    if let Some(v) = payload.get(field) {
+                        target[field] = v.clone();
+                    }
+                }
+                if let Some(l) = labels {
+                    target["labels"] = l;
+                }
+                if let Some(a) = assignees {
+                    target["assignees"] = a;
+                }
+                (200, target.clone())
+            }
+            ("POST", r) if r.starts_with("/issues/") && r.ends_with("/comments") => {
+                let n: u64 = r
+                    .trim_start_matches("/issues/")
+                    .trim_end_matches("/comments")
+                    .parse()
+                    .unwrap();
+                let c = json!({"id": 950 + hub.comments.len(), "body": payload["body"], "user": {"id": 91, "login": "author"}, "created_at": "2026-12-03T00:00:00Z"});
+                hub.comments.push((n, c.clone()));
+                (201, c)
+            }
+            ("GET", r) if r.starts_with("/issues/") && r.ends_with("/comments") => {
+                let n: u64 = r
+                    .trim_start_matches("/issues/")
+                    .trim_end_matches("/comments")
+                    .parse()
+                    .unwrap();
+                (
+                    200,
+                    Json::Array(
+                        hub.comments
+                            .iter()
+                            .filter(|(k, _)| *k == n)
+                            .map(|(_, c)| c.clone())
+                            .collect(),
+                    ),
+                )
+            }
+            ("GET", r) if r.starts_with("/issues/") => {
+                let n: u64 = r.trim_start_matches("/issues/").parse().unwrap_or(0);
+                match hub.issues.iter().find(|i| i["number"] == n) {
+                    Some(i) => (200, i.clone()),
+                    None => (404, json!({"message":"Not Found"})),
+                }
+            }
+            ("GET", r) if r.starts_with("/commits/") && r.ends_with("/statuses") => {
+                (200, json!([]))
+            }
+            _ => (404, json!({"message":"Not Found"})),
+        }
+    })
+}
+
+#[test]
+fn issues_labels_assignees_and_drafts_sync_both_ways() {
+    use vcsstar_core::services::{issues, repos as repo_svc};
+    use vcsstar_core::star::{engine, item, service, store};
+    use vcsstar_types as t;
+    if std::env::var("DATABASE_URL").is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let org = format!("iss{}", &uuid::Uuid::now_v7().simple().to_string()[20..]);
+    let full = format!("{org}/thing");
+    let (_, main, feat) = fake_github(tmp.path(), &org, "thing");
+    let mut pull = pull_json(1, &full, &feat, &main, "open", false);
+    pull["draft"] = json!(true);
+    pull["node_id"] = json!("PR_node_1");
+    pull["labels"] = json!([]);
+    pull["assignees"] = json!([]);
+    pull["requested_reviewers"] = json!([]);
+    pull["created_at"] = json!("2026-12-01T00:00:00Z");
+    pull["updated_at"] = json!("2026-12-01T00:00:00Z");
+    let bug = json!({"id":77,"name":"bug","color":"d73a4a","description":"Something is broken"});
+    let hub = std::sync::Arc::new(std::sync::Mutex::new(IssueHub {
+        pull,
+        issues: vec![
+            json!({"number":2,"title":"Bug","body":"It is broken","state":"open","labels":[bug.clone()],
+                "assignees":[{"id":500,"login":"octo"}],"user":{"id":500,"login":"octo"},
+                "created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z"}),
+            json!({"number":3,"title":"[VCSStar history] Old request","body":"history","state":"closed",
+                "labels":[],"assignees":[],"user":{"id":91,"login":"author"},
+                "created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z"}),
+        ],
+        labels: vec![bug],
+        comments: vec![(
+            2,
+            json!({"id":601,"body":"Seen it too","user":{"id":500,"login":"octo"},"created_at":"2026-12-01T00:00:00Z"}),
+        )],
+        writes: vec![],
+    }));
+    let base = issue_api(format!("/repos/{full}"), hub.clone());
+    let app = app_with_api(tmp.path(), &base).unwrap();
+    let ctx = ReqCtx {
+        request_id: "issues".into(),
+        principal: Some(principal(&app)),
+        peer: Peer::default(),
+    };
+    orgs::create(
+        &app,
+        &ctx,
+        t::CreateOrgRequest {
+            ctx: wire_ctx(),
+            name: org.clone(),
+            display_name: None,
+            github_owner: None,
+        },
+    )
+    .unwrap();
+    let repo = t::RepoRef {
+        org: org.clone(),
+        name: "thing".into(),
+        instance: None,
+    };
+    repo_svc::create(
+        &app,
+        &ctx,
+        t::CreateRepoRequest {
+            sync_to_github: None,
+            ctx: wire_ctx(),
+            org: org.clone(),
+            name: repo.name.clone(),
+            vcs_type: None,
+            visibility: Some("private".into()),
+            default_branch: None,
+            description: None,
+        },
+    )
+    .unwrap();
+    for rule in repo_svc::list_protections(
+        &app,
+        &ctx,
+        t::GetRepoRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+        },
+    )
+    .unwrap()
+    .protections
+    {
+        repo_svc::remove_protection(
+            &app,
+            &ctx,
+            t::RemoveProtectionRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                ref_pattern: rule.ref_pattern,
+            },
+        )
+        .unwrap();
+    }
+    let connected = service::connect(
+        &app,
+        &ctx,
+        t::ConnectRemoteRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            provider: "github".into(),
+            host: "github.com".into(),
+            project: full.clone(),
+            create_remote: None,
+            automatic_webhook: None,
+            inbound_enabled: Some(true),
+            outbound_enabled: Some(true),
+        },
+    )
+    .unwrap();
+    let id = uuid::Uuid::parse_str(&connected.id).unwrap();
+    let pass = |full_pass: bool| {
+        let mut conn = app.conn().unwrap();
+        diesel::sql_query(if full_pass {
+            "UPDATE sync_connections SET poll_after='1900-01-01',full_pass_after='1900-01-01' WHERE id=$1"
+        } else {
+            "UPDATE sync_connections SET poll_after='1900-01-01',full_pass_after=now()+interval '1 day',pulls_watermark=now()-interval '1 hour' WHERE id=$1"
+        })
+        .bind::<diesel::sql_types::Uuid, _>(id)
+        .execute(&mut conn)
+        .unwrap();
+        let c = store::connection(&mut conn, id).unwrap();
+        assert!(engine::run_connection(&app, &mut conn, &c).unwrap());
+        let c = store::connection(&mut conn, id).unwrap();
+        assert!(c.last_error.is_none(), "{:?}", c.last_error);
+    };
+    let lane = format!("{org}/thing");
+    // Export the work behind the newest event of `kind`.
+    let export = |kind: &str| {
+        let mut conn = app.conn().unwrap();
+        let repo_id = store::connection(&mut conn, id).unwrap().repo_id;
+        let (_, native) = vcsstar_core::star::local::load_repo(&mut conn, repo_id).unwrap();
+        let payload: Vec<u8> = events::table
+            .filter(events::lane.eq(&lane))
+            .filter(events::kind.eq(kind))
+            .order(events::seq.desc())
+            .select(events::payload_cbor)
+            .first(&mut conn)
+            .unwrap_or_else(|_| panic!("no {kind} event"));
+        let keys = item::event_keys(&mut conn, native.id, kind, &payload)
+            .unwrap()
+            .unwrap();
+        drop(conn);
+        for key in keys {
+            let outcome = item::sync_key(&app, id, &key, None, 0).unwrap();
+            assert!(
+                matches!(outcome, item::Outcome::Synced | item::Outcome::Unchanged),
+                "{kind} {key}: {outcome:?}"
+            );
+        }
+    };
+    let writes = |hub: &std::sync::Mutex<IssueHub>| hub.lock().unwrap().writes.len();
+
+    // The first pass imports the draft request, the issue with its label,
+    // assignee, and comment, and the label. The stand-in stays out.
+    pass(true);
+    let pr = prs::list(
+        &app,
+        &ctx,
+        t::ListPrRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            state: Some("all".into()),
+            page: None,
+        },
+    )
+    .unwrap()
+    .pull_requests
+    .remove(0);
+    assert_eq!(pr.draft, Some(true));
+    let list = issues::list(
+        &app,
+        &ctx,
+        t::ListIssuesRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            state: Some("all".into()),
+            label: None,
+            page: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(list.issues.len(), 1, "{:?}", list.issues);
+    let imported = &list.issues[0];
+    assert_eq!(imported.title, "Bug");
+    assert_ne!(
+        imported.number, pr.number,
+        "requests and issues share numbers"
+    );
+    assert_eq!(
+        imported
+            .labels
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["bug"]
+    );
+    assert_eq!(imported.labels[0].color, "d73a4a");
+    assert_eq!(imported.assignees.len(), 1);
+    assert_eq!(imported.comments, 1);
+    let octo = format!(
+        "{}@{}",
+        imported.assignees[0].user_id, imported.assignees[0].domain
+    );
+    assert_eq!(writes(&hub), 0, "an import writes nothing back");
+
+    // A draft cannot merge.
+    let refused = prs::merge(
+        &app,
+        &ctx,
+        t::MergeRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: pr.number,
+            merge_kind: "merge".into(),
+            expected_head_sha: pr.head_sha.clone(),
+            message: None,
+        },
+    )
+    .unwrap_err();
+    assert!(refused.message.contains("draft"), "{}", refused.message);
+
+    // Ready for review goes to GitHub through GraphQL.
+    let ready = prs::set_draft(
+        &app,
+        &ctx,
+        t::SetDraftRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: pr.number,
+            draft: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(ready.draft, Some(false));
+    export("pr_ready_for_review");
+    assert_eq!(hub.lock().unwrap().pull["draft"], json!(false));
+    assert!(hub
+        .lock()
+        .unwrap()
+        .writes
+        .iter()
+        .any(|(_, p, b)| p == "/graphql"
+            && b["variables"]["id"] == "PR_node_1"
+            && b["query"]
+                .as_str()
+                .unwrap()
+                .contains("markPullRequestReadyForReview")));
+
+    // Labels and assignees of the request: one PATCH of the issue.
+    issues::set_labels_op(
+        &app,
+        &ctx,
+        t::SetLabelsRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: pr.number,
+            labels: vec!["Bug".into(), "ux".into()],
+        },
+    )
+    .unwrap();
+    issues::set_assignees_op(
+        &app,
+        &ctx,
+        t::SetAssigneesRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: pr.number,
+            assignees: vec![octo.clone()],
+        },
+    )
+    .unwrap();
+    export("pr_assigned");
+    {
+        let hub = hub.lock().unwrap();
+        let mut names: Vec<&str> = hub.pull["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["name"].as_str().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["bug", "ux"]);
+        assert_eq!(hub.pull["assignees"][0]["login"], "octo");
+    }
+    let mut conn = app.conn().unwrap();
+    let kinds = event_kinds(&mut conn, &lane, 0);
+    drop(conn);
+    for k in ["pr_ready_for_review", "pr_labeled", "pr_assigned"] {
+        assert!(kinds.iter().any(|x| x == k), "{k} in {kinds:?}");
+    }
+
+    // A local issue and its comment are created at GitHub with a marker.
+    let local = issues::open(
+        &app,
+        &ctx,
+        t::OpenIssueRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            title: "Local issue".into(),
+            body: Some("Found here".into()),
+            labels: Some(vec!["bug".into()]),
+            assignees: None,
+        },
+    )
+    .unwrap();
+    export("issue_opened");
+    issues::comment(
+        &app,
+        &ctx,
+        t::IssueCommentRequest {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: local.number,
+            body: "first".into(),
+        },
+    )
+    .unwrap();
+    export("issue_comment");
+    {
+        let hub = hub.lock().unwrap();
+        let created = hub
+            .issues
+            .iter()
+            .find(|i| i["title"] == "Local issue")
+            .expect("issue created");
+        assert!(created["body"].as_str().unwrap().contains("vcsstar-sync:"));
+        assert_eq!(created["labels"][0]["name"], "bug");
+        let n = created["number"].as_u64().unwrap();
+        assert!(hub
+            .comments
+            .iter()
+            .any(|(k, c)| *k == n && c["body"].as_str().unwrap().starts_with("first")));
+    }
+
+    // GitHub closes the imported issue and removes its label. A partial
+    // pass brings both and writes the events.
+    {
+        let mut hub = hub.lock().unwrap();
+        let issue = hub.issues.iter_mut().find(|i| i["number"] == 2).unwrap();
+        issue["state"] = json!("closed");
+        issue["labels"] = json!([]);
+        issue["updated_at"] = json!(time::OffsetDateTime::now_utc().to_rfc3339());
+    }
+    pass(false);
+    let now = issues::get(
+        &app,
+        &ctx,
+        t::IssueRef {
+            ctx: wire_ctx(),
+            repo: repo.clone(),
+            number: imported.number,
+        },
+    )
+    .unwrap();
+    assert_eq!(now.state, "closed");
+    assert!(now.labels.is_empty());
+    let mut conn = app.conn().unwrap();
+    let kinds = event_kinds(&mut conn, &lane, 0);
+    drop(conn);
+    for k in ["issue_closed", "issue_unlabeled"] {
+        assert!(kinds.iter().any(|x| x == k), "{k} in {kinds:?}");
+    }
+
+    // A full pass exports the label that only exists here, and then two
+    // full passes write nothing more.
+    pass(true);
+    assert!(hub.lock().unwrap().labels.iter().any(|l| l["name"] == "ux"));
+    pass(true);
+    let settled = writes(&hub);
+    pass(true);
+    pass(false);
+    assert_eq!(
+        writes(&hub),
+        settled,
+        "{:?}",
+        &hub.lock().unwrap().writes[settled..]
+    );
 }
