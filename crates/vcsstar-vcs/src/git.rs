@@ -59,12 +59,17 @@ fn run_stdin(dir: &Path, env: &Env, args: &[&str], input: &[u8]) -> Result<Vec<u
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = c.spawn()?;
-    {
-        let mut stdin = child.stdin.take().expect("piped");
-        stdin.write_all(input)?;
-    }
+    // Feed stdin from a thread: git can fill the stdout pipe before it has
+    // read all its input (cat-file --batch-check with many ids), and a
+    // single thread would then block on both pipes.
+    let mut stdin = child.stdin.take().expect("piped");
+    let input = input.to_vec();
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
     let out = child.wait_with_output()?;
+    let written = writer.join();
+    // A git that exits early breaks the pipe; its own error says more.
     if out.status.success() {
+        written.map_err(|_| std::io::Error::other("stdin writer panicked"))??;
         Ok(out.stdout)
     } else {
         Err(tool_err("git", &out.status, &out.stderr))
@@ -136,6 +141,65 @@ fn check_path(path: &str) -> Result<()> {
         || path.starts_with('-')
     {
         return Err(VcsError::Invalid(format!("bad path {path:?}")));
+    }
+    Ok(())
+}
+
+/// Tries after a ref or HEAD lock collision, and the base wait between
+/// them (multiplied by the try number).
+const LOCK_RETRIES: u32 = 5;
+const LOCK_BACKOFF: std::time::Duration = std::time::Duration::from_millis(40);
+
+/// True when git failed because another process holds a lock file
+/// (`refs/heads/x.lock`, `HEAD.lock`, `packed-refs.lock`), or because a ref
+/// moved between our read and the update (`expected` old value).
+fn lock_busy(e: &VcsError) -> bool {
+    // `tool_err` files some of these under NotFound ("does not exist").
+    let text = match e {
+        VcsError::Tool { stderr, .. } => stderr.as_str(),
+        VcsError::NotFound(m) => m.as_str(),
+        _ => return false,
+    };
+    text.contains("cannot lock ref") || (text.contains(".lock") && text.contains("File exists"))
+}
+
+/// One attempt of `write_refs` against `current`, the refs read just now.
+/// Writes nothing when the directory already matches.
+fn write_refs_once(
+    dir: &Path,
+    refs: &[(String, RevId)],
+    head_ref: &str,
+    current: &[(String, RevId)],
+) -> Result<()> {
+    let have: std::collections::HashMap<&str, &RevId> =
+        current.iter().map(|(n, t)| (n.as_str(), t)).collect();
+    let wanted: std::collections::HashMap<&str, &RevId> =
+        refs.iter().map(|(n, t)| (n.as_str(), t)).collect();
+    let mut changes = String::new();
+    for (name, old) in current {
+        if !wanted.contains_key(name.as_str()) {
+            changes.push_str(&format!("delete {name} {old}\n"));
+        }
+    }
+    for (name, target) in refs {
+        match have.get(name.as_str()) {
+            Some(old) if *old == target => {}
+            Some(old) => changes.push_str(&format!("update {name} {target} {old}\n")),
+            None => changes.push_str(&format!("update {name} {target}\n")),
+        }
+    }
+    if !changes.is_empty() {
+        let script = format!("start\n{changes}prepare\ncommit\n");
+        run_stdin(
+            dir,
+            &Env::new(),
+            &["update-ref", "--stdin", "--no-deref"],
+            script.as_bytes(),
+        )?;
+    }
+    let head_now = run_str(dir, &Env::new(), &["symbolic-ref", "-q", "HEAD"]).unwrap_or_default();
+    if head_now.trim() != head_ref {
+        run(dir, &Env::new(), &["symbolic-ref", "HEAD", head_ref])?;
     }
     Ok(())
 }
@@ -277,32 +341,24 @@ impl VcsBackend for GitBackend {
     }
 
     fn write_refs(&self, dir: &Path, refs: &[(String, RevId)], head: &str) -> Result<()> {
-        let current = self.list_refs(dir)?;
-        let mut script = String::from("start\n");
-        let wanted: std::collections::HashMap<&str, &RevId> =
-            refs.iter().map(|(n, t)| (n.as_str(), t)).collect();
-        for (name, _) in &current {
-            if !wanted.contains_key(name.as_str()) {
-                script.push_str(&format!("delete {name}\n"));
-            }
-        }
-        for (name, target) in refs {
-            script.push_str(&format!("update {name} {target}\n"));
-        }
-        script.push_str("prepare\ncommit\n");
-        run_stdin(
-            dir,
-            &Env::new(),
-            &["update-ref", "--stdin", "--no-deref"],
-            script.as_bytes(),
-        )?;
         let head_ref = if head.starts_with("refs/") {
             head.to_string()
         } else {
             format!("refs/heads/{head}")
         };
-        run(dir, &Env::new(), &["symbolic-ref", "HEAD", &head_ref])?;
-        Ok(())
+        // Another git process in the directory (a push's receive-pack, or a
+        // process on another path) can hold a ref lock for a moment. Read
+        // the refs again and retry; the diff then names only what is left.
+        let mut attempt = 0;
+        loop {
+            match write_refs_once(dir, refs, &head_ref, &self.list_refs(dir)?) {
+                Err(e) if lock_busy(&e) && attempt < LOCK_RETRIES => {
+                    attempt += 1;
+                    std::thread::sleep(LOCK_BACKOFF * attempt);
+                }
+                other => return other,
+            }
+        }
     }
 
     fn resolve(&self, dir: &Path, rev: &str, env: &Env) -> Result<RevId> {
@@ -333,6 +389,50 @@ impl VcsBackend for GitBackend {
 
     fn object_exists(&self, dir: &Path, id: &RevId, env: &Env) -> bool {
         check_rev(&id.0).is_ok() && run(dir, env, &["cat-file", "-e", &id.0]).is_ok()
+    }
+
+    fn objects_present(&self, dir: &Path, ids: &[RevId]) -> Result<HashSet<RevId>> {
+        let asked: Vec<&RevId> = ids
+            .iter()
+            .filter(|id| check_rev(&id.0).is_ok())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if asked.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut input = String::new();
+        for id in &asked {
+            input.push_str(&id.0);
+            input.push('\n');
+        }
+        // One output line per input line, in order: "<oid> <type> <size>",
+        // or "<input> missing" / "<input> ambiguous".
+        let out = run_stdin(
+            dir,
+            &Env::new(),
+            &["cat-file", "--batch-check"],
+            input.as_bytes(),
+        )?;
+        let out = String::from_utf8_lossy(&out);
+        let lines: Vec<&str> = out.lines().collect();
+        if lines.len() != asked.len() {
+            return Err(VcsError::Tool {
+                tool: "git cat-file".into(),
+                status: 0,
+                stderr: format!(
+                    "--batch-check answered {} lines for {} ids",
+                    lines.len(),
+                    asked.len()
+                ),
+            });
+        }
+        Ok(asked
+            .into_iter()
+            .zip(lines)
+            .filter(|(_, line)| !line.ends_with(" missing") && !line.ends_with(" ambiguous"))
+            .map(|(id, _)| id.clone())
+            .collect())
     }
 
     fn revision(&self, dir: &Path, id: &RevId, env: &Env) -> Result<RevisionInfo> {
@@ -1142,6 +1242,96 @@ mod tests {
                 .unwrap(),
             SigStatus::Missing
         ));
+    }
+
+    /// A directory that already matches takes no lock: a stray lock file on
+    /// an unchanged ref (another request holding it) does not fail it.
+    #[test]
+    fn write_refs_skips_unchanged_refs() {
+        if !have_git() {
+            return;
+        }
+        let be = GitBackend::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("r.git");
+        be.init(&dir).unwrap();
+        let (_w, c1, c2) = seed(&dir);
+        let refs = vec![
+            ("refs/heads/main".to_string(), c2.clone()),
+            ("refs/heads/old".to_string(), c1.clone()),
+        ];
+        be.write_refs(&dir, &refs, "main").unwrap();
+        let lock = dir.join("refs/heads/main.lock");
+        std::fs::write(&lock, "").unwrap();
+        let head_lock = dir.join("HEAD.lock");
+        std::fs::write(&head_lock, "").unwrap();
+        be.write_refs(&dir, &refs, "main").unwrap();
+        // A change to another ref still goes through.
+        let moved = vec![
+            ("refs/heads/main".to_string(), c2.clone()),
+            ("refs/heads/old".to_string(), c2.clone()),
+        ];
+        be.write_refs(&dir, &moved, "main").unwrap();
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::remove_file(&head_lock).unwrap();
+        let mut got = be.list_refs(&dir).unwrap();
+        got.sort();
+        assert_eq!(got, moved);
+    }
+
+    /// A lock held for a moment by another process is waited out.
+    #[test]
+    fn write_refs_retries_a_busy_lock() {
+        if !have_git() {
+            return;
+        }
+        let be = GitBackend::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("r.git");
+        be.init(&dir).unwrap();
+        let (_w, c1, c2) = seed(&dir);
+        let lock = dir.join("refs/heads/main.lock");
+        std::fs::write(&lock, "").unwrap();
+        let release = {
+            let lock = lock.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::fs::remove_file(lock).unwrap();
+            })
+        };
+        be.write_refs(&dir, &[("refs/heads/main".to_string(), c1.clone())], "main")
+            .unwrap();
+        release.join().unwrap();
+        assert_eq!(
+            be.list_refs(&dir).unwrap(),
+            vec![("refs/heads/main".to_string(), c1)]
+        );
+        // A lock that stays is an error after the retries, not a hang.
+        std::fs::write(&lock, "").unwrap();
+        let err = be
+            .write_refs(&dir, &[("refs/heads/main".to_string(), c2)], "main")
+            .unwrap_err();
+        assert!(lock_busy(&err), "{err}");
+    }
+
+    #[test]
+    fn objects_present_checks_many_ids_at_once() {
+        if !have_git() {
+            return;
+        }
+        let be = GitBackend::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("r.git");
+        be.init(&dir).unwrap();
+        let (_w, c1, c2) = seed(&dir);
+        let absent = RevId("0123456789abcdef0123456789abcdef01234567".into());
+        let bad = RevId("-bad".into());
+        // Enough ids to fill a pipe both ways.
+        let mut ids = vec![c1.clone(), absent.clone(), bad];
+        ids.extend(std::iter::repeat_n(c2.clone(), 5000));
+        let have = be.objects_present(&dir, &ids).unwrap();
+        assert_eq!(have, HashSet::from([c1, c2]));
+        assert!(be.objects_present(&dir, &[]).unwrap().is_empty());
     }
 
     #[test]

@@ -151,6 +151,12 @@ helm/                    chart for the catalyst cluster
   Both roles start the hook socket (`VCSSTAR__HOOK_SOCKET`, under 108 bytes).
 - Every operation hydrates the cache dir first (`vcs::hydrate`): refs are
   written from Postgres into the directory. The directory is never truth.
+  `materialize` runs under a per-repository mutex, checks ref objects
+  with one `cat-file --batch-check`, writes only the refs that differ, and
+  retries a busy ref lock (a push in flight). The wire handlers call
+  `hydrate_plan`, drop the pooled connection, then `hydrate_from`.
+- The chart sets HTTPRoute `timeouts` from `gateway.httpRoute.requestTimeout`
+  (900s). Contour's default of 15 s gave 504s on slow clones.
 - A push runs `git receive-pack` with `VCSSTAR_PUSH_ID`; the `pre-receive`
   hook (`vcsstard hook pre-receive`) forwards the ref updates over the
   socket to `push::pre_receive`, which applies protections, CAS, and the

@@ -8,6 +8,7 @@
 
 pub mod git;
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -201,9 +202,20 @@ pub trait VcsBackend: Send + Sync {
     // refs
     fn list_refs(&self, dir: &Path) -> Result<Vec<(String, RevId)>>;
     /// Make the directory's refs exactly `refs` and point HEAD at `head`.
+    /// Only refs that differ are written, so a directory that is already
+    /// current takes no ref locks.
     fn write_refs(&self, dir: &Path, refs: &[(String, RevId)], head: &str) -> Result<()>;
     fn resolve(&self, dir: &Path, rev: &str, env: &Env) -> Result<RevId>;
     fn object_exists(&self, dir: &Path, id: &RevId, env: &Env) -> bool;
+    /// The members of `ids` whose objects the directory has. One call for
+    /// many ids; the default asks `object_exists` for each.
+    fn objects_present(&self, dir: &Path, ids: &[RevId]) -> Result<HashSet<RevId>> {
+        Ok(ids
+            .iter()
+            .filter(|id| self.object_exists(dir, id, &Env::new()))
+            .cloned()
+            .collect())
+    }
 
     // history
     fn revision(&self, dir: &Path, id: &RevId, env: &Env) -> Result<RevisionInfo>;

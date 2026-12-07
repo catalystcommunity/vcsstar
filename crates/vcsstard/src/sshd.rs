@@ -305,7 +305,10 @@ impl russh::server::Handler for SshSession {
                 if svc == WireService::ReceivePack && repo.archived {
                     return Err("repository is archived".into());
                 }
-                let dir = vcs::hydrate(&app, &mut conn, &repo).map_err(|e| e.message)?;
+                // Pool connection back before the disk work, as on HTTP.
+                let plan = vcs::hydrate_plan(&app, &mut conn, &repo).map_err(|e| e.message)?;
+                drop(conn);
+                let dir = vcs::hydrate_from(&app, &repo, &plan).map_err(|e| e.message)?;
                 Ok((
                     PushCtxParts {
                         org: org_row,

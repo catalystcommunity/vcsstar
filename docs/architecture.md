@@ -80,6 +80,13 @@ background after a restart. Any number of pods can therefore run every role.
 
 ## A push
 
+Each Git operation first hydrates the node cache. The node reads the refs
+and the segment manifest from Postgres and releases its database connection.
+Then it downloads the missing segments and writes the refs under a lock for
+each repository. It writes only the refs that differ from the cache. If a
+concurrent Git process holds a ref lock, the node reads the refs again and
+retries. Thus, many clones of one repository at the same time do not fail.
+
 The pre-receive hook records the branch changes and pending pull request
 updates in one transaction. After Git moves the objects out of quarantine,
 the post-receive hook updates each affected pull request and records its

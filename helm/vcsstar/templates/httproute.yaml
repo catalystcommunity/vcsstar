@@ -24,4 +24,9 @@ spec:
     - backendRefs:
         - name: {{ include "vcsstar.fullname" . }}
           port: {{ .Values.server.httpPort }}
+      {{- with .Values.gateway.httpRoute.requestTimeout }}
+      timeouts:
+        request: {{ . | quote }}
+        backendRequest: {{ . | quote }}
+      {{- end }}
 {{- end }}
