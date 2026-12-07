@@ -35,15 +35,35 @@ impl From<vcsstar_store::StoreError> for Error {
 
 /// Materialize refs from Postgres into the cache directory and return it.
 pub fn hydrate(app: &App, conn: &mut PgConnection, repo: &Repo) -> Result<PathBuf, Error> {
+    let plan = hydrate_plan(app, conn, repo)?;
+    hydrate_from(app, repo, &plan)
+}
+
+/// What `hydrate` reads from Postgres: the refs and the segment manifest.
+pub struct HydratePlan {
+    refs: Vec<(String, RevId)>,
+    manifest: Vec<vcsstar_store::segments::Segment>,
+}
+
+/// The Postgres half of `hydrate`. A caller that can give its pooled
+/// connection back before the disk work (the git wire handlers) calls this,
+/// drops the connection, then calls `hydrate_from`.
+pub fn hydrate_plan(app: &App, conn: &mut PgConnection, repo: &Repo) -> Result<HydratePlan, Error> {
     let refs = refs::load(conn, repo.id)?;
     let manifest = if app.store.has_segment_store() {
         vcsstar_store::segments::manifest(conn, repo.id)?
     } else {
         Vec::new()
     };
+    Ok(HydratePlan { refs, manifest })
+}
+
+/// The disk half of `hydrate`: segments and refs into the cache directory,
+/// under the repository's directory lock. Needs no database connection.
+pub fn hydrate_from(app: &App, repo: &Repo, plan: &HydratePlan) -> Result<PathBuf, Error> {
     Ok(app
         .store
-        .materialize(repo.id, &refs, &repo.default_branch, &manifest)?)
+        .materialize(repo.id, &plan.refs, &repo.default_branch, &plan.manifest)?)
 }
 
 /// Hydrate every repository into this node's cache: the history segments
@@ -79,16 +99,12 @@ pub fn warm_pass(app: &App) -> Result<(usize, usize, usize), Error> {
         } else {
             Vec::new()
         };
-        let dir = match app.store.ensure(repo.id) {
-            Ok(d) => d,
-            Err(e) => {
-                errors += 1;
-                tracing::warn!(repo = %repo.id, error = %e, "warm: directory not made");
-                continue;
-            }
-        };
-        match app.store.hydrate_segments(&dir, &manifest) {
-            Ok(n) => {
+        // One locked call: segments, then refs, as a request would do it.
+        match app
+            .store
+            .materialize_counted(repo.id, &refs, &repo.default_branch, &manifest)
+        {
+            Ok((_, n)) => {
                 if n > 0 {
                     hydrated += 1;
                     crate::metrics::cache_warm("hydrated");
@@ -96,17 +112,11 @@ pub fn warm_pass(app: &App) -> Result<(usize, usize, usize), Error> {
                     current += 1;
                     crate::metrics::cache_warm("current");
                 }
-                if let Err(e) =
-                    app.store
-                        .materialize(repo.id, &refs, &repo.default_branch, &manifest)
-                {
-                    tracing::warn!(repo = %repo.id, error = %e, "warm: refs not written");
-                }
             }
             Err(e) => {
                 errors += 1;
                 crate::metrics::cache_warm("error");
-                tracing::warn!(repo = %repo.id, error = %e, "warm: segments not hydrated");
+                tracing::warn!(repo = %repo.id, error = %e, "warm: repository not hydrated");
             }
         }
     }

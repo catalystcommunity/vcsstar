@@ -11,8 +11,9 @@ pub mod hook;
 pub mod refs;
 pub mod segments;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 use vcsstar_vcs::{RevId, VcsBackend, VcsError};
@@ -49,6 +50,9 @@ pub struct LocalStore {
     backend: Arc<dyn VcsBackend>,
     /// Durable history. `None` keeps objects on the node disk only (dev).
     segments: Option<Arc<dyn segments::SegmentStore>>,
+    /// One lock per repository directory: `materialize` runs under it, so
+    /// two requests on one repository never write its refs at once.
+    dir_locks: Mutex<HashMap<Uuid, Arc<Mutex<()>>>>,
 }
 
 impl LocalStore {
@@ -57,6 +61,7 @@ impl LocalStore {
             root: root.into(),
             backend,
             segments: None,
+            dir_locks: Mutex::new(HashMap::new()),
         }
     }
 
@@ -377,6 +382,21 @@ impl LocalStore {
         default_branch: &str,
         manifest: &[segments::Segment],
     ) -> Result<PathBuf> {
+        Ok(self
+            .materialize_counted(repo_id, refs, default_branch, manifest)?
+            .0)
+    }
+
+    /// `materialize`, and the number of segments it downloaded.
+    pub fn materialize_counted(
+        &self,
+        repo_id: Uuid,
+        refs: &[(String, RevId)],
+        default_branch: &str,
+        manifest: &[segments::Segment],
+    ) -> Result<(PathBuf, usize)> {
+        let lock = self.dir_lock(repo_id);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
         let dir = self.ensure(repo_id)?;
         let fetched = self.hydrate_segments(&dir, manifest)?;
         if fetched > 0 {
@@ -385,9 +405,11 @@ impl LocalStore {
         // Refs whose objects are missing locally (another node accepted the
         // push and this cache is stale) are skipped until hydration brings
         // the objects; the next materialize picks them up.
+        let ids: Vec<RevId> = refs.iter().map(|(_, id)| id.clone()).collect();
+        let have = self.backend.objects_present(&dir, &ids)?;
         let present: Vec<(String, RevId)> = refs
             .iter()
-            .filter(|(_, id)| self.backend.object_exists(&dir, id, &Vec::new()))
+            .filter(|(_, id)| have.contains(id))
             .cloned()
             .collect();
         if present.len() != refs.len() {
@@ -398,7 +420,13 @@ impl LocalStore {
             );
         }
         self.backend.write_refs(&dir, &present, default_branch)?;
-        Ok(dir)
+        Ok((dir, fetched))
+    }
+
+    /// The lock that serializes `materialize` on one repository directory.
+    fn dir_lock(&self, repo_id: Uuid) -> Arc<Mutex<()>> {
+        let mut locks = self.dir_locks.lock().unwrap_or_else(|p| p.into_inner());
+        Arc::clone(locks.entry(repo_id).or_default())
     }
 
     pub fn fork(&self, src: Uuid, dst: Uuid) -> Result<PathBuf> {
@@ -616,6 +644,58 @@ mod tests {
 
     /// History written before the segment store existed is backfilled by
     /// `capture_missing`, and a second call finds nothing to do.
+    /// Many requests hydrate one repository at once: each one succeeds and
+    /// the directory ends with the refs of the last.
+    #[test]
+    fn concurrent_materialize_on_one_repository() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let backend: Arc<dyn VcsBackend> = Arc::new(vcsstar_vcs::GitBackend::default());
+        let store = Arc::new(LocalStore::new(tmp.path().join("a"), Arc::clone(&backend)));
+        let repo_id = Uuid::now_v7();
+        let dir = store.ensure(repo_id).unwrap();
+        let work = tmp.path().join("w");
+        std::fs::create_dir(&work).unwrap();
+        git(&work, &["init", "-q", "-b", "main"]);
+        let mut tips = Vec::new();
+        for i in 0..2 {
+            std::fs::write(work.join("f"), format!("{i}\n")).unwrap();
+            git(&work, &["add", "f"]);
+            git(&work, &["commit", "-q", "-m", &format!("c{i}")]);
+            tips.push(RevId(git(&work, &["rev-parse", "HEAD"])));
+        }
+        git(
+            &work,
+            &["push", "-q", dir.to_str().unwrap(), "main:refs/heads/main"],
+        );
+        // Many refs, as in a repository with branches and tags.
+        let refs_for = |tip: &RevId| -> Vec<(String, RevId)> {
+            (0..60)
+                .map(|n| (format!("refs/heads/b{n}"), tip.clone()))
+                .chain([("refs/heads/main".to_string(), tips[1].clone())])
+                .collect()
+        };
+        let threads: Vec<_> = (0..16)
+            .map(|i| {
+                let store = Arc::clone(&store);
+                let refs = refs_for(&tips[i % 2]);
+                std::thread::spawn(move || store.materialize(repo_id, &refs, "main", &[]))
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap().unwrap();
+        }
+        let last = refs_for(&tips[0]);
+        store.materialize(repo_id, &last, "main", &[]).unwrap();
+        let mut got = backend.list_refs(&dir).unwrap();
+        got.sort();
+        let mut want = last;
+        want.sort();
+        assert_eq!(got, want);
+    }
+
     #[test]
     fn capture_missing_backfills_uncovered_history() {
         if Command::new("git").arg("--version").output().is_err() {

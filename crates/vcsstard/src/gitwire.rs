@@ -181,7 +181,15 @@ fn open_repo(
             return Err(text(Status::Forbidden, "repository is archived", false));
         }
     }
-    let dir = match vcs::hydrate(app, &mut conn, &repo) {
+    // Give the pooled connection back before the disk work: a burst of
+    // clones of one repository waits on its directory lock, and must not
+    // hold the pool while it waits.
+    let plan = match vcs::hydrate_plan(app, &mut conn, &repo) {
+        Ok(p) => p,
+        Err(e) => return Err(text(Status::InternalServerError, &e.message, false)),
+    };
+    drop(conn);
+    let dir = match vcs::hydrate_from(app, &repo, &plan) {
         Ok(d) => d,
         Err(e) => return Err(text(Status::InternalServerError, &e.message, false)),
     };

@@ -99,6 +99,10 @@ gateway:
     parentNamespace: projectcontour
     parentSection: http
     hostnames: []
+    # Envoy (Contour) stops a request after 15 s by default. A clone of a
+    # large repository, or one under load, takes longer. "" keeps the
+    # gateway default.
+    requestTimeout: 900s
 
 service:
   type: ClusterIP
@@ -132,7 +136,8 @@ cache:
 
 resources:
   requests:
-    cpu: 100m
+    # A clone burst runs many git processes at once.
+    cpu: 750m
     memory: 128Mi
   limits:
     memory: 1Gi
