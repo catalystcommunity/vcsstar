@@ -751,7 +751,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 [[package]]
 name = "corndogs"
 version = "0.0.0"
-source = "git+https://github.com/catalystcommunity/corndogs?rev=5d2a74fa00e392a4813efef580779928edb29a1c#5d2a74fa00e392a4813efef580779928edb29a1c"
+source = "git+https://github.com/catalystcommunity/corndogs?rev=d04486666a39839864af1fc075076ef4d9cb8f39#d04486666a39839864af1fc075076ef4d9cb8f39"
 dependencies = [
  "rustls",
  "rustls-native-certs",
@@ -4669,7 +4669,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
