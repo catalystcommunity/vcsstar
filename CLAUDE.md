@@ -160,10 +160,15 @@ helm/                    chart for the catalyst cluster
 - `git-upload-pack` over HTTP streams git's stdout (`gitwire::stream_service`,
   64 KiB chunks, the first chunk read before the status so an early failure
   is a 500; a client hang-up kills git). receive-pack and `info/refs` still
-  buffer. `VCSSTAR__HTTP_KEEP_ALIVE_S` (120) must be longer than the idle
-  time of a pooling proxy in front, or the proxy gets a closed connection (502).
+  buffer. `VCSSTAR__HTTP_KEEP_ALIVE_S` (300, chart `server.httpKeepAliveS`)
+  must be longer than the idle time of a pooling proxy in front, or the
+  proxy gets a closed connection (502). `gateway.httpRoute.requestTimeout`
+  takes seconds or a duration; `vcsstar.duration` writes it as `XhYmZs`
+  (Gateway API allows five digits a unit), `0s` is no limit.
 - Logs: `RUST_LOG` wins whole; the default filter is
-  `info,rocket=warn,rocket::server::_=off`. Rocket's `log_level` does
+  `info,rocket=warn,rocket::server::_=off`, and the chart's
+  `server.logFilter` default is the same (an overlay must keep the Rocket
+  parts). Rocket's `log_level` does
   nothing (the tracing-log bridge holds the logger). `http::AccessLog`
   writes one line a request (target `vcsstard::access`: method, route
   template, status, ms to the response start, peer; probes and `/metrics`

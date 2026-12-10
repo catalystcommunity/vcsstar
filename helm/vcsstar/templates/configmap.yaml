@@ -13,6 +13,7 @@ data:
   VCSSTAR__INSTANCE_ADMINS: {{ .Values.server.instanceAdmins | quote }}
   VCSSTAR__OPEN_ORG_CREATION: {{ .Values.server.openOrgCreation | quote }}
   RUST_LOG: {{ .Values.server.logFilter | quote }}
+  VCSSTAR__HTTP_KEEP_ALIVE_S: {{ .Values.server.httpKeepAliveS | int64 | quote }}
   VCSSTAR__REPO_CACHE_DIR: "/var/lib/vcsstar/repos"
   VCSSTAR__HOOK_SOCKET: "/var/lib/vcsstar/hook.sock"
   {{- if .Values.ssh.enabled }}

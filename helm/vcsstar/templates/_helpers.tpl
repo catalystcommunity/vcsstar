@@ -44,3 +44,33 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ include "vcsstar.fullname" . }}-postgres
 {{- end -}}
 {{- end }}
+
+{{/*
+A Gateway API duration from a number of seconds or a duration string.
+Gateway API accepts at most five digits for each unit, so seconds (a
+number, or "Ns") are written as hours, minutes, and seconds: 100000 gives
+"27h46m40s". Other strings must already be in the Gateway API form.
+*/}}
+{{- define "vcsstar.duration" -}}
+{{- $v := . -}}
+{{- if and (kindIs "string" $v) (regexMatch "^[0-9]+s$" $v) -}}
+{{- $v = trimSuffix "s" $v | int64 -}}
+{{- end -}}
+{{- if kindIs "string" $v -}}
+{{- if not (regexMatch "^([0-9]{1,5}(h|m|s|ms)){1,4}$" $v) -}}
+{{- fail (printf "timeout %q is not a Gateway API duration (example: 2h30m)" $v) -}}
+{{- end -}}
+{{- $v -}}
+{{- else -}}
+{{- $s := int64 $v -}}
+{{- if lt $s 0 -}}{{- fail "a timeout must not be negative" -}}{{- end -}}
+{{- $h := div $s 3600 -}}{{- $m := div (mod $s 3600) 60 -}}{{- $r := mod $s 60 -}}
+{{- if gt $h 99999 -}}{{- fail "a timeout must be at most 99999h" -}}{{- end -}}
+{{- if eq $s 0 -}}0s
+{{- else -}}
+{{- if gt $h 0 }}{{ $h }}h{{ end -}}
+{{- if gt $m 0 }}{{ $m }}m{{ end -}}
+{{- if gt $r 0 }}{{ $r }}s{{ end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
