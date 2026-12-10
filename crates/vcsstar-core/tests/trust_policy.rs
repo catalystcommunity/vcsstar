@@ -659,6 +659,140 @@ fn sibling_base_after_merge(follow: bool) {
     merge(&second_pr).unwrap();
 }
 
+/// A push holds the repository row (every ref write bumps
+/// `repos.refs_version`) and then takes pull request rows. A read that
+/// computes mergeability must take the rows in the same order, or the two
+/// deadlock. The push side waits until the reader is blocked.
+#[test]
+fn a_mergeability_read_and_a_push_take_the_rows_in_one_order() {
+    use vcsstar_db::schema::pull_requests;
+    let Some((app, _tmp, admin)) = setup() else {
+        eprintln!("DATABASE_URL unset; skipping");
+        return;
+    };
+    let actor = ctx(Some(&admin));
+    let r = create_repo(&app, &actor);
+    let mut conn = app.conn().unwrap();
+    let (_org, repo, _) =
+        vcsstar_core::authz::load_repo_visible(&app, &mut conn, &actor, &r.org, &r.name).unwrap();
+    let dir = vcsstar_core::vcs::hydrate(&app, &mut conn, &repo).unwrap();
+    let tree = git(&dir, &["mktree"]);
+    let base = git(&dir, &["commit-tree", &tree, "-m", "main"]);
+    let head = git(&dir, &["commit-tree", &tree, "-p", &base, "-m", "feature"]);
+    vcsstar_core::vcs::capture(
+        &app,
+        &mut conn,
+        repo.id,
+        &dir,
+        &[],
+        &[RevId(base.clone()), RevId(head.clone())],
+    )
+    .unwrap();
+    let updates: Vec<_> = [("main", &base), ("feature", &head)]
+        .into_iter()
+        .map(|(branch, sha)| RefUpdate {
+            name: format!("refs/heads/{branch}"),
+            old: None,
+            new: Some(RevId(sha.clone())),
+        })
+        .collect();
+    refs::apply(&mut conn, repo.id, &updates, Some(admin.identity.id)).unwrap();
+    let pr = prs::open(
+        &app,
+        &actor,
+        t::OpenPrRequest {
+            draft: None,
+            ctx: wire(),
+            repo: r.clone(),
+            title: "feature".into(),
+            body: None,
+            base_ref: "main".into(),
+            head: t::PrHead {
+                repo: r.clone(),
+                r#ref: "feature".into(),
+            },
+        },
+    )
+    .unwrap();
+    let pr_id: uuid::Uuid = pull_requests::table
+        .filter(pull_requests::repo_id.eq(repo.id))
+        .filter(pull_requests::number.eq(pr.number as i32))
+        .select(pull_requests::id)
+        .first(&mut conn)
+        .unwrap();
+    diesel::update(pull_requests::table.find(pr_id))
+        .set(pull_requests::mergeable.eq("unknown"))
+        .execute(&mut conn)
+        .unwrap();
+    // Without the trial merge ref, the read writes it again (a ref write).
+    let merge_ref = prs::merge_ref_name(pr.number as i32);
+    let current = refs::get(&mut conn, repo.id, &merge_ref).unwrap();
+    assert!(current.is_some(), "open made the trial merge ref");
+    refs::apply(
+        &mut conn,
+        repo.id,
+        &[RefUpdate {
+            name: merge_ref,
+            old: current,
+            new: None,
+        }],
+        None,
+    )
+    .unwrap();
+
+    let mut watch = app.conn().unwrap();
+    let push = conn.transaction::<_, diesel::result::Error, _>(|conn| {
+        protection::lock(conn, repo.id).unwrap();
+        let reader = {
+            let app = app.clone();
+            let actor = ctx(Some(&admin));
+            let r = r.clone();
+            let number = pr.number;
+            std::thread::spawn(move || {
+                prs::get(
+                    &app,
+                    &actor,
+                    t::PrRef {
+                        ctx: wire(),
+                        repo: r,
+                        number,
+                    },
+                )
+            })
+        };
+        let start = std::time::Instant::now();
+        loop {
+            let blocked: i64 = diesel::select(diesel::dsl::sql::<diesel::sql_types::BigInt>(
+                "(SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event_type = 'Lock' AND query ILIKE '%repo%')",
+            ))
+            .get_result(&mut watch)
+            .unwrap();
+            if blocked > 0 {
+                break;
+            }
+            if reader.is_finished() {
+                panic!(
+                    "the reader did not wait: {:?}",
+                    reader.join().unwrap().map(|p| p.mergeable)
+                );
+            }
+            assert!(start.elapsed().as_secs() < 30, "the reader never blocked");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // The push side now takes the pull request row.
+        pull_requests::table
+            .find(pr_id)
+            .for_update()
+            .select(pull_requests::id)
+            .first::<uuid::Uuid>(conn)?;
+        Ok(reader)
+    });
+    let reader = push.expect("push side");
+    let read = reader.join().unwrap().expect("reader");
+    assert_eq!(read.mergeable, "clean");
+}
+
 #[test]
 fn ssh_auth_lookup_respects_registered_usage() {
     let Ok(url) = std::env::var("DATABASE_URL") else {

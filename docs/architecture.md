@@ -87,6 +87,18 @@ each repository. It writes only the refs that differ from the cache. If a
 concurrent Git process holds a ref lock, the node reads the refs again and
 retries. Thus, many clones of one repository at the same time do not fail.
 
+A clone over HTTP streams the output of `git upload-pack` to the client as
+Git writes it. The node does not keep the pack in memory. Git progress and
+keepalive packets get to the client while Git counts and compresses
+objects, so a proxy with a timeout for a silent origin does not stop the
+clone. If Git fails before it sends data, the client gets a 500 with the Git
+message. If the client disconnects, the node stops Git.
+
+The idle keep-alive time of HTTP connections (`VCSSTAR__HTTP_KEEP_ALIVE_S`,
+120 s) must be longer than the idle time of each proxy that pools
+connections in front of the node. If it is shorter, the proxy can send a
+request on a connection that the node closed, and the client gets a 502.
+
 The pre-receive hook records the branch changes and pending pull request
 updates in one transaction. After Git moves the objects out of quarantine,
 the post-receive hook updates each affected pull request and records its
@@ -98,6 +110,14 @@ mergeability to unknown. The next read does a trial merge with the current
 base tip. A merge also uses the current base tip. If branch protection
 requires the current base, a status for the previous base cannot authorize
 the merge. Push to the head branch to update the request.
+
+The read that does the trial merge hydrates the cache before its
+transaction. Then it locks the repository row and the pull request row, in
+that order. Each transaction that writes a ref locks the repository row, so
+all writers of pull request rows use this order. Thus a read and a push
+cannot deadlock. If the head or the base changed after the first read, or
+if the node does not have the base tip yet, the read does not record a
+result. The next read does the trial merge.
 
 The repository setting `pr_base_follows_branch` (Settings, "Open pull
 requests follow their base branch") changes this. Each change to a base
@@ -272,6 +292,14 @@ token waits for its window, and a `Retry-After` is honoured. GitHub limits
 the rate per App installation, so an instance may have several GitHub Apps:
 each call goes through the installed App with the most calls left. The
 rate state of every token is a Prometheus gauge with the App id as a label.
+
+A commit status from GitHub records the time of its report, the GitHub id,
+and the source of the id (`status` or `check_run`). A report that is older
+than the applied report is ignored, because GitHub does not deliver
+webhooks in order. A report without a time is ordered by the id of the same
+source. A check run that is not complete does not replace a completed
+report of the same run. A report that changes nothing still moves the
+time. A local `Statuses/set` clears the three values.
 
 A new mirror also imports its history: every pull request GitHub has, from
 the first one, with its reviews and comments, at GitHub's own numbers and

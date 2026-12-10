@@ -76,8 +76,57 @@ impl<'r> FromRequest<'r> for GitPeer {
 pub struct GitResponse {
     status: Status,
     content_type: String,
-    body: Vec<u8>,
+    body: Body,
     auth_challenge: bool,
+}
+
+enum Body {
+    Bytes(Vec<u8>),
+    /// git's output as git makes it (see `stream_service`).
+    Stream(ChunkReader),
+}
+
+impl From<Vec<u8>> for Body {
+    fn from(v: Vec<u8>) -> Self {
+        Body::Bytes(v)
+    }
+}
+
+/// Size of one chunk of git's output on its way to the caller.
+const CHUNK: usize = 64 * 1024;
+
+/// An `AsyncRead` over the chunks that a pump thread sends. When Rocket
+/// drops it (the caller hung up), the pump's next send fails and it kills
+/// git.
+struct ChunkReader {
+    rx: rocket::tokio::sync::mpsc::Receiver<Vec<u8>>,
+    cur: Vec<u8>,
+    pos: usize,
+}
+
+impl rocket::tokio::io::AsyncRead for ChunkReader {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut rocket::tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        use std::task::Poll;
+        let this = &mut *self;
+        while this.pos >= this.cur.len() {
+            match this.rx.poll_recv(cx) {
+                Poll::Ready(Some(chunk)) => {
+                    this.cur = chunk;
+                    this.pos = 0;
+                }
+                Poll::Ready(None) => return Poll::Ready(Ok(())), // end of body
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+        let n = buf.remaining().min(this.cur.len() - this.pos);
+        buf.put_slice(&this.cur[this.pos..this.pos + n]);
+        this.pos += n;
+        Poll::Ready(Ok(()))
+    }
 }
 
 impl<'r> Responder<'r, 'static> for GitResponse {
@@ -91,7 +140,14 @@ impl<'r> Responder<'r, 'static> for GitResponse {
         if self.auth_challenge {
             b.header(Header::new("WWW-Authenticate", "Basic realm=\"vcsstar\""));
         }
-        b.sized_body(self.body.len(), std::io::Cursor::new(self.body));
+        match self.body {
+            Body::Bytes(v) => {
+                b.sized_body(v.len(), std::io::Cursor::new(v));
+            }
+            Body::Stream(r) => {
+                b.streamed_body(r);
+            }
+        }
         Ok(b.finalize())
     }
 }
@@ -100,7 +156,7 @@ fn text(status: Status, msg: &str, auth_challenge: bool) -> GitResponse {
     GitResponse {
         status,
         content_type: "text/plain; charset=utf-8".into(),
-        body: format!("{msg}\n").into_bytes(),
+        body: format!("{msg}\n").into_bytes().into(),
         auth_challenge,
     }
 }
@@ -251,6 +307,110 @@ fn run_service(
     Ok(out)
 }
 
+/// Run a git service with the request body on stdin and stream its stdout
+/// to the caller as git writes it: nothing is held in memory, and git's
+/// keepalive and progress packets reach the caller while git counts and
+/// compresses objects (a proxy with an origin-silence timeout gives up
+/// otherwise). The first chunk is read before the response starts, so a git
+/// that fails at once is still a 500 with its message. After that the
+/// status is sent and a failure can only end the body. A caller that hangs
+/// up kills git. Called on a blocking thread.
+fn stream_service(
+    app: &App,
+    dir: &std::path::Path,
+    svc: WireService,
+    env: Env,
+    body: Vec<u8>,
+) -> Result<Body, String> {
+    let mut child = app
+        .store
+        .backend()
+        .spawn_service(dir, svc, true, false, &env)
+        .map_err(|e| e.to_string())?;
+    let stdin = child.stdin.take();
+    let mut stdout = child.stdout.take().expect("piped");
+    let mut stderr = child.stderr.take().expect("piped");
+    std::thread::spawn(move || {
+        if let Some(mut stdin) = stdin {
+            let _ = stdin.write_all(&body);
+        }
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut s = Vec::new();
+        let _ = stderr.read_to_end(&mut s);
+        s
+    });
+    let mut first = vec![0u8; CHUNK];
+    let n = match stdout.read(&mut first) {
+        Ok(n) => n,
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e.to_string());
+        }
+    };
+    if n == 0 {
+        let status = child.wait().map_err(|e| e.to_string())?;
+        let err = err_reader.join().unwrap_or_default();
+        if !status.success() {
+            return Err(String::from_utf8_lossy(&err).into_owned());
+        }
+        return Ok(Body::Bytes(Vec::new()));
+    }
+    first.truncate(n);
+    let (tx, rx) = rocket::tokio::sync::mpsc::channel::<Vec<u8>>(4);
+    std::thread::Builder::new()
+        .name("git-stream".into())
+        .spawn(move || {
+            let mut chunk = first;
+            let mut hung_up = false;
+            loop {
+                if tx.blocking_send(chunk).is_err() {
+                    hung_up = true;
+                    break;
+                }
+                let mut buf = vec![0u8; CHUNK];
+                match stdout.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        buf.truncate(n);
+                        chunk = buf;
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, "git service output read failed");
+                        break;
+                    }
+                }
+            }
+            if hung_up {
+                // Nobody reads the pack: do not leave git building it.
+                let _ = child.kill();
+            }
+            drop(stdout);
+            let status = child.wait();
+            let err = err_reader.join().unwrap_or_default();
+            match status {
+                Ok(st) if st.success() || hung_up => {
+                    if !err.is_empty() {
+                        tracing::debug!(stderr = %String::from_utf8_lossy(&err), "git service stderr");
+                    }
+                }
+                Ok(st) => tracing::warn!(
+                    status = %st,
+                    stderr = %String::from_utf8_lossy(&err),
+                    "git service failed after the response started"
+                ),
+                Err(e) => tracing::warn!(error = %e, "git service wait failed"),
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(Body::Stream(ChunkReader {
+        rx,
+        cur: Vec::new(),
+        pos: 0,
+    }))
+}
+
 #[get("/<org>/<repo>/info/refs?<service>")]
 async fn info_refs(
     app: &State<App>,
@@ -287,7 +447,7 @@ async fn info_refs(
                 GitResponse {
                     status: Status::Ok,
                     content_type: format!("application/x-{}-advertisement", svc.as_str()),
-                    body,
+                    body: body.into(),
                     auth_challenge: false,
                 }
             }
@@ -344,7 +504,7 @@ async fn upload_pack(
             Err(r) => return r,
         };
         let env = protocol_env(&peer.protocol);
-        match run_service(&app, &opened.dir, WireService::UploadPack, false, env, body) {
+        match stream_service(&app, &opened.dir, WireService::UploadPack, env, body) {
             Ok(out) => GitResponse {
                 status: Status::Ok,
                 content_type: "application/x-git-upload-pack-result".into(),
@@ -406,7 +566,7 @@ async fn receive_pack(
             Ok(out) => GitResponse {
                 status: Status::Ok,
                 content_type: "application/x-git-receive-pack-result".into(),
-                body: out,
+                body: out.into(),
                 auth_challenge: false,
             },
             Err(e) => text(Status::InternalServerError, &e, false),

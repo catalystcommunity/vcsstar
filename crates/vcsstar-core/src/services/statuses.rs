@@ -106,6 +106,11 @@ pub fn set(app: &App, ctx: &ReqCtx, req: SetStatusRequest) -> Result<CommitStatu
                 statuses::description.eq(req.description.as_deref()),
                 statuses::reporter.eq(p.identity.id),
                 statuses::created_at.eq(OffsetDateTime::now_utc()),
+                // A local set is drift from GitHub: the next GitHub report
+                // owns the row whatever its date.
+                statuses::reported_at.eq(None::<OffsetDateTime>),
+                statuses::report_id.eq(None::<i64>),
+                statuses::report_source.eq(None::<String>),
             ))
             .returning(StatusRow::as_returning())
             .get_result(conn)?;

@@ -157,6 +157,17 @@ helm/                    chart for the catalyst cluster
   `hydrate_plan`, drop the pooled connection, then `hydrate_from`.
 - The chart sets HTTPRoute `timeouts` from `gateway.httpRoute.requestTimeout`
   (900s). Contour's default of 15 s gave 504s on slow clones.
+- `git-upload-pack` over HTTP streams git's stdout (`gitwire::stream_service`,
+  64 KiB chunks, the first chunk read before the status so an early failure
+  is a 500; a client hang-up kills git). receive-pack and `info/refs` still
+  buffer. `VCSSTAR__HTTP_KEEP_ALIVE_S` (120) must be longer than the idle
+  time of a pooling proxy in front, or the proxy gets a closed connection (502).
+- Logs: `RUST_LOG` wins whole; the default filter is
+  `info,rocket=warn,rocket::server::_=off`. Rocket's `log_level` does
+  nothing (the tracing-log bridge holds the logger). `http::AccessLog`
+  writes one line a request (target `vcsstard::access`: method, route
+  template, status, ms to the response start, peer; probes and `/metrics`
+  at debug, 5xx at warn). Never log headers, query strings, or bodies.
 - A push runs `git receive-pack` with `VCSSTAR_PUSH_ID`; the `pre-receive`
   hook (`vcsstard hook pre-receive`) forwards the ref updates over the
   socket to `push::pre_receive`, which applies protections, CAS, and the
@@ -322,6 +333,13 @@ helm/                    chart for the catalyst cluster
   conflict on an old revision gets its resolution applied.
 - A GitHub review comment that is outdated has `line: null`; the read
   takes `original_line` then.
+- Lock order: the repository row (`prs::lock_repo`, the same row
+  `refs::apply` locks with its `refs_version` bump), then pull request
+  rows. `get`, `set_state`, `retarget`, and `on_push` take it first, even
+  when the ref write is conditional. `prs::get` hydrates before its
+  transaction and recomputes only when state, mergeability, head SHA, and
+  base SHA are unchanged. `trial_merge` leaves the row when the node lacks
+  the base tip (the next read computes it).
 - PR base SHA: by default it moves only when the head moves
   (`prs::on_push` sets it to the base tip), as on GitHub. A base branch
   change only sets `mergeable` to unknown; `trial_merge` uses the current
@@ -553,6 +571,14 @@ mapping and echo rules apply only before connection adoption.
   first and keeps the progress). Deletions made on GitHub are not seen by
   this pass. `Mirror/reconcile` runs it too and reports `pulls_checked`,
   `pulls_changed`, `pulls_complete`.
+- Status clock (migration 33): `statuses.reported_at`, `report_id`,
+  `report_source` (`status` or `check_run`; the id sequences differ).
+  `github_sync::report_is_older` drops a report older than the applied
+  one; ids of one source break ties and order an undated side; an
+  unfinished check run never replaces a finished report of the same run
+  id. An unchanged report still writes the clock. A check_run webhook with
+  no `completed_at`, `started_at`, or suite time is ignored. `Statuses/set`
+  and connection imports clear the clock.
 - Every inbound snapshot carries GitHub's `updated_at`; it is stored on
   `pull_requests.github_updated_at` and `pr_comments.github_updated_at`
   and a snapshot older than the one applied is ignored (redeliveries and
@@ -778,7 +804,9 @@ VCSSTAR__SSH_PUBLIC_HOST=127.0.0.1:2222 target/debug/vcsstard serve --roles api,
 ```
 
 `cargo test --workspace` with `DATABASE_URL` set also runs the database
-tests (`login_flow`, `push_flow`); they skip without it.
+tests (`login_flow`, `push_flow`); they skip without it. Tests of one file
+run in parallel threads on one database: a fixture with a fixed identity
+inserts with `on_conflict_do_nothing` and reads the row back.
 
 Local builds link the system `libpq`. The CI runner image has none, so the
 test job builds with `--features vcsstar-db/bundled-pq` (static libpq

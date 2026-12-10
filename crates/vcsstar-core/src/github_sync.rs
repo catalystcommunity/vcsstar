@@ -1173,6 +1173,90 @@ enum StatusIngest {
     Changed,
     Unchanged,
     LocalReporter,
+    Older,
+}
+
+/// Where a status report came from, and when GitHub made it. A status and a
+/// check run are separate id sequences, so `source` is kept with `id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Report {
+    pub source: &'static str,
+    pub id: Option<i64>,
+    pub at: Option<OffsetDateTime>,
+    /// A check run that is completed. Always true for a commit status.
+    pub finished: bool,
+}
+
+impl Report {
+    /// A commit status report: dated by its own `updated_at`.
+    fn status(j: &Json) -> Self {
+        Self {
+            source: "status",
+            id: j.get("id").and_then(Json::as_i64),
+            at: rfc3339(j, "updated_at").or_else(|| rfc3339(j, "created_at")),
+            finished: true,
+        }
+    }
+
+    /// A check run report: `completed_at`, then `started_at`, then the check
+    /// suite's `updated_at` or `created_at`. A queued run has none of its own.
+    fn check_run(run: &Json) -> Self {
+        let suite = run.get("check_suite").cloned().unwrap_or(Json::Null);
+        Self {
+            source: "check_run",
+            id: run.get("id").and_then(Json::as_i64),
+            at: rfc3339(run, "completed_at")
+                .or_else(|| rfc3339(run, "started_at"))
+                .or_else(|| rfc3339(&suite, "updated_at"))
+                .or_else(|| rfc3339(&suite, "created_at")),
+            finished: run.get("status").and_then(Json::as_str) == Some("completed"),
+        }
+    }
+}
+
+/// `reported_at`, `report_id`, `report_source` of a status row.
+type StoredClock = (Option<OffsetDateTime>, Option<i64>, Option<String>);
+
+/// The report applied to a status row, as stored.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Applied<'a> {
+    pub source: Option<&'a str>,
+    pub id: Option<i64>,
+    pub at: Option<OffsetDateTime>,
+    /// The row's state is a finished one (not `pending`).
+    pub finished: bool,
+}
+
+/// True when `new` is older than the report already applied and must be
+/// dropped. A row with no source was set locally (or before the clock), and
+/// the next report from GitHub owns it.
+pub(crate) fn report_is_older(applied: &Applied<'_>, new: &Report) -> bool {
+    let Some(source) = applied.source else {
+        return false;
+    };
+    let same_source = source == new.source;
+    let same_ids = match (applied.id, new.id) {
+        (Some(a), Some(b)) if same_source => Some((a, b)),
+        _ => None,
+    };
+    // One check run goes queued, in_progress, completed under one id. An
+    // unfinished report never replaces a finished one of the same run.
+    if new.source == "check_run" && applied.finished && !new.finished {
+        if let Some((a, b)) = same_ids {
+            if a == b {
+                return true;
+            }
+        }
+    }
+    match (applied.at, new.at) {
+        (Some(a), Some(b)) if a != b => b < a,
+        // Same time, or a side without a time: the ids of one source order
+        // the two reports. A missing time is not a newer time.
+        (a, b) => match same_ids {
+            Some((ai, bi)) => bi < ai,
+            None => a.is_some() && b.is_none(),
+        },
+    }
 }
 
 impl StatusIngest {
@@ -1183,6 +1267,10 @@ impl StatusIngest {
                 short(sha)
             ),
             Self::Unchanged => format!("{kind} {context} on {} unchanged", short(sha)),
+            Self::Older => format!(
+                "ignored {kind} {context} on {}: older than the report applied",
+                short(sha)
+            ),
             Self::Changed => format!("{kind} {context} on {} {state}", short(sha)),
         }
     }
@@ -1199,25 +1287,52 @@ fn upsert_status(
     state: &str,
     target_url: Option<&str>,
     description: Option<&str>,
+    report: Report,
 ) -> Result<StatusIngest, Error> {
     conn.transaction(|conn| {
         // Statuses/set and connection imports take this same lock before writing.
         crate::protection::lock(conn, repo.id)?;
-        let existing: Option<StatusRow> = statuses::table
+        let row = statuses::table
             .filter(statuses::repo_id.eq(repo.id))
             .filter(statuses::sha.eq(sha))
-            .filter(statuses::context.eq(context))
-            .select(StatusRow::as_select())
+            .filter(statuses::context.eq(context));
+        let existing: Option<(StatusRow, StoredClock)> = row
+            .select((
+                StatusRow::as_select(),
+                (
+                    statuses::reported_at,
+                    statuses::report_id,
+                    statuses::report_source,
+                ),
+            ))
             .first(conn)
             .optional()?;
-        if let Some(e) = &existing {
+        if let Some((e, (at, id, source))) = &existing {
             if native_reporter(conn, e.reporter)? {
                 return Ok(StatusIngest::LocalReporter);
+            }
+            let applied = Applied {
+                source: source.as_deref(),
+                id: *id,
+                at: *at,
+                finished: e.state != "pending",
+            };
+            if report_is_older(&applied, &report) {
+                return Ok(StatusIngest::Older);
             }
             if e.state == state
                 && e.target_url.as_deref() == target_url
                 && e.description.as_deref() == description
             {
+                // No change to the row or an event, but the clock moves, so a
+                // report dated between two identical ones stays older.
+                diesel::update(row)
+                    .set((
+                        statuses::reported_at.eq(report.at),
+                        statuses::report_id.eq(report.id),
+                        statuses::report_source.eq(report.source),
+                    ))
+                    .execute(conn)?;
                 return Ok(StatusIngest::Unchanged);
             }
         }
@@ -1233,6 +1348,9 @@ fn upsert_status(
                 statuses::target_url.eq(target_url),
                 statuses::description.eq(description),
                 statuses::reporter.eq(reporter.id),
+                statuses::reported_at.eq(report.at),
+                statuses::report_id.eq(report.id),
+                statuses::report_source.eq(report.source),
             ))
             .on_conflict((statuses::repo_id, statuses::sha, statuses::context))
             .do_update()
@@ -1243,6 +1361,9 @@ fn upsert_status(
                 statuses::description.eq(description),
                 statuses::reporter.eq(reporter.id),
                 statuses::created_at.eq(OffsetDateTime::now_utc()),
+                statuses::reported_at.eq(report.at),
+                statuses::report_id.eq(report.id),
+                statuses::report_source.eq(report.source),
             ))
             .execute(conn)?;
         outbox::emit(
@@ -1289,6 +1410,7 @@ fn ingest_status(conn: &mut DbConn, org: &Org, repo: &Repo, body: &Json) -> Resu
         state,
         s("target_url"),
         s("description"),
+        Report::status(body),
     )?;
     Ok(changed.note("status", context, sha, state))
 }
@@ -1319,6 +1441,16 @@ fn ingest_check_run(
     let name = s("/name").ok_or_else(|| Error::invalid("check_run without name"))?;
     let state = check_run_state(s("/status").unwrap_or(""), s("/conclusion"));
     let description = s("/output/title").or_else(|| s("/output/summary"));
+    let report = Report::check_run(run);
+    if report.at.is_none() {
+        // GitHub always dates a check run delivery (at least by its suite).
+        // An undated one is not a shape GitHub sends, and it could move a
+        // finished run back to pending.
+        return Ok(format!(
+            "ignored check_run {name} on {} without a time",
+            short(sha)
+        ));
+    }
     let reporter = shadow_identity(conn, &body["sender"])?;
     let changed = upsert_status(
         conn,
@@ -1330,6 +1462,7 @@ fn ingest_check_run(
         state,
         s("/html_url"),
         description,
+        report,
     )?;
     Ok(changed.note("check_run", name, sha, state))
 }
@@ -1906,6 +2039,7 @@ fn sync_one_pull(
                 st_state,
                 s("target_url"),
                 s("description"),
+                Report::status(&st),
             )? == StatusIngest::Changed
             {
                 changed += 1;
@@ -1930,6 +2064,7 @@ fn sync_one_pull(
                 st_state,
                 s("/html_url"),
                 s("/output/title").or_else(|| s("/output/summary")),
+                Report::check_run(&run),
             )? == StatusIngest::Changed
             {
                 changed += 1;
@@ -2613,6 +2748,93 @@ fn status(
 
 #[cfg(test)]
 mod tests {
+    fn t(m: i64) -> Option<OffsetDateTime> {
+        Some(OffsetDateTime::UNIX_EPOCH + time::Duration::minutes(m))
+    }
+
+    fn applied(source: &str, id: i64, at: Option<OffsetDateTime>, finished: bool) -> Applied<'_> {
+        Applied {
+            source: Some(source),
+            id: Some(id),
+            at,
+            finished,
+        }
+    }
+
+    #[test]
+    fn report_order() {
+        let st = |id, at| Report {
+            source: "status",
+            id: Some(id),
+            at,
+            finished: true,
+        };
+        let cr = |id, at, finished| Report {
+            source: "check_run",
+            id: Some(id),
+            at,
+            finished,
+        };
+        // A local row (no source) takes any report.
+        let local = Applied {
+            source: None,
+            id: None,
+            at: None,
+            finished: true,
+        };
+        assert!(!report_is_older(&local, &st(1, None)));
+        // Time decides; the id breaks a tie within one source.
+        assert!(report_is_older(
+            &applied("status", 2, t(10), true),
+            &st(1, t(0))
+        ));
+        assert!(!report_is_older(
+            &applied("status", 1, t(0), true),
+            &st(2, t(10))
+        ));
+        assert!(report_is_older(
+            &applied("status", 2, t(5), true),
+            &st(1, t(5))
+        ));
+        assert!(!report_is_older(
+            &applied("status", 1, t(5), true),
+            &st(2, t(5))
+        ));
+        // An undated side: ids of one source order them; a missing time is
+        // not a newer time.
+        assert!(report_is_older(
+            &applied("status", 2, t(5), true),
+            &st(1, None)
+        ));
+        assert!(!report_is_older(
+            &applied("status", 1, t(5), true),
+            &st(2, None)
+        ));
+        assert!(report_is_older(
+            &applied("status", 1, t(5), true),
+            &cr(9, None, false)
+        ));
+        assert!(!report_is_older(
+            &applied("check_run", 9, None, false),
+            &st(1, t(5))
+        ));
+        // Ids of two sources are not compared.
+        assert!(!report_is_older(
+            &applied("check_run", 900, t(5), true),
+            &st(1, t(5))
+        ));
+        // One run never goes back from finished, whatever the clock says.
+        assert!(report_is_older(
+            &applied("check_run", 7, t(5), true),
+            &cr(7, t(9), false)
+        ));
+        // A new run (re-run) is a new id and may be pending again.
+        assert!(!report_is_older(
+            &applied("check_run", 7, t(5), true),
+            &cr(8, None, false)
+        ));
+    }
+
     use super::*;
 
     #[test]
