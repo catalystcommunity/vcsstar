@@ -21,7 +21,14 @@ server:
   # Comma-separated `user_id@domain` identities with instance admin rights.
   instanceAdmins: ""
   openOrgCreation: "false"
-  logFilter: "info"
+  # RUST_LOG. A set value replaces the whole default filter, so keep
+  # `rocket=warn,rocket::server::_=off` in it or Rocket logs every request.
+  logFilter: "info,rocket=warn,rocket::server::_=off"
+  # Seconds an idle HTTP connection stays open (VCSSTAR__HTTP_KEEP_ALIVE_S).
+  # Make it longer than the idle time of a proxy that pools connections to
+  # the pod, or the proxy can use a closed connection (502). 0 disables
+  # keep-alive.
+  httpKeepAliveS: 300
 
 linkkeys:
   # In-cluster TCP address of the domain linkkeys server (the `Rp` ops are TCP only).
@@ -100,8 +107,10 @@ gateway:
     parentSection: http
     hostnames: []
     # Envoy (Contour) stops a request after 15 s by default. A clone of a
-    # large repository, or one under load, takes longer. "" keeps the
-    # gateway default.
+    # large repository, or one under load, takes longer. Give a number of
+    # seconds (86400) or a duration ("900s", "2h30m"); the chart writes it in
+    # the Gateway API form, which has at most five digits for each unit.
+    # "0s" removes the limit. "" keeps the gateway default.
     requestTimeout: 900s
 
 service:

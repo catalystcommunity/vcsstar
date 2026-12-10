@@ -95,9 +95,17 @@ clone. If Git fails before it sends data, the client gets a 500 with the Git
 message. If the client disconnects, the node stops Git.
 
 The idle keep-alive time of HTTP connections (`VCSSTAR__HTTP_KEEP_ALIVE_S`,
-120 s) must be longer than the idle time of each proxy that pools
-connections in front of the node. If it is shorter, the proxy can send a
-request on a connection that the node closed, and the client gets a 502.
+300 s; chart `server.httpKeepAliveS`) must be longer than the idle time of
+each proxy that pools connections in front of the node. If it is shorter,
+the proxy can send a request on a connection that the node closed, and the
+client gets a 502.
+
+The chart writes `gateway.httpRoute.requestTimeout` into the HTTPRoute
+`timeouts` (900 s). The value is a number of seconds or a duration. Gateway
+API accepts at most five digits for each unit, so the chart writes seconds as
+hours, minutes, and seconds (100000 becomes `27h46m40s`). `0s` removes the
+limit. The chart uses only Gateway API objects; Contour is the default
+parent Gateway, not a requirement.
 
 The pre-receive hook records the branch changes and pending pull request
 updates in one transaction. After Git moves the objects out of quarantine,

@@ -25,7 +25,7 @@ pub struct Config {
     pub db_pool_size: u32,
     pub listen_http: String,
     /// Idle keep-alive of HTTP connections in seconds
-    /// (`VCSSTAR__HTTP_KEEP_ALIVE_S`, default 120). It must be longer than
+    /// (`VCSSTAR__HTTP_KEEP_ALIVE_S`, default 300). It must be longer than
     /// the idle time of a proxy that pools connections in front of the
     /// server, or the proxy sends a request on a connection that the server
     /// closed and the caller gets a 502. 0 disables keep-alive.
@@ -245,7 +245,7 @@ impl Config {
             listen_http: var("LISTEN_HTTP").unwrap_or_else(|| "127.0.0.1:8080".into()),
             http_keep_alive_s: var("HTTP_KEEP_ALIVE_S")
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(120),
+                .unwrap_or(300),
             listen_rpc: var("LISTEN_RPC").unwrap_or_else(|| "127.0.0.1:4988".into()),
             public_url: var("PUBLIC_URL").unwrap_or_else(|| "http://127.0.0.1:8080".into()),
             instance_identity: var("INSTANCE_IDENTITY")
