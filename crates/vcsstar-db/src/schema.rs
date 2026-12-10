@@ -590,6 +590,9 @@ diesel::table! {
         reporter -> Nullable<Uuid>,
         created_at -> Timestamptz,
         base_sha -> Nullable<Text>,
+        reported_at -> Nullable<Timestamptz>,
+        report_id -> Nullable<Int8>,
+        report_source -> Nullable<Text>,
     }
 }
 

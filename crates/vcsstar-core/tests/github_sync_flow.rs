@@ -90,28 +90,27 @@ fn app_opts(root: &std::path::Path, api_base: Option<&str>) -> Option<App> {
 fn principal(app: &App) -> Principal {
     let mut conn = app.db.get().unwrap();
     let user_id = uuid::Uuid::parse_str("0193a000-0000-7000-8000-00000000d0d0").unwrap();
-    let existing: Option<Identity> = identities::table
+    // Tests of one file run in parallel threads: the insert gives way to a
+    // sibling that made the row first, then the row is read back.
+    diesel::insert_into(identities::table)
+        .values(NewIdentity {
+            id: vcsstar_db::new_id(),
+            lk_user_id: user_id,
+            lk_domain: "test.local",
+            handle: "syncadmin",
+            display_name: None,
+            email: None,
+            email_verified: false,
+        })
+        .on_conflict_do_nothing()
+        .execute(&mut conn)
+        .unwrap();
+    let identity: Identity = identities::table
         .filter(identities::lk_user_id.eq(user_id))
         .filter(identities::lk_domain.eq("test.local"))
         .select(Identity::as_select())
         .first(&mut conn)
-        .optional()
         .unwrap();
-    let identity = existing.unwrap_or_else(|| {
-        diesel::insert_into(identities::table)
-            .values(NewIdentity {
-                id: vcsstar_db::new_id(),
-                lk_user_id: user_id,
-                lk_domain: "test.local",
-                handle: "syncadmin",
-                display_name: None,
-                email: None,
-                email_verified: false,
-            })
-            .returning(Identity::as_returning())
-            .get_result(&mut conn)
-            .unwrap()
-    });
     Principal {
         identity,
         scopes: vec!["*".into()],
@@ -514,6 +513,7 @@ fn github_pull_request_life_cycle_is_imported_without_echo() {
         "sender": {"id": 504, "login": "ci"},
         "check_run": {"name": "unit", "status": "completed", "conclusion": "failure",
                       "head_sha": feat, "html_url": "https://ci/2",
+                      "started_at": "2026-12-01T10:00:00Z", "completed_at": "2026-12-01T10:05:00Z",
                       "output": {"title": "3 failed"}},
     });
     github_sync::ingest(&app, &mut conn, &org, &repo, &state, "check_run", &check).expect("check");
@@ -1669,6 +1669,149 @@ fn stale_snapshots_do_not_overwrite_newer_state() {
         .first(&mut conn)
         .unwrap();
     assert_eq!(body, "third");
+}
+
+#[test]
+fn late_status_and_check_run_reports_do_not_win() {
+    let tmp = tempfile::tempdir().unwrap();
+    let Some(app) = app(tmp.path()) else {
+        eprintln!("DATABASE_URL unset or git missing; skipping");
+        return;
+    };
+    let p = principal(&app);
+    let ctx = ReqCtx {
+        request_id: "t".into(),
+        principal: Some(p.clone()),
+        peer: Peer::default(),
+    };
+    let suffix = uuid::Uuid::now_v7().simple().to_string();
+    let org_name = format!("ghclock{}", &suffix[suffix.len() - 8..]);
+    let full = format!("{org_name}-gh/thing");
+    let (_work, _main, feat) = fake_github(tmp.path(), &format!("{org_name}-gh"), "thing");
+    orgs::create(
+        &app,
+        &ctx,
+        vcsstar_types::CreateOrgRequest {
+            ctx: wire_ctx(),
+            name: org_name.clone(),
+            display_name: None,
+            github_owner: Some(format!("{org_name}-gh")),
+        },
+    )
+    .expect("org");
+    import_now(
+        &app,
+        mirror::import_repo(
+            &app,
+            &ctx,
+            vcsstar_types::ImportRequest {
+                provider: None,
+                host: None,
+                ctx: wire_ctx(),
+                org: org_name.clone(),
+                name: "thing".into(),
+                github_repo: full.clone(),
+                mode: Some("import_drift".into()),
+                visibility: Some("public".into()),
+            },
+        ),
+    )
+    .expect("import");
+    let mut conn = app.conn().unwrap();
+    let (org, repo, _) =
+        vcsstar_core::authz::load_repo_visible(&app, &mut conn, &ctx, &org_name, "thing").unwrap();
+    let state = vcsstar_core::mirror::state_for(&mut conn, repo.id)
+        .unwrap()
+        .unwrap();
+    let t0 = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
+    let at = |m: i64| {
+        (t0 + time::Duration::minutes(m))
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    };
+    let sender = json!({"id": 600, "login": "ci"});
+    let mut send = |event: &str, body: Json| {
+        github_sync::ingest(&app, &mut conn, &org, &repo, &state, event, &body).expect(event)
+    };
+    let status = |id: i64, st: &str, t: &str| json!({"id": id, "sha": feat, "context": "ci/x", "state": st, "updated_at": t, "sender": sender});
+    let row_state = |conn: &mut PgConnection, ctx: &str| -> String {
+        statuses::table
+            .filter(statuses::repo_id.eq(repo.id))
+            .filter(statuses::sha.eq(&feat))
+            .filter(statuses::context.eq(ctx))
+            .select(statuses::state)
+            .first(conn)
+            .unwrap()
+    };
+
+    // Older failure, newer success, then the failure is delivered again.
+    send("status", status(1, "failure", &at(0)));
+    send("status", status(2, "success", &at(10)));
+    let note = send("status", status(1, "failure", &at(0)));
+    assert!(note.contains("older"), "{note}");
+    // An identical report moves the clock: one dated between the first
+    // success and this one is older than both.
+    send("status", status(4, "success", &at(30)));
+    let note = send("status", status(3, "failure", &at(20)));
+    assert!(note.contains("older"), "{note}");
+    drop(send);
+    assert_eq!(row_state(&mut conn, "ci/x"), "success");
+
+    // One check run: completed, then its queued body. It stays finished.
+    let run =
+        |st: &str, conclusion: Option<&str>, started: Option<String>, completed: Option<String>| {
+            json!({"action": st, "sender": sender, "check_run": {
+            "id": 77, "name": "build", "head_sha": feat, "status": st, "conclusion": conclusion,
+            "started_at": started, "completed_at": completed,
+            "check_suite": {"created_at": at(0), "updated_at": at(1)}}})
+        };
+    let mut send = |event: &str, body: Json| {
+        github_sync::ingest(&app, &mut conn, &org, &repo, &state, event, &body).expect(event)
+    };
+    send(
+        "check_run",
+        run("completed", Some("success"), Some(at(2)), Some(at(5))),
+    );
+    let note = send("check_run", run("queued", None, None, None));
+    assert!(note.contains("older"), "{note}");
+    // A check run with no time at all is not a shape GitHub sends.
+    let note = send(
+        "check_run",
+        json!({"action": "queued", "sender": sender, "check_run": {
+            "id": 78, "name": "lint", "head_sha": feat, "status": "queued"}}),
+    );
+    assert!(note.contains("without a time"), "{note}");
+    drop(send);
+    assert_eq!(row_state(&mut conn, "build"), "success");
+
+    // A local set clears the clock: the next GitHub report owns the row.
+    vcsstar_core::services::statuses::set(
+        &app,
+        &ctx,
+        vcsstar_types::SetStatusRequest {
+            ctx: wire_ctx(),
+            repo: vcsstar_types::RepoRef {
+                instance: None,
+                org: org_name.clone(),
+                name: "thing".into(),
+            },
+            sha: feat.clone(),
+            context: "ci/y".into(),
+            state: "failure".into(),
+            target_url: None,
+            description: None,
+            base_sha: None,
+        },
+    )
+    .expect("local set");
+    let clock: (Option<i64>, Option<String>) = statuses::table
+        .filter(statuses::repo_id.eq(repo.id))
+        .filter(statuses::sha.eq(&feat))
+        .filter(statuses::context.eq("ci/y"))
+        .select((statuses::report_id, statuses::report_source))
+        .first(&mut conn)
+        .unwrap();
+    assert_eq!(clock, (None, None));
 }
 
 #[test]

@@ -339,6 +339,51 @@ fn readyz(shared: &State<Shared>) -> (HttpStatus, &'static str) {
     })
 }
 
+/// One access line a request: method, route template, status, latency to
+/// the start of the response (a streamed clone goes on after it), and peer. Nothing from inside the request: no header (credentials), no
+/// query string, no body. The route template names the route, not the
+/// caller's parameters. Probes and metrics log at debug, a 5xx at warn.
+pub struct AccessLog;
+
+struct Started(std::time::Instant);
+
+#[rocket::async_trait]
+impl rocket::fairing::Fairing for AccessLog {
+    fn info(&self) -> rocket::fairing::Info {
+        rocket::fairing::Info {
+            name: "access log",
+            kind: rocket::fairing::Kind::Request | rocket::fairing::Kind::Response,
+        }
+    }
+
+    async fn on_request(&self, req: &mut Request<'_>, _: &mut rocket::Data<'_>) {
+        req.local_cache(|| Started(std::time::Instant::now()));
+    }
+
+    async fn on_response<'r>(&self, req: &'r Request<'_>, res: &mut rocket::Response<'r>) {
+        let ms = req
+            .local_cache(|| Started(std::time::Instant::now()))
+            .0
+            .elapsed()
+            .as_millis() as u64;
+        let route = req
+            .route()
+            .map(|r| r.uri.as_str().to_string())
+            .unwrap_or_else(|| "(unmatched)".into());
+        let method = req.method().as_str();
+        let status = res.status().code;
+        let peer = req.client_ip().map(|ip| ip.to_string()).unwrap_or_default();
+        let quiet = matches!(route.as_str(), "/healthz" | "/readyz" | "/metrics");
+        if status >= 500 {
+            tracing::warn!(target: "vcsstard::access", method, route, status, ms, peer, "request");
+        } else if quiet {
+            tracing::debug!(target: "vcsstard::access", method, route, status, ms, peer, "request");
+        } else {
+            tracing::info!(target: "vcsstard::access", method, route, status, ms, peer, "request");
+        }
+    }
+}
+
 pub fn serve(
     app: App,
     dispatcher: Arc<dyn Dispatcher>,
@@ -355,6 +400,10 @@ pub fn serve(
         .merge(("port", port))
         .merge(("limits.bytes", vcsstar_transport::MAX_FRAME as u64))
         .merge(("shutdown.ctrlc", false))
+        .merge(("keep_alive", app.config.http_keep_alive_s))
+        // Has no effect: the tracing-log bridge holds the process logger
+        // before Rocket starts. The filter in `telemetry::init` is what
+        // drops Rocket's request lines. Kept so Rocket does not try.
         .merge(("log_level", "off"));
     let app_state = app.clone();
     let app_ui_dir = app.config.ui_dir.clone();
@@ -395,7 +444,10 @@ pub fn serve(
         .build()?;
     rt.block_on(async move {
         let ui_dir = app_ui_dir.clone();
-        let mut rocket = rocket::custom(figment).manage(shared).manage(app_state);
+        let mut rocket = rocket::custom(figment)
+            .attach(AccessLog)
+            .manage(shared)
+            .manage(app_state);
         if let Some(dir) = &ui_dir {
             tracing::info!(dir = %dir.display(), "serving the web UI");
             rocket = rocket

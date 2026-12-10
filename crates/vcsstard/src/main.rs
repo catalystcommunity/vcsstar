@@ -119,9 +119,18 @@ mod telemetry {
         }
     }
 
+    /// The filter when `RUST_LOG` is not set. Rocket's own request lines
+    /// arrive here through the tracing-log bridge (its `log_level` setting
+    /// does nothing once the bridge holds the logger): four lines a request,
+    /// and an unmatched path at error level. `http::AccessLog` writes one
+    /// line a request in their place. Rocket's warnings stay.
+    const DEFAULT_FILTER: &str = "info,rocket=warn,rocket::server::_=off";
+
     pub fn init() -> anyhow::Result<Guard> {
-        let filter =
-            tracing_subscriber::EnvFilter::from_default_env().add_directive("info".parse()?);
+        // A set `RUST_LOG` wins whole. A bare level added as a directive
+        // would replace the level that `RUST_LOG` asked for.
+        let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(DEFAULT_FILTER));
         let fmt = tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .json();

@@ -343,9 +343,14 @@ pub(crate) fn trial_merge(
     let backend = app.store.backend();
     // Mergeability is against the current base tip, as on GitHub. The
     // recorded base SHA can be older (it moves with the head by default).
-    let base = refs::get(conn, repo.id, &pr.base_ref)?
-        .filter(|tip| backend.resolve(dir, &tip.0, &Env::new()).is_ok())
-        .unwrap_or_else(|| RevId(pr.base_sha.clone()));
+    // A tip this node does not hold yet leaves the row as it is: an answer
+    // for the old base would be cached until the base moves again. The
+    // recorded base answers only when the ref names it or there is no ref.
+    let base = match refs::get(conn, repo.id, &pr.base_ref)? {
+        Some(tip) if backend.resolve(dir, &tip.0, &Env::new()).is_ok() => tip,
+        Some(tip) if tip.0 != pr.base_sha => return Ok(pr.clone()),
+        _ => RevId(pr.base_sha.clone()),
+    };
     let head = RevId(pr.head_sha.clone());
     let merge_base = backend.common_ancestor(dir, &base, &head)?;
     let msg = CommitMsg {
@@ -504,6 +509,16 @@ pub fn open(app: &App, ctx: &ReqCtx, req: OpenPrRequest) -> Result<PullRequest, 
     to_wire(&mut conn, &org, &repo, &pr)
 }
 
+/// Lock the repository row before any pull request row of it. Every ref
+/// write ends by bumping `repos.refs_version`, so a transaction that writes
+/// a ref holds the repository row. One order everywhere (repository, then
+/// pull request) keeps a read and a push from a deadlock. Take it even when
+/// the ref write is conditional.
+pub(crate) fn lock_repo(conn: &mut PgConnection, repo_id: uuid::Uuid) -> Result<(), Error> {
+    crate::protection::lock(conn, repo_id)?;
+    Ok(())
+}
+
 fn open_pr(
     app: &App,
     ctx: &ReqCtx,
@@ -523,17 +538,30 @@ pub fn get(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<PullRequest, Error> {
     let (mut conn, org, repo, mut pr, _) =
         open_pr(app, ctx, &req.repo, req.number, RepoRole::Read)?;
     if pr.state == "open" && pr.mergeable == "unknown" {
+        // Hydrate outside the transaction, with the pooled connection given
+        // back: no row lock or connection is held over the download and the
+        // directory lock.
+        let plan = vcs::hydrate_plan(app, &mut conn, &repo)?;
+        drop(conn);
+        let dir = vcs::hydrate_from(app, &repo, &plan)?;
+        conn = app.conn()?;
         pr = conn.transaction::<PrRow, Error, _>(|conn| {
-            // A sibling can merge between the first read and the trial merge.
+            lock_repo(conn, repo.id)?;
+            // A sibling can merge, compute, or move the pair between the
+            // first read and here. A moved pair is not the one hydrated for:
+            // the next read computes it.
             let current = pull_requests::table
                 .find(pr.id)
                 .for_update()
                 .select(PrRow::as_select())
                 .first(conn)?;
-            if current.state != "open" || current.mergeable != "unknown" {
+            if current.state != "open"
+                || current.mergeable != "unknown"
+                || current.head_sha != pr.head_sha
+                || current.base_sha != pr.base_sha
+            {
                 return Ok(current);
             }
-            let dir = vcs::hydrate(app, conn, &repo)?;
             trial_merge(app, conn, &repo, &dir, &current)
         })?;
     } else if pr.state != "open" && pr.merge_base_sha.is_none() {
@@ -634,6 +662,7 @@ fn set_state(
         ));
     }
     let updated = conn.transaction::<PrRow, Error, _>(|conn| {
+        lock_repo(conn, repo.id)?;
         let u: PrRow = diesel::update(pull_requests::table.find(pr.id))
             .set((
                 pull_requests::state.eq(to),
@@ -727,6 +756,7 @@ pub fn retarget(app: &App, ctx: &ReqCtx, req: RetargetRequest) -> Result<PullReq
         .ok_or_else(|| Error::not_found(&format!("base ref {base_ref}")))?;
     let dir = vcs::hydrate(app, &mut conn, &repo)?;
     let updated = conn.transaction::<PrRow, Error, _>(|conn| {
+        lock_repo(conn, repo.id)?;
         let u: PrRow = diesel::update(pull_requests::table.find(pr.id))
             .set((
                 pull_requests::base_ref.eq(&base_ref),
@@ -1459,6 +1489,8 @@ pub fn on_push(
     actor: Option<&Principal>,
     updates: &[RefUpdate],
 ) -> Result<(), Error> {
+    // Repository row before pull request rows (see `lock_repo`).
+    lock_repo(conn, repo.id)?;
     for u in updates {
         if !u.name.starts_with("refs/heads/") {
             continue;
@@ -1492,6 +1524,9 @@ pub fn on_push(
                     continue;
                 }
                 Some(new) => {
+                    if base_repo.id != repo.id {
+                        lock_repo(conn, base_repo.id)?;
+                    }
                     // Inside a push the pushed repository's directory is
                     // already hydrated, and a materialize here would race
                     // git's own ref update (it deletes refs that are gone

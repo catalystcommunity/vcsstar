@@ -42,32 +42,27 @@ fn app(cache: &std::path::Path) -> Option<App> {
 fn principal(app: &App) -> Principal {
     let mut conn = app.db.get().unwrap();
     let user_id = uuid::Uuid::parse_str("0193a000-0000-7000-8000-00000000a0a0").unwrap();
-    let existing: Option<Identity> = identities::table
+    // Tests of one file run in parallel threads: the insert gives way to a
+    // sibling that made the row first, then the row is read back.
+    diesel::insert_into(identities::table)
+        .values(NewIdentity {
+            id: vcsstar_db::new_id(),
+            lk_user_id: user_id,
+            lk_domain: "test.local",
+            handle: "pusher",
+            display_name: None,
+            email: None,
+            email_verified: false,
+        })
+        .on_conflict_do_nothing()
+        .execute(&mut conn)
+        .unwrap();
+    let identity: Identity = identities::table
         .filter(identities::lk_user_id.eq(user_id))
         .filter(identities::lk_domain.eq("test.local"))
         .select(Identity::as_select())
         .first(&mut conn)
-        .optional()
         .unwrap();
-    let identity = match existing {
-        Some(i) => i,
-        None => {
-            let row = NewIdentity {
-                id: vcsstar_db::new_id(),
-                lk_user_id: user_id,
-                lk_domain: "test.local",
-                handle: "pusher",
-                display_name: None,
-                email: None,
-                email_verified: false,
-            };
-            diesel::insert_into(identities::table)
-                .values(&row)
-                .returning(Identity::as_returning())
-                .get_result(&mut conn)
-                .unwrap()
-        }
-    };
     Principal {
         identity,
         scopes: vec!["admin".into()],
