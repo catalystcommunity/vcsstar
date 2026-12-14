@@ -159,6 +159,7 @@ pub(crate) fn to_wire(
                 .map(identity_to_wire)
                 .collect(),
         ),
+        allowed_merge_kinds: None,
     })
 }
 
@@ -568,7 +569,16 @@ pub fn get(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<PullRequest, Error> {
         let dir = vcs::hydrate(app, &mut conn, &repo)?;
         pr = settle_history_base(app, &mut conn, &dir, &pr)?;
     }
-    to_wire(&mut conn, &org, &repo, &pr)
+    let mut out = to_wire(&mut conn, &org, &repo, &pr)?;
+    if pr.state == "open" {
+        out.allowed_merge_kinds = Some(
+            usable_merge_kinds(app, &mut conn, &repo, &pr.base_ref, ctx.principal.as_ref())?
+                .into_iter()
+                .map(String::from)
+                .collect(),
+        );
+    }
+    Ok(out)
 }
 
 pub fn list(app: &App, ctx: &ReqCtx, req: ListPrRequest) -> Result<vcsstar_types::PrPage, Error> {
@@ -1006,6 +1016,48 @@ pub fn list_comments(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<ListComments
     Ok(ListCommentsResponse { comments })
 }
 
+/// Merge methods that `actor` can use into `base_ref`: the backend's
+/// methods, then `Repo.allowed_merge_kinds` (no override skips it), then
+/// each matching branch rule unless the actor is one of its override
+/// accounts.
+pub(crate) fn usable_merge_kinds(
+    app: &App,
+    conn: &mut DbConn,
+    repo: &RepoRow,
+    base_ref: &str,
+    actor: Option<&crate::principal::Principal>,
+) -> Result<Vec<&'static str>, Error> {
+    let caps = app.store.backend().caps();
+    let protections = repo_svc::protections_for(conn, repo.id)?;
+    Ok([
+        (MergeKind::Merge, caps.merge_commit),
+        (MergeKind::Squash, caps.squash),
+        (MergeKind::Rebase, caps.rebase),
+    ]
+    .into_iter()
+    .filter(|(_, cap)| *cap)
+    .map(|(k, _)| k.as_str())
+    .filter(|k| {
+        repo.allowed_merge_kinds.is_empty() || repo.allowed_merge_kinds.iter().any(|a| a == k)
+    })
+    .filter(|k| {
+        protections
+            .iter()
+            .filter(|r| crate::protection::matches(r, base_ref, &repo.default_branch))
+            .filter(|r| !crate::protection::override_allowed(r, actor))
+            .all(|r| {
+                let allowed: Vec<&str> = r
+                    .allowed_merge_kinds
+                    .iter()
+                    .flatten()
+                    .map(String::as_str)
+                    .collect();
+                allowed.is_empty() || allowed.contains(k)
+            })
+    })
+    .collect())
+}
+
 /// The merge gates of plan/04, in order.
 fn check_gates(
     app: &App,
@@ -1037,6 +1089,20 @@ fn check_gates(
         return Err(Error::new(
             Code::PreconditionFailed,
             format!("{} is not supported by this backend", kind.as_str()),
+        ));
+    }
+    // The repository's methods apply to every target, and no branch
+    // override skips them.
+    if !repo.allowed_merge_kinds.is_empty()
+        && !repo.allowed_merge_kinds.iter().any(|k| k == kind.as_str())
+    {
+        return Err(Error::new(
+            Code::PreconditionFailed,
+            format!(
+                "merge kind {} is not allowed in this repository; allowed: {:?}",
+                kind.as_str(),
+                repo.allowed_merge_kinds
+            ),
         ));
     }
     for pr_rule in &matching {

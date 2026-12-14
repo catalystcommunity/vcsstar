@@ -75,6 +75,41 @@ matching protection rule. It does not grant repository access or change
 the authority. An admin role alone is not an override. Configure release
 accounts through this list if they need direct updates.
 
+### Repository merge methods
+
+`Repo.allowed_merge_kinds` sets the pull request merge methods (`merge`,
+`squash`, `rebase`) for all target branches of a repository. An empty list
+permits all methods. Use this setting, not a `refs/heads/**` branch rule,
+to set only the merge methods: a branch rule also sets a merge authority
+for each branch, and the Git ref handler then refuses inbound mirror
+updates from a different authority.
+
+- The merge handler checks the repository list before the branch rules.
+  An override account cannot bypass it.
+- Branch rules can permit fewer methods. They cannot permit more.
+- Direct pushes and mirror imports do not use this list.
+- `PullRequests/get` returns `allowed_merge_kinds` for an open pull
+  request: the methods that the caller can use. The merge form shows only
+  these methods.
+- Set it with `Repos/update` or the **Pull request merge methods** section
+  of the Settings tab:
+
+  ```sh
+  vcsstar api Repos update -s repo.org=ORG -s repo.name=REPO \
+    -s 'allowed_merge_kinds=["rebase"]'
+  vcsstar api Orgs update -s org=ORG \
+    -s 'default_merge_kinds=["rebase"]' -s default_required_approvals=0
+  ```
+
+Organization defaults apply only when a repository is created (create,
+fork, or import). A database trigger copies `Org.default_merge_kinds` to
+the new repository. The six default branch rules then get
+`Org.default_required_approvals` (no value: 1). Existing repositories do
+not change. Set the defaults with `Orgs/update` or the **Defaults for new
+repositories** section of the Org page (organization admins).
+
+Connection sync does not send these settings to GitHub or GitLab.
+
 Configure authority and override accounts after deployment. New connections
 start with inbound and outbound disabled. Set the branch rules, then enable
 each direction on the repository Sync tab. No deployment bootstrap file is

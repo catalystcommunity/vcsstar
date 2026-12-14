@@ -80,6 +80,10 @@ pub struct Org {
     pub display_name: Option<String>,
     pub github_owner: Option<String>,
     pub created_at: OffsetDateTime,
+    /// Copied to `repos.allowed_merge_kinds` of a new repository.
+    pub default_merge_kinds: Vec<String>,
+    /// Required approvals of a new repository's default rules (NULL: 1).
+    pub default_required_approvals: Option<i32>,
 }
 
 #[derive(Debug, Insertable)]
@@ -117,6 +121,8 @@ pub struct Repo {
     pub refs_version: i64,
     pub created_at: OffsetDateTime,
     pub pr_base_follows_branch: bool,
+    /// PR merge methods for every target; empty allows all.
+    pub allowed_merge_kinds: Vec<String>,
 }
 
 #[derive(Debug, Insertable)]

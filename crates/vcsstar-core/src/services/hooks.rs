@@ -16,6 +16,7 @@ use crate::{to_ms, App, Code, Error};
 
 pub const EVENT_KINDS: &[&str] = &[
     "org_created",
+    "org_settings_changed",
     "repo_created",
     "repo_renamed",
     "repo_archived",

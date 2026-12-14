@@ -407,6 +407,17 @@ export interface Org {
    * instance admin is "owner". Clients show only what the role allows.
    */
   viewerRole?: string;
+  /**
+   * A new repository in this organization copies this list to
+   * `Repo.allowed_merge_kinds`. Existing repositories do not change.
+   * Empty accepts all.
+   */
+  defaultMergeKinds?: string[];
+  /**
+   * Required approvals of the default branch rules that a new
+   * repository gets. Absent means the built-in default, 1.
+   */
+  defaultRequiredApprovals?: number;
 }
 
 export interface CreateOrgRequest {
@@ -436,6 +447,14 @@ export interface UpdateOrgRequest {
   org: string;
   displayName?: string;
   githubOwner?: string;
+  /**
+   * Replaces `Org.default_merge_kinds`. An empty list accepts all.
+   */
+  defaultMergeKinds?: string[];
+  /**
+   * Sets `Org.default_required_approvals` (0 to 100).
+   */
+  defaultRequiredApprovals?: number;
 }
 
 export interface OrgMember {
@@ -543,6 +562,13 @@ export interface Repo {
    * changes, as on GitHub.
    */
   prBaseFollowsBranch?: boolean;
+  /**
+   * Pull request merge methods ("merge", "squash", "rebase") that this
+   * repository accepts on every target branch. Empty or absent accepts
+   * all. Branch rules can restrict more; a branch override account
+   * does not skip this list. Direct pushes are not affected.
+   */
+  allowedMergeKinds?: string[];
 }
 
 export interface CreateRepoRequest {
@@ -587,6 +613,10 @@ export interface UpdateRepoRequest {
    * See `Repo.pr_base_follows_branch`.
    */
   prBaseFollowsBranch?: boolean;
+  /**
+   * Replaces `Repo.allowed_merge_kinds`. An empty list accepts all.
+   */
+  allowedMergeKinds?: string[];
 }
 
 export interface DeleteRepoRequest {
@@ -1035,6 +1065,13 @@ export interface PullRequest {
    * People asked to review. A review by one of them removes the request.
    */
   requestedReviewers?: Identity[];
+  /**
+   * Merge methods that the caller can use for this pull request: the
+   * backend's methods, `Repo.allowed_merge_kinds`, and the branch rules
+   * of the base (unless the caller is an override account of a rule).
+   * Set by `get` for an open pull request.
+   */
+  allowedMergeKinds?: string[];
 }
 
 export interface PrRef {

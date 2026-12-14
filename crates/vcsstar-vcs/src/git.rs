@@ -34,6 +34,56 @@ fn git() -> Command {
     c
 }
 
+/// Add `trailers` to the end of a commit message. When the last paragraph
+/// is already a trailer block (as `git interpret-trailers` detects it), the
+/// new trailers join that block with no blank line. Otherwise one blank line
+/// comes before them. Existing trailers stay as they are, in their order.
+/// The flags override every `trailer.*` setting, so configuration cannot
+/// drop, move, or merge a trailer.
+fn append_trailers(dir: &Path, message: &str, trailers: &[(String, String)]) -> Result<String> {
+    let body = message.trim_end();
+    if trailers.is_empty() {
+        return Ok(body.to_string());
+    }
+    let lines: String = trailers
+        .iter()
+        .map(|(k, v)| format!("{k}: {v}\n"))
+        .collect();
+    if body.trim().is_empty() {
+        return Ok(lines);
+    }
+    let mut c = git();
+    c.arg("-C").arg(dir).args([
+        "interpret-trailers",
+        "--where",
+        "end",
+        "--if-exists",
+        "add",
+        "--if-missing",
+        "add",
+        "--no-divider",
+    ]);
+    for (k, v) in trailers {
+        c.arg("--trailer").arg(format!("{k}: {v}"));
+    }
+    c.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn()?;
+    child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(format!("{body}\n").as_bytes())?;
+    let out = child.wait_with_output()?;
+    if !out.status.success() {
+        return Err(tool_err("git interpret-trailers", &out.status, &out.stderr));
+    }
+    let mut text = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
+    text.push('\n');
+    Ok(text)
+}
+
 fn run(dir: &Path, env: &Env, args: &[&str]) -> Result<Vec<u8>> {
     let mut c = git();
     c.arg("-C").arg(dir).args(args).envs(env.iter().cloned());
@@ -781,13 +831,7 @@ impl VcsBackend for GitBackend {
                     _ => Err(tool_err("git merge-tree", &out.status, &out.stderr)),
                 }
             };
-        let mut message = msg.message.trim_end().to_string();
-        if !trailers.is_empty() {
-            message.push_str("\n\n");
-            for (k, v) in trailers {
-                message.push_str(&format!("{k}: {v}\n"));
-            }
-        }
+        let message = append_trailers(dir, &msg.message, trailers)?;
         let commit_tree = |tree: &str,
                            parents: &[&RevId],
                            author: (&str, &str, Option<i64>),
@@ -890,11 +934,10 @@ impl VcsBackend for GitBackend {
                         }
                         _ => return Err(tool_err("git merge-tree", &out.status, &out.stderr)),
                     };
-                    let mut m = c.message.trim_end().to_string();
-                    m.push_str(&format!("\n\nVcsstar-Original-Commit: {}\n", c.id));
-                    for (k, v) in trailers {
-                        m.push_str(&format!("{k}: {v}\n"));
-                    }
+                    let mut all = Vec::with_capacity(trailers.len() + 1);
+                    all.push(("Vcsstar-Original-Commit".to_string(), c.id.0.clone()));
+                    all.extend(trailers.iter().cloned());
+                    let m = append_trailers(dir, &c.message, &all)?;
                     tip = commit_tree(
                         &tree,
                         &[&tip],
@@ -1141,6 +1184,79 @@ mod tests {
 
     fn have_git() -> bool {
         Command::new("git").arg("--version").output().is_ok()
+    }
+
+    fn parse_trailers(dir: &Path, message: &str) -> Vec<String> {
+        let mut c = git();
+        c.arg("-C")
+            .arg(dir)
+            .args(["interpret-trailers", "--parse", "--no-divider"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut child = c.spawn().unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(message.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn trailers_join_an_existing_block() {
+        if !have_git() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let ours = vec![
+            ("Vcsstar-Original-Commit".to_string(), "abc".to_string()),
+            ("Vcsstar-Pull-Request".to_string(), "#7".to_string()),
+        ];
+        // A trailer block: the new trailers join it with no blank line.
+        let m = "Subject\n\nBody text.\n\nCo-authored-by: A <a@example.local>\nSigned-off-by: B <b@example.local>\n";
+        let out = append_trailers(dir.path(), m, &ours).unwrap();
+        assert_eq!(
+            out,
+            "Subject\n\nBody text.\n\nCo-authored-by: A <a@example.local>\nSigned-off-by: B <b@example.local>\nVcsstar-Original-Commit: abc\nVcsstar-Pull-Request: #7\n"
+        );
+        assert_eq!(
+            parse_trailers(dir.path(), &out),
+            vec![
+                "Co-authored-by: A <a@example.local>",
+                "Signed-off-by: B <b@example.local>",
+                "Vcsstar-Original-Commit: abc",
+                "Vcsstar-Pull-Request: #7",
+            ]
+        );
+        // No trailer block: one blank line, then the trailers.
+        let out = append_trailers(dir.path(), "Subject\n\nJust prose here.\n\n\n", &ours).unwrap();
+        assert_eq!(
+            out,
+            "Subject\n\nJust prose here.\n\nVcsstar-Original-Commit: abc\nVcsstar-Pull-Request: #7\n"
+        );
+        // Subject only.
+        let out = append_trailers(dir.path(), "Subject", &ours).unwrap();
+        assert_eq!(
+            out,
+            "Subject\n\nVcsstar-Original-Commit: abc\nVcsstar-Pull-Request: #7\n"
+        );
+        // A repeated key is added, not replaced or merged.
+        let out =
+            append_trailers(dir.path(), "S\n\nVcsstar-Pull-Request: #3\n", &ours[1..]).unwrap();
+        assert_eq!(
+            out,
+            "S\n\nVcsstar-Pull-Request: #3\nVcsstar-Pull-Request: #7\n"
+        );
+        // No trailers to add: the message is unchanged (end trimmed).
+        assert_eq!(
+            append_trailers(dir.path(), "S\n\nB\n", &[]).unwrap(),
+            "S\n\nB"
+        );
     }
 
     /// Build a tiny repository with a working tree and push its history

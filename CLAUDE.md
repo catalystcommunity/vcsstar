@@ -351,6 +351,17 @@ helm/                    chart for the catalyst cluster
   base tip. `repos.pr_base_follows_branch` (migration 31,
   `Repo.pr_base_follows_branch`, Settings) restores the old behavior:
   `refresh_open_bases` moves the base SHA of open PRs with the branch.
+- Merge methods (migration 34): `repos.allowed_merge_kinds` applies to
+  every target, before the branch rules, and override accounts do not
+  skip it (`prs::check_gates`, `prs::usable_merge_kinds`, which also fills
+  `PullRequest.allowed_merge_kinds` in `get`). Empty permits all. Do not
+  use a `refs/heads/**` rule for this: it sets a merge authority on every
+  branch. `orgs.default_merge_kinds` and `default_required_approvals` are
+  copied only at repository insert, by triggers (`repos_default_merge_kinds`,
+  `seed_branch_protections`). `Orgs/update` emits `org_settings_changed`.
+- Merge trailers: `git::append_trailers` runs `git interpret-trailers`
+  with fixed flags, so `Vcsstar-*` trailers join an existing trailer block
+  (`Co-authored-by` stays readable) and get one blank line otherwise.
 - Pass modes (`remote::Mode`): `Deep` for a connection with no replicas
   (statuses of every revision in history), `Full` (all requests and
   summaries; GitHub comments from the repository-wide

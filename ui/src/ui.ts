@@ -3,7 +3,7 @@
 import { askConfirm } from "@catalystcommunity/containers";
 import { showNotice } from "@catalystcommunity/menus";
 import { errorText, when as whenText } from "./api";
-import { button, fill, h, link, type Child } from "./dom";
+import { button, checkBox, fill, h, link, type Child } from "./dom";
 
 export type Tone = "ok" | "warn" | "bad" | "info" | "neutral";
 
@@ -192,4 +192,22 @@ export function isoDate(ms?: number | null): string {
 
 export function csv(text: string): string[] {
   return text.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+export const MERGE_KINDS: [string, string][] = [["merge", "Merge commit"], ["squash", "Squash"], ["rebase", "Rebase"]];
+
+/** Check boxes for a list of merge methods, where an empty list accepts
+ * all. `value()` gives the empty list when every box is checked, and
+ * refuses when none is. */
+export function mergeKindBoxes(current: string[] | undefined) {
+  const all = !current || current.length === 0;
+  const boxes = MERGE_KINDS.map(([v, l]) => ({ value: v, box: checkBox(l, { checked: all || current!.includes(v) }) }));
+  return {
+    boxes: boxes.map((b) => b.box),
+    value(): string[] {
+      const chosen = boxes.filter((b) => b.box.checked).map((b) => b.value);
+      if (chosen.length === 0) throw new Error("Select at least one merge method.");
+      return chosen.length === boxes.length ? [] : chosen;
+    },
+  };
 }
