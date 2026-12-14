@@ -133,6 +133,20 @@ branch then also updates the base SHA of each open pull request that
 targets it, in the same transaction. A CI reporter can read the new base as
 soon as it receives the push event. The setting is off by default.
 
+A merge made in VcsStar adds the trailers `Vcsstar-Original-Commit` (rebase
+only), `Vcsstar-Acting-Identity`, `Vcsstar-Acting-Handle`, and
+`Vcsstar-Pull-Request` to each new commit. `git interpret-trailers` adds
+them at the end of the message with fixed options (`--where end
+--if-exists add --if-missing add --no-divider`). If the last paragraph is
+a trailer block, for example `Co-authored-by` lines, the new trailers
+join that block. Otherwise one blank line comes before them. Git and
+GitHub read trailers only from the last paragraph, so the original
+trailers stay readable.
+
+`Repo.allowed_merge_kinds` limits the merge methods for every target
+branch, before the branch rules. See `docs/gitlab.md`, "Repository merge
+methods".
+
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Helvetica, Arial, sans-serif", "fontSize": "14px", "primaryColor": "#f4f6fb", "primaryBorderColor": "#5b6b8c", "primaryTextColor": "#1f2a44", "lineColor": "#5b6b8c", "actorBkg": "#e8f1ff", "actorBorder": "#2f66b3", "signalColor": "#1f2a44", "noteBkgColor": "#fff4e5", "noteBorderColor": "#c77d12"}}}%%
 sequenceDiagram

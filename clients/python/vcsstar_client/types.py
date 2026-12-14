@@ -1388,6 +1388,8 @@ class Org:
     display_name: Optional[str] = None
     github_owner: Optional[str] = None
     viewer_role: Optional[str] = None
+    default_merge_kinds: Optional[List[str]] = None
+    default_required_approvals: Optional[int] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1401,12 +1403,16 @@ class Org:
             result['created_at'] = self.created_at
         if hasattr(self, 'viewer_role') and self.viewer_role is not None:
             result['viewer_role'] = self.viewer_role
+        if hasattr(self, 'default_merge_kinds') and self.default_merge_kinds is not None:
+            result['default_merge_kinds'] = self.default_merge_kinds
+        if hasattr(self, 'default_required_approvals') and self.default_required_approvals is not None:
+            result['default_required_approvals'] = self.default_required_approvals
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Org':
         """Create instance from dictionary."""
-        return cls(name=data.get('name'), display_name=data.get('display_name'), github_owner=data.get('github_owner'), created_at=data.get('created_at'), viewer_role=data.get('viewer_role'))
+        return cls(name=data.get('name'), display_name=data.get('display_name'), github_owner=data.get('github_owner'), created_at=data.get('created_at'), viewer_role=data.get('viewer_role'), default_merge_kinds=data.get('default_merge_kinds'), default_required_approvals=data.get('default_required_approvals'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -1542,6 +1548,8 @@ class UpdateOrgRequest:
     org: str
     display_name: Optional[str] = None
     github_owner: Optional[str] = None
+    default_merge_kinds: Optional[List[str]] = None
+    default_required_approvals: Optional[int] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1553,12 +1561,16 @@ class UpdateOrgRequest:
             result['display_name'] = self.display_name
         if hasattr(self, 'github_owner') and self.github_owner is not None:
             result['github_owner'] = self.github_owner
+        if hasattr(self, 'default_merge_kinds') and self.default_merge_kinds is not None:
+            result['default_merge_kinds'] = self.default_merge_kinds
+        if hasattr(self, 'default_required_approvals') and self.default_required_approvals is not None:
+            result['default_required_approvals'] = self.default_required_approvals
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'UpdateOrgRequest':
         """Create instance from dictionary."""
-        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), org=data.get('org'), display_name=data.get('display_name'), github_owner=data.get('github_owner'))
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), org=data.get('org'), display_name=data.get('display_name'), github_owner=data.get('github_owner'), default_merge_kinds=data.get('default_merge_kinds'), default_required_approvals=data.get('default_required_approvals'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -1894,6 +1906,7 @@ class Repo:
     ssh_url: Optional[str] = None
     viewer_role: Optional[str] = None
     pr_base_follows_branch: Optional[bool] = None
+    allowed_merge_kinds: Optional[List[str]] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1927,12 +1940,14 @@ class Repo:
             result['viewer_role'] = self.viewer_role
         if hasattr(self, 'pr_base_follows_branch') and self.pr_base_follows_branch is not None:
             result['pr_base_follows_branch'] = self.pr_base_follows_branch
+        if hasattr(self, 'allowed_merge_kinds') and self.allowed_merge_kinds is not None:
+            result['allowed_merge_kinds'] = self.allowed_merge_kinds
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Repo':
         """Create instance from dictionary."""
-        return cls(org=data.get('org'), name=data.get('name'), vcs_type=data.get('vcs_type'), visibility=data.get('visibility'), default_branch=data.get('default_branch'), description=data.get('description'), fork_of=(None if data.get('fork_of') is None else RepoRef.from_dict(data['fork_of'])), mirror_enabled=data.get('mirror_enabled'), archived=data.get('archived'), created_at=data.get('created_at'), pushed_at=data.get('pushed_at'), https_url=data.get('https_url'), ssh_url=data.get('ssh_url'), viewer_role=data.get('viewer_role'), pr_base_follows_branch=data.get('pr_base_follows_branch'))
+        return cls(org=data.get('org'), name=data.get('name'), vcs_type=data.get('vcs_type'), visibility=data.get('visibility'), default_branch=data.get('default_branch'), description=data.get('description'), fork_of=(None if data.get('fork_of') is None else RepoRef.from_dict(data['fork_of'])), mirror_enabled=data.get('mirror_enabled'), archived=data.get('archived'), created_at=data.get('created_at'), pushed_at=data.get('pushed_at'), https_url=data.get('https_url'), ssh_url=data.get('ssh_url'), viewer_role=data.get('viewer_role'), pr_base_follows_branch=data.get('pr_base_follows_branch'), allowed_merge_kinds=data.get('allowed_merge_kinds'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -2087,6 +2102,7 @@ class UpdateRepoRequest:
     archived: Optional[bool] = None
     new_name: Optional[str] = None
     pr_base_follows_branch: Optional[bool] = None
+    allowed_merge_kinds: Optional[List[str]] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -2106,12 +2122,14 @@ class UpdateRepoRequest:
             result['new_name'] = self.new_name
         if hasattr(self, 'pr_base_follows_branch') and self.pr_base_follows_branch is not None:
             result['pr_base_follows_branch'] = self.pr_base_follows_branch
+        if hasattr(self, 'allowed_merge_kinds') and self.allowed_merge_kinds is not None:
+            result['allowed_merge_kinds'] = self.allowed_merge_kinds
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'UpdateRepoRequest':
         """Create instance from dictionary."""
-        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), description=data.get('description'), default_branch=data.get('default_branch'), visibility=data.get('visibility'), archived=data.get('archived'), new_name=data.get('new_name'), pr_base_follows_branch=data.get('pr_base_follows_branch'))
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), description=data.get('description'), default_branch=data.get('default_branch'), visibility=data.get('visibility'), archived=data.get('archived'), new_name=data.get('new_name'), pr_base_follows_branch=data.get('pr_base_follows_branch'), allowed_merge_kinds=data.get('allowed_merge_kinds'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -3749,6 +3767,7 @@ class PullRequest:
     labels: Optional[List[Label]] = None
     assignees: Optional[List[Identity]] = None
     requested_reviewers: Optional[List[Identity]] = None
+    allowed_merge_kinds: Optional[List[str]] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -3800,12 +3819,14 @@ class PullRequest:
             result['assignees'] = [item0.to_dict() for item0 in self.assignees]
         if hasattr(self, 'requested_reviewers') and self.requested_reviewers is not None:
             result['requested_reviewers'] = [item0.to_dict() for item0 in self.requested_reviewers]
+        if hasattr(self, 'allowed_merge_kinds') and self.allowed_merge_kinds is not None:
+            result['allowed_merge_kinds'] = self.allowed_merge_kinds
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PullRequest':
         """Create instance from dictionary."""
-        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), base_sha=data.get('base_sha'), head_sha=data.get('head_sha'), merge_base_sha=data.get('merge_base_sha'), mergeable=data.get('mergeable'), merge_kind=data.get('merge_kind'), merged_commit=data.get('merged_commit'), merged_by=(None if data.get('merged_by') is None else Identity.from_dict(data['merged_by'])), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), github_number=data.get('github_number'), github_url=data.get('github_url'), draft=data.get('draft'), labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]), assignees=(None if data.get('assignees') is None else [Identity.from_dict(item0) for item0 in data['assignees']]), requested_reviewers=(None if data.get('requested_reviewers') is None else [Identity.from_dict(item0) for item0 in data['requested_reviewers']]))
+        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), base_sha=data.get('base_sha'), head_sha=data.get('head_sha'), merge_base_sha=data.get('merge_base_sha'), mergeable=data.get('mergeable'), merge_kind=data.get('merge_kind'), merged_commit=data.get('merged_commit'), merged_by=(None if data.get('merged_by') is None else Identity.from_dict(data['merged_by'])), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), github_number=data.get('github_number'), github_url=data.get('github_url'), draft=data.get('draft'), labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]), assignees=(None if data.get('assignees') is None else [Identity.from_dict(item0) for item0 in data['assignees']]), requested_reviewers=(None if data.get('requested_reviewers') is None else [Identity.from_dict(item0) for item0 in data['requested_reviewers']]), allowed_merge_kinds=data.get('allowed_merge_kinds'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

@@ -4,7 +4,7 @@ import { api, bytesToText, errorText, ctx, short, when, who } from "../api";
 import { button, checkBox, comboBox, fill, form, h, link, spinBox, textArea, textButton, textField, clear } from "../dom";
 import { live } from "../live";
 import { Page } from "../page";
-import { act, badge, confirmDanger, csv, empty, Feedback, firstLine, isoDate, loading, meta, mono, pageHead, panel, refShort, section, sortKey, table, td, timeCell, tr } from "../ui";
+import { act, badge, confirmDanger, csv, empty, Feedback, firstLine, isoDate, loading, mergeKindBoxes, meta, mono, pageHead, panel, refShort, section, sortKey, table, td, timeCell, tr } from "../ui";
 import { diffView, mediaElement } from "./diff";
 import { codeView, drawMermaid, isMarkdown, isMermaid, languageOf, markdown, mediaType, rawUrl, readAll } from "../render";
 import { syncTab } from "./sync";
@@ -467,6 +467,11 @@ function settingsTab(c: Common): Tab {
   const followBase = checkBox("Open pull requests follow their base branch", { checked: c.repo.prBaseFollowsBranch ?? false });
   const general = section("General", null, form({ class: "form-row", onSubmit: () => void act(() => api.repos.update({ ctx: ctx(), repo, description: description.value, visibility: visibility.value, prBaseFollowsBranch: followBase.checked }), { done: "Saved.", after: () => c.onRepoChange() }) }, description, visibility, followBase, button("Save", { type: "submit", variant: "default" }), archive));
 
+  // Merge methods for every target branch
+  const methods = mergeKindBoxes(c.repo.allowedMergeKinds);
+  const mergeMethods = section("Pull request merge methods", "Pull requests into every branch of this repository can merge only with these methods. Branch rules can restrict more. A branch override account cannot skip them. Direct pushes are not affected.",
+    form({ class: "form-row", onSubmit: () => void act(() => api.repos.update({ ctx: ctx(), repo, allowedMergeKinds: methods.value() }), { done: "Merge methods saved.", after: () => c.onRepoChange() }) }, ...methods.boxes, button("Save", { type: "submit", variant: "default" })));
+
   // Protections
   const prots = table(["Pattern", "Authority", "Overrides", "Approvals", "Checks", "Signatures", "Merge kinds", "Force / delete", ""]);
   const protStatus = h("div");
@@ -547,7 +552,7 @@ function settingsTab(c: Common): Tab {
   fill(protStatus, loading());
   void loadProts();
   void loadGrants();
-  return { element: h("div", null, feedback.element, general, protections, accessBox), update() {}, refresh() { void loadProts(); void loadGrants(); } };
+  return { element: h("div", null, feedback.element, general, mergeMethods, protections, accessBox), update() {}, refresh() { void loadProts(); void loadGrants(); } };
 }
 
 function duration(seconds: number): string {

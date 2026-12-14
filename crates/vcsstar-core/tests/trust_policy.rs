@@ -497,6 +497,7 @@ fn sibling_base_after_merge(follow: bool) {
             archived: None,
             new_name: None,
             pr_base_follows_branch: Some(follow),
+            allowed_merge_kinds: None,
         },
     )
     .unwrap();

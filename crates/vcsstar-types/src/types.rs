@@ -316,6 +316,8 @@ pub struct Org {
     pub github_owner: Option<String>,
     pub created_at: Timestamp,
     pub viewer_role: Option<String>,
+    pub default_merge_kinds: Option<Vec<String>>,
+    pub default_required_approvals: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -350,6 +352,8 @@ pub struct UpdateOrgRequest {
     pub org: String,
     pub display_name: Option<String>,
     pub github_owner: Option<String>,
+    pub default_merge_kinds: Option<Vec<String>>,
+    pub default_required_approvals: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -438,6 +442,7 @@ pub struct Repo {
     pub ssh_url: Option<String>,
     pub viewer_role: Option<String>,
     pub pr_base_follows_branch: Option<bool>,
+    pub allowed_merge_kinds: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -481,6 +486,7 @@ pub struct UpdateRepoRequest {
     pub archived: Option<bool>,
     pub new_name: Option<String>,
     pub pr_base_follows_branch: Option<bool>,
+    pub allowed_merge_kinds: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -889,6 +895,7 @@ pub struct PullRequest {
     pub labels: Option<Vec<Label>>,
     pub assignees: Option<Vec<Identity>>,
     pub requested_reviewers: Option<Vec<Identity>>,
+    pub allowed_merge_kinds: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

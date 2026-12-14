@@ -24,6 +24,8 @@ fn to_wire(o: &OrgRow) -> Org {
         github_owner: o.github_owner.clone(),
         created_at: to_ms(o.created_at),
         viewer_role: None,
+        default_merge_kinds: Some(o.default_merge_kinds.clone()),
+        default_required_approvals: o.default_required_approvals.map(|n| n.max(0) as u64),
     }
 }
 
@@ -151,14 +153,60 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateOrgRequest) -> Result<Org, Err
     let mut conn = app.conn()?;
     let org = authz::load_org(&mut conn, &req.org)?;
     authz::require_org_role(app, &mut conn, &org, p, OrgRole::Admin)?;
-    let updated: OrgRow = diesel::update(orgs::table.find(org.id))
-        .set((
-            req.display_name.as_ref().map(|v| orgs::display_name.eq(v)),
-            req.github_owner.as_ref().map(|v| orgs::github_owner.eq(v)),
-        ))
-        .returning(OrgRow::as_returning())
-        .get_result(&mut conn)?;
-    Ok(to_wire(&updated))
+    let kinds = req
+        .default_merge_kinds
+        .as_deref()
+        .map(|k| crate::services::repos::merge_kinds("default_merge_kinds", k))
+        .transpose()?;
+    let approvals = match req.default_required_approvals {
+        Some(n) if n > 100 => {
+            return Err(Error::invalid(
+                "default_required_approvals must be 0 to 100",
+            ))
+        }
+        n => n.map(|n| n as i32),
+    };
+    let mut changed = Vec::new();
+    for (f, present) in [
+        ("display_name", req.display_name.is_some()),
+        ("github_owner", req.github_owner.is_some()),
+        ("default_merge_kinds", kinds.is_some()),
+        ("default_required_approvals", approvals.is_some()),
+    ] {
+        if present {
+            changed.push(f.to_string());
+        }
+    }
+    let updated = conn.transaction::<OrgRow, Error, _>(|conn| {
+        let updated: OrgRow = diesel::update(orgs::table.find(org.id))
+            .set((
+                req.display_name.as_ref().map(|v| orgs::display_name.eq(v)),
+                req.github_owner.as_ref().map(|v| orgs::github_owner.eq(v)),
+                kinds.as_ref().map(|v| orgs::default_merge_kinds.eq(v)),
+                approvals.map(|v| orgs::default_required_approvals.eq(v)),
+            ))
+            .returning(OrgRow::as_returning())
+            .get_result(conn)?;
+        outbox::emit(
+            conn,
+            Emit {
+                lane: outbox::lane_for_org(&org.name),
+                kind: "org_settings_changed",
+                repo_id: None,
+                org_id: Some(org.id),
+                actor_id: Some(p.identity.id),
+                actor: Some(p.to_wire()),
+                repo: None,
+                org: Some(org.name.clone()),
+                subject: None,
+                payload: vcsstar_types::EventPayload::Variant5(vcsstar_types::SettingsPayload {
+                    changed,
+                }),
+            },
+        )?;
+        Ok(updated)
+    })?;
+    to_wire_for(app, &mut conn, &updated, ctx)
 }
 
 pub fn set_member(app: &App, ctx: &ReqCtx, req: SetOrgMemberRequest) -> Result<OrgMember, Error> {

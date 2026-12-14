@@ -3603,7 +3603,8 @@ func csilEncOrg(csilV Org, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
-	csilEntries := make(cborMap, 0, 5)
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 7)
 	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
 	csilEntries = append(csilEntries, cborEntry{cborText("created_at"), cborInt(csilV.CreatedAt)})
 	if csilV.ViewerRole != nil {
@@ -3615,7 +3616,13 @@ func csilEncOrg(csilV Org, csilDepth int) (cborValue, error) {
 	if csilV.GithubOwner != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("github_owner"), cborText((*csilV.GithubOwner))})
 	}
-	return csilEntries, nil
+	if csilV.DefaultMergeKinds != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("default_merge_kinds"), csilE.val(cborEncArray(csilV.DefaultMergeKinds, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	}
+	if csilV.DefaultRequiredApprovals != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("default_required_approvals"), cborUint((*csilV.DefaultRequiredApprovals))})
+	}
+	return csilE.result(csilEntries)
 }
 
 // csilDecOrg reconstructs a Org from a decoded CBOR value tree.
@@ -3666,6 +3673,20 @@ func csilDecOrg(csilRoot cborValue) (Org, error) {
 			return csilOut, csilErr
 		}
 		csilOut.ViewerRole = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "default_merge_kinds"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.DefaultMergeKinds = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "default_required_approvals"); csilOk {
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.DefaultRequiredApprovals = &csilVal
 	}
 	return csilOut, nil
 }
@@ -3927,7 +3948,7 @@ func csilEncUpdateOrgRequest(csilV UpdateOrgRequest, csilDepth int) (cborValue, 
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 4)
+	csilEntries := make(cborMap, 0, 6)
 	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("org"), cborText(csilV.Org)})
 	if csilV.DisplayName != nil {
@@ -3935,6 +3956,12 @@ func csilEncUpdateOrgRequest(csilV UpdateOrgRequest, csilDepth int) (cborValue, 
 	}
 	if csilV.GithubOwner != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("github_owner"), cborText((*csilV.GithubOwner))})
+	}
+	if csilV.DefaultMergeKinds != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("default_merge_kinds"), csilE.val(cborEncArray(csilV.DefaultMergeKinds, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	}
+	if csilV.DefaultRequiredApprovals != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("default_required_approvals"), cborUint((*csilV.DefaultRequiredApprovals))})
 	}
 	return csilE.result(csilEntries)
 }
@@ -3977,6 +4004,20 @@ func csilDecUpdateOrgRequest(csilRoot cborValue) (UpdateOrgRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.GithubOwner = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "default_merge_kinds"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.DefaultMergeKinds = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "default_required_approvals"); csilOk {
+		csilVal, csilErr := (cborAsU64)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.DefaultRequiredApprovals = &csilVal
 	}
 	return csilOut, nil
 }
@@ -4656,7 +4697,7 @@ func csilEncRepo(csilV Repo, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 15)
+	csilEntries := make(cborMap, 0, 16)
 	csilEntries = append(csilEntries, cborEntry{cborText("org"), cborText(csilV.Org)})
 	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
 	if csilV.ForkOf != nil {
@@ -4681,6 +4722,9 @@ func csilEncRepo(csilV Repo, csilDepth int) (cborValue, error) {
 	}
 	csilEntries = append(csilEntries, cborEntry{cborText("default_branch"), cborText(csilV.DefaultBranch)})
 	csilEntries = append(csilEntries, cborEntry{cborText("mirror_enabled"), cborBool(csilV.MirrorEnabled)})
+	if csilV.AllowedMergeKinds != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("allowed_merge_kinds"), csilE.val(cborEncArray(csilV.AllowedMergeKinds, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
+	}
 	if csilV.PrBaseFollowsBranch != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("pr_base_follows_branch"), cborBool((*csilV.PrBaseFollowsBranch))})
 	}
@@ -4836,6 +4880,13 @@ func csilDecRepo(csilRoot cborValue) (Repo, error) {
 			return csilOut, csilErr
 		}
 		csilOut.PrBaseFollowsBranch = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "allowed_merge_kinds"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.AllowedMergeKinds = csilVal
 	}
 	return csilOut, nil
 }
@@ -5149,7 +5200,7 @@ func csilEncUpdateRepoRequest(csilV UpdateRepoRequest, csilDepth int) (cborValue
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 8)
+	csilEntries := make(cborMap, 0, 9)
 	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("repo"), csilE.val(csilEncRepoRef(csilV.Repo, csilDepth+1))})
 	if csilV.Archived != nil {
@@ -5166,6 +5217,9 @@ func csilEncUpdateRepoRequest(csilV UpdateRepoRequest, csilDepth int) (cborValue
 	}
 	if csilV.DefaultBranch != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("default_branch"), cborText((*csilV.DefaultBranch))})
+	}
+	if csilV.AllowedMergeKinds != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("allowed_merge_kinds"), csilE.val(cborEncArray(csilV.AllowedMergeKinds, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
 	}
 	if csilV.PrBaseFollowsBranch != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("pr_base_follows_branch"), cborBool((*csilV.PrBaseFollowsBranch))})
@@ -5239,6 +5293,13 @@ func csilDecUpdateRepoRequest(csilRoot cborValue) (UpdateRepoRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.PrBaseFollowsBranch = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "allowed_merge_kinds"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.AllowedMergeKinds = csilVal
 	}
 	return csilOut, nil
 }
@@ -8950,7 +9011,7 @@ func csilEncPullRequest(csilV PullRequest, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 24)
+	csilEntries := make(cborMap, 0, 25)
 	if csilV.Body != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
 	}
@@ -8995,6 +9056,9 @@ func csilEncPullRequest(csilV PullRequest, csilDepth int) (cborValue, error) {
 	}
 	if csilV.MergeBaseSha != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("merge_base_sha"), cborText((*csilV.MergeBaseSha))})
+	}
+	if csilV.AllowedMergeKinds != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("allowed_merge_kinds"), csilE.val(cborEncArray(csilV.AllowedMergeKinds, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
 	}
 	if csilV.RequestedReviewers != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("requested_reviewers"), csilE.val(cborEncArray(csilV.RequestedReviewers, func(csilElem Identity) (cborValue, error) { return csilEncIdentity(csilElem, csilDepth+1) }))})
@@ -9229,6 +9293,13 @@ func csilDecPullRequest(csilRoot cborValue) (PullRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.RequestedReviewers = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "allowed_merge_kinds"); csilOk {
+		csilVal, csilErr := (func(csilV cborValue) ([]string, error) { return cborDecArray(csilV, cborAsText) })(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.AllowedMergeKinds = csilVal
 	}
 	return csilOut, nil
 }

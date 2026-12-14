@@ -1,9 +1,9 @@
 // An organization: its repositories, the GitHub repositories it can enable,
 // members, teams, mirror credentials, service accounts, and webhooks.
 import { api, ctx, when, who } from "../api";
-import { button, comboBox, fill, form, h, link, external, show, textArea, textButton, textField, clear } from "../dom";
+import { button, comboBox, fill, form, h, link, external, show, spinBox, textArea, textButton, textField, clear } from "../dom";
 import { Page } from "../page";
-import { act, badge, confirmDanger, csv, empty, Feedback, loading, meta, mono, pageHead, panel, section, showSecretOnce, sortKey, table, td, timeCell, tr } from "../ui";
+import { act, badge, confirmDanger, csv, empty, Feedback, loading, mergeKindBoxes, meta, mono, pageHead, panel, section, showSecretOnce, sortKey, table, td, timeCell, tr } from "../ui";
 import { createRepoPanel } from "./create-repo";
 import { hooksSection } from "./hooks";
 import type { GithubRepoInfo, GithubRepoPage, Org } from "../generated/types.gen.ts";
@@ -26,6 +26,7 @@ export class OrgPage extends Page {
   private readonly credsBox = h("div");
   private readonly accountsBox = h("div");
   private readonly hooksBox = h("div");
+  private readonly defaultsBox = h("div");
   private ghLoad = 0;
 
   protected build() {
@@ -44,6 +45,7 @@ export class OrgPage extends Page {
 
   private memberSections() {
     return [
+      this.defaultsBox,
       this.webhookBox,
       this.githubSection,
       this.gitlabSection,
@@ -71,6 +73,7 @@ export class OrgPage extends Page {
     if (admin) loads.push(this.loadGithub(), this.loadCreds(), this.loadAccounts(), this.loadWebhookSecret());
     await Promise.all(loads);
     if (admin && this.isActive()) {
+      this.showDefaults();
       fill(this.hooksBox, hooksSection(this.org));
       this.showGitlabImport();
     }
@@ -108,6 +111,23 @@ export class OrgPage extends Page {
     } catch (error) {
       if (this.isActive()) { fill(this.repoStatus); this.feedback.error(error); }
     }
+  }
+
+  /** Settings that a new repository copies. Existing ones keep theirs. */
+  private showDefaults() {
+    const info = this.info;
+    if (!info) return;
+    const methods = mergeKindBoxes(info.defaultMergeKinds);
+    const approvals = spinBox("Required approvals", { value: info.defaultRequiredApprovals ?? 1, min: 0, max: 100 });
+    const feedback = new Feedback();
+    fill(this.defaultsBox, section("Defaults for new repositories",
+      "A new repository copies these merge methods, and its default branch rules require this number of approvals. Existing repositories do not change: set them on each repository's Settings tab.",
+      feedback.element,
+      form({ class: "form-row", onSubmit: () => void act(async () => {
+        this.info = await api.orgs.update({ ctx: ctx(), org: this.org, defaultMergeKinds: methods.value(), defaultRequiredApprovals: approvals.value ?? 1 });
+      }, { feedback, done: "Defaults saved." }) },
+      ...methods.boxes, approvals, button("Save", { type: "submit", variant: "default" })),
+    ));
   }
 
   private showGitlabImport() {

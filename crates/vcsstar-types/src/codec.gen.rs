@@ -2847,7 +2847,7 @@ pub fn decode_local_account(csil_data: &[u8]) -> Result<LocalAccount, CsilCborEr
 
 /// Build the canonical CBOR value tree for a Org.
 fn csil_enc_org(csil_v: &Org) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(5);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
     csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
     csil_entries.push((cbor_text("created_at"), cbor_int(csil_v.created_at)));
     if let Some(csil_inner) = &csil_v.viewer_role {
@@ -2858,6 +2858,18 @@ fn csil_enc_org(csil_v: &Org) -> Result<CsilCborValue, CsilCborError> {
     }
     if let Some(csil_inner) = &csil_v.github_owner {
         csil_entries.push((cbor_text("github_owner"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.default_merge_kinds {
+        csil_entries.push((
+            cbor_text("default_merge_kinds"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
+    }
+    if let Some(csil_inner) = &csil_v.default_required_approvals {
+        csil_entries.push((
+            cbor_text("default_required_approvals"),
+            cbor_uint(*csil_inner),
+        ));
     }
     Ok(CsilCborValue::Map(csil_entries))
 }
@@ -2896,12 +2908,28 @@ fn csil_dec_org(csil_root: &CsilCborValue) -> Result<Org, CsilCborError> {
         }
         None => None,
     };
+    let default_merge_kinds = match cbor_map_get(csil_root, "default_merge_kinds") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let default_required_approvals = match cbor_map_get(csil_root, "default_required_approvals") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_u64;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(Org {
         name,
         display_name,
         github_owner,
         created_at,
         viewer_role,
+        default_merge_kinds,
+        default_required_approvals,
     })
 }
 
@@ -3101,7 +3129,7 @@ pub fn decode_org_page(csil_data: &[u8]) -> Result<OrgPage, CsilCborError> {
 
 /// Build the canonical CBOR value tree for a UpdateOrgRequest.
 fn csil_enc_update_org_request(csil_v: &UpdateOrgRequest) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
     csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
     csil_entries.push((cbor_text("org"), cbor_text(&csil_v.org)));
     if let Some(csil_inner) = &csil_v.display_name {
@@ -3109,6 +3137,18 @@ fn csil_enc_update_org_request(csil_v: &UpdateOrgRequest) -> Result<CsilCborValu
     }
     if let Some(csil_inner) = &csil_v.github_owner {
         csil_entries.push((cbor_text("github_owner"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.default_merge_kinds {
+        csil_entries.push((
+            cbor_text("default_merge_kinds"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
+    }
+    if let Some(csil_inner) = &csil_v.default_required_approvals {
+        csil_entries.push((
+            cbor_text("default_required_approvals"),
+            cbor_uint(*csil_inner),
+        ));
     }
     Ok(CsilCborValue::Map(csil_entries))
 }
@@ -3142,11 +3182,27 @@ fn csil_dec_update_org_request(
         }
         None => None,
     };
+    let default_merge_kinds = match cbor_map_get(csil_root, "default_merge_kinds") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    let default_required_approvals = match cbor_map_get(csil_root, "default_required_approvals") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_u64;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(UpdateOrgRequest {
         ctx,
         org,
         display_name,
         github_owner,
+        default_merge_kinds,
+        default_required_approvals,
     })
 }
 
@@ -3649,7 +3705,7 @@ pub fn decode_list_teams_response(csil_data: &[u8]) -> Result<ListTeamsResponse,
 
 /// Build the canonical CBOR value tree for a Repo.
 fn csil_enc_repo(csil_v: &Repo) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(15);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(16);
     csil_entries.push((cbor_text("org"), cbor_text(&csil_v.org)));
     csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
     if let Some(csil_inner) = &csil_v.fork_of {
@@ -3680,6 +3736,12 @@ fn csil_enc_repo(csil_v: &Repo) -> Result<CsilCborValue, CsilCborError> {
         cbor_text("mirror_enabled"),
         cbor_bool(csil_v.mirror_enabled),
     ));
+    if let Some(csil_inner) = &csil_v.allowed_merge_kinds {
+        csil_entries.push((
+            cbor_text("allowed_merge_kinds"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
+    }
     if let Some(csil_inner) = &csil_v.pr_base_follows_branch {
         csil_entries.push((cbor_text("pr_base_follows_branch"), cbor_bool(*csil_inner)));
     }
@@ -3776,6 +3838,13 @@ fn csil_dec_repo(csil_root: &CsilCborValue) -> Result<Repo, CsilCborError> {
         }
         None => None,
     };
+    let allowed_merge_kinds = match cbor_map_get(csil_root, "allowed_merge_kinds") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(Repo {
         org,
         name,
@@ -3792,6 +3861,7 @@ fn csil_dec_repo(csil_root: &CsilCborValue) -> Result<Repo, CsilCborError> {
         ssh_url,
         viewer_role,
         pr_base_follows_branch,
+        allowed_merge_kinds,
     })
 }
 
@@ -4047,7 +4117,7 @@ pub fn decode_repo_page(csil_data: &[u8]) -> Result<RepoPage, CsilCborError> {
 fn csil_enc_update_repo_request(
     csil_v: &UpdateRepoRequest,
 ) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(8);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(9);
     csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
     csil_entries.push((cbor_text("repo"), csil_enc_repo_ref(&csil_v.repo)?));
     if let Some(csil_inner) = &csil_v.archived {
@@ -4064,6 +4134,12 @@ fn csil_enc_update_repo_request(
     }
     if let Some(csil_inner) = &csil_v.default_branch {
         csil_entries.push((cbor_text("default_branch"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.allowed_merge_kinds {
+        csil_entries.push((
+            cbor_text("allowed_merge_kinds"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
     }
     if let Some(csil_inner) = &csil_v.pr_base_follows_branch {
         csil_entries.push((cbor_text("pr_base_follows_branch"), cbor_bool(*csil_inner)));
@@ -4128,6 +4204,13 @@ fn csil_dec_update_repo_request(
         }
         None => None,
     };
+    let allowed_merge_kinds = match cbor_map_get(csil_root, "allowed_merge_kinds") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(UpdateRepoRequest {
         ctx,
         repo,
@@ -4137,6 +4220,7 @@ fn csil_dec_update_repo_request(
         archived,
         new_name,
         pr_base_follows_branch,
+        allowed_merge_kinds,
     })
 }
 
@@ -7010,7 +7094,7 @@ pub fn decode_pr_head(csil_data: &[u8]) -> Result<PrHead, CsilCborError> {
 
 /// Build the canonical CBOR value tree for a PullRequest.
 fn csil_enc_pull_request(csil_v: &PullRequest) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(24);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(25);
     if let Some(csil_inner) = &csil_v.body {
         csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
     }
@@ -7061,6 +7145,12 @@ fn csil_enc_pull_request(csil_v: &PullRequest) -> Result<CsilCborValue, CsilCbor
     }
     if let Some(csil_inner) = &csil_v.merge_base_sha {
         csil_entries.push((cbor_text("merge_base_sha"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.allowed_merge_kinds {
+        csil_entries.push((
+            cbor_text("allowed_merge_kinds"),
+            cbor_enc_array(csil_inner, |csil_elem| Ok(cbor_text(csil_elem)))?,
+        ));
     }
     if let Some(csil_inner) = &csil_v.requested_reviewers {
         csil_entries.push((
@@ -7218,6 +7308,13 @@ fn csil_dec_pull_request(csil_root: &CsilCborValue) -> Result<PullRequest, CsilC
         }
         None => None,
     };
+    let allowed_merge_kinds = match cbor_map_get(csil_root, "allowed_merge_kinds") {
+        Some(csil_field) => {
+            let csil_decode = |csil_v| cbor_dec_array(csil_v, cbor_as_text);
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(PullRequest {
         repo,
         number,
@@ -7243,6 +7340,7 @@ fn csil_dec_pull_request(csil_root: &CsilCborValue) -> Result<PullRequest, CsilC
         labels,
         assignees,
         requested_reviewers,
+        allowed_merge_kinds,
     })
 }
 

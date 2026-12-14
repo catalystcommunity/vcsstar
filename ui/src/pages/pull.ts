@@ -5,7 +5,7 @@ import { api, ctx, short, when, who } from "../api";
 import { button, comboBox, fill, form, h, link, external, textArea, textField, clear } from "../dom";
 import { live } from "../live";
 import { Page } from "../page";
-import { act, badge, confirmDanger, Feedback, firstLine, loading, meta, mono, pageHead, panel, refShort, table, td, tr, type Tone } from "../ui";
+import { act, badge, confirmDanger, Feedback, MERGE_KINDS, firstLine, loading, meta, mono, pageHead, panel, refShort, table, td, tr, type Tone } from "../ui";
 import { diffView, type DiffFile } from "./diff";
 import { labelChips, triagePanel } from "./triage";
 import type { Comment, PullRequest, Review } from "../generated/types.gen.ts";
@@ -158,15 +158,17 @@ export class PullPage extends Page {
       } }));
     }
     if (p.state === "open" && writer) {
-      const kind = comboBox("Merge kind", [{ value: "merge", label: "Merge commit" }, { value: "squash", label: "Squash" }, { value: "rebase", label: "Rebase" }], { value: "merge" });
+      // Only the methods the server says this viewer can use.
+      const usable = MERGE_KINDS.filter(([v]) => !p.allowedMergeKinds || p.allowedMergeKinds.includes(v)).map(([value, label]) => ({ value, label }));
+      const kind = comboBox("Merge kind", usable, { value: usable[0]?.value });
       const message = textField("Message", { placeholder: "optional", class: "w-lg" });
-      const merge = button(["Merge ", mono(short(p.headSha))], { type: "submit", disabled: p.mergeable === "conflicts" || Boolean(p.draft) });
+      const merge = button(["Merge ", mono(short(p.headSha))], { type: "submit", disabled: p.mergeable === "conflicts" || Boolean(p.draft) || usable.length === 0 });
       const close = button("Close", { variant: "danger", onClick: async () => {
         if (await confirmDanger("Close this pull request?", "You can reopen it later. On GitHub it closes too.", "Close pull request")) void act(() => api.pullRequests.close({ ctx: ctx(), repo: this.ref, number: this.number }), { done: "Pull request closed.", after: () => void this.load() });
       } });
       parts.push(panel(h("h3", null, "Merge"),
         form({ class: "form-row", onSubmit: () => void act(() => api.pullRequests.merge({ ctx: ctx(), repo: this.ref, number: this.number, expectedHeadSha: p.headSha, mergeKind: kind.value, message: message.value || undefined }), { done: "Merged.", after: () => void this.load() }) }, kind, message, merge, close),
-        h("p", { class: "hint" }, p.draft ? "A draft cannot merge. Select Ready for review first." : "The merge is refused when the head moved since you saw it, or when a protection is not met. The reason is shown as a notice."),
+        h("p", { class: "hint" }, p.draft ? "A draft cannot merge. Select Ready for review first." : usable.length === 0 ? "No merge method is allowed for this target. Ask a repository admin to examine the merge methods and branch rules." : "The merge is refused when the head moved since you saw it, or when a protection is not met. The reason is shown as a notice."),
       ));
     }
     if (p.state === "closed" && (writer || author)) parts.push(button("Reopen", { variant: "default", onClick: () => void act(() => api.pullRequests.reopen({ ctx: ctx(), repo: this.ref, number: this.number }), { done: "Reopened.", after: () => void this.load() }) }));

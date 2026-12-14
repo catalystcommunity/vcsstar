@@ -313,11 +313,13 @@ type LocalAccount struct {
 
 // Org represents a structured data type
 type Org struct {
-	Name        string    `json:"name" yaml:"name"`
-	DisplayName *string   `json:"display_name,omitempty" yaml:"display_name,omitempty"`
-	GithubOwner *string   `json:"github_owner,omitempty" yaml:"github_owner,omitempty"`
-	CreatedAt   Timestamp `json:"created_at" yaml:"created_at"`
-	ViewerRole  *string   `json:"viewer_role,omitempty" yaml:"viewer_role,omitempty"`
+	Name                     string    `json:"name" yaml:"name"`
+	DisplayName              *string   `json:"display_name,omitempty" yaml:"display_name,omitempty"`
+	GithubOwner              *string   `json:"github_owner,omitempty" yaml:"github_owner,omitempty"`
+	CreatedAt                Timestamp `json:"created_at" yaml:"created_at"`
+	ViewerRole               *string   `json:"viewer_role,omitempty" yaml:"viewer_role,omitempty"`
+	DefaultMergeKinds        []string  `json:"default_merge_kinds,omitempty" yaml:"default_merge_kinds,omitempty"`
+	DefaultRequiredApprovals *uint64   `json:"default_required_approvals,omitempty" yaml:"default_required_approvals,omitempty"`
 }
 
 // CreateOrgRequest represents a structured data type
@@ -348,10 +350,12 @@ type OrgPage struct {
 
 // UpdateOrgRequest represents a structured data type
 type UpdateOrgRequest struct {
-	Ctx         Ctx     `json:"ctx" yaml:"ctx"`
-	Org         string  `json:"org" yaml:"org"`
-	DisplayName *string `json:"display_name,omitempty" yaml:"display_name,omitempty"`
-	GithubOwner *string `json:"github_owner,omitempty" yaml:"github_owner,omitempty"`
+	Ctx                      Ctx      `json:"ctx" yaml:"ctx"`
+	Org                      string   `json:"org" yaml:"org"`
+	DisplayName              *string  `json:"display_name,omitempty" yaml:"display_name,omitempty"`
+	GithubOwner              *string  `json:"github_owner,omitempty" yaml:"github_owner,omitempty"`
+	DefaultMergeKinds        []string `json:"default_merge_kinds,omitempty" yaml:"default_merge_kinds,omitempty"`
+	DefaultRequiredApprovals *uint64  `json:"default_required_approvals,omitempty" yaml:"default_required_approvals,omitempty"`
 }
 
 // OrgMember represents a structured data type
@@ -440,6 +444,7 @@ type Repo struct {
 	SshUrl              *string    `json:"ssh_url,omitempty" yaml:"ssh_url,omitempty"`
 	ViewerRole          *string    `json:"viewer_role,omitempty" yaml:"viewer_role,omitempty"`
 	PrBaseFollowsBranch *bool      `json:"pr_base_follows_branch,omitempty" yaml:"pr_base_follows_branch,omitempty"`
+	AllowedMergeKinds   []string   `json:"allowed_merge_kinds,omitempty" yaml:"allowed_merge_kinds,omitempty"`
 }
 
 // CreateRepoRequest represents a structured data type
@@ -475,14 +480,15 @@ type RepoPage struct {
 
 // UpdateRepoRequest represents a structured data type
 type UpdateRepoRequest struct {
-	Ctx                 Ctx     `json:"ctx" yaml:"ctx"`
-	Repo                RepoRef `json:"repo" yaml:"repo"`
-	Description         *string `json:"description,omitempty" yaml:"description,omitempty"`
-	DefaultBranch       *string `json:"default_branch,omitempty" yaml:"default_branch,omitempty"`
-	Visibility          *string `json:"visibility,omitempty" yaml:"visibility,omitempty"`
-	Archived            *bool   `json:"archived,omitempty" yaml:"archived,omitempty"`
-	NewName             *string `json:"new_name,omitempty" yaml:"new_name,omitempty"`
-	PrBaseFollowsBranch *bool   `json:"pr_base_follows_branch,omitempty" yaml:"pr_base_follows_branch,omitempty"`
+	Ctx                 Ctx      `json:"ctx" yaml:"ctx"`
+	Repo                RepoRef  `json:"repo" yaml:"repo"`
+	Description         *string  `json:"description,omitempty" yaml:"description,omitempty"`
+	DefaultBranch       *string  `json:"default_branch,omitempty" yaml:"default_branch,omitempty"`
+	Visibility          *string  `json:"visibility,omitempty" yaml:"visibility,omitempty"`
+	Archived            *bool    `json:"archived,omitempty" yaml:"archived,omitempty"`
+	NewName             *string  `json:"new_name,omitempty" yaml:"new_name,omitempty"`
+	PrBaseFollowsBranch *bool    `json:"pr_base_follows_branch,omitempty" yaml:"pr_base_follows_branch,omitempty"`
+	AllowedMergeKinds   []string `json:"allowed_merge_kinds,omitempty" yaml:"allowed_merge_kinds,omitempty"`
 }
 
 // DeleteRepoRequest represents a structured data type
@@ -891,6 +897,7 @@ type PullRequest struct {
 	Labels             []Label    `json:"labels,omitempty" yaml:"labels,omitempty"`
 	Assignees          []Identity `json:"assignees,omitempty" yaml:"assignees,omitempty"`
 	RequestedReviewers []Identity `json:"requested_reviewers,omitempty" yaml:"requested_reviewers,omitempty"`
+	AllowedMergeKinds  []string   `json:"allowed_merge_kinds,omitempty" yaml:"allowed_merge_kinds,omitempty"`
 }
 
 // PrRef represents a structured data type

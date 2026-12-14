@@ -393,6 +393,8 @@ diesel::table! {
         display_name -> Nullable<Text>,
         github_owner -> Nullable<Text>,
         created_at -> Timestamptz,
+        default_merge_kinds -> Array<Text>,
+        default_required_approvals -> Nullable<Int4>,
     }
 }
 
@@ -534,6 +536,7 @@ diesel::table! {
         created_at -> Timestamptz,
         repacked_at -> Nullable<Timestamptz>,
         pr_base_follows_branch -> Bool,
+        allowed_merge_kinds -> Array<Text>,
     }
 }
 

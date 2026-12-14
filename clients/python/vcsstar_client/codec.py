@@ -1790,6 +1790,12 @@ def _encode_org_value(v: "Org") -> Dict[Any, Any]:
     csil_x = v.github_owner
     if csil_x is not None:
         csil_m["github_owner"] = csil_x
+    csil_x = v.default_merge_kinds
+    if csil_x is not None:
+        csil_m["default_merge_kinds"] = csil_x
+    csil_x = v.default_required_approvals
+    if csil_x is not None:
+        csil_m["default_required_approvals"] = csil_x
     return csil_m
 
 def _decode_org_value(tree: Any) -> "Org":
@@ -1800,6 +1806,8 @@ def _decode_org_value(tree: Any) -> "Org":
         github_owner=(None if tree.get("github_owner") is None else _csil_expect_text(tree["github_owner"])),
         created_at=_csil_expect_int(tree["created_at"]),
         viewer_role=(None if tree.get("viewer_role") is None else _csil_expect_text(tree["viewer_role"])),
+        default_merge_kinds=(None if tree.get("default_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["default_merge_kinds"])]),
+        default_required_approvals=(None if tree.get("default_required_approvals") is None else _csil_expect_uint(tree["default_required_approvals"])),
     )
 
 
@@ -1936,6 +1944,12 @@ def _encode_update_org_request_value(v: "UpdateOrgRequest") -> Dict[Any, Any]:
     csil_x = v.github_owner
     if csil_x is not None:
         csil_m["github_owner"] = csil_x
+    csil_x = v.default_merge_kinds
+    if csil_x is not None:
+        csil_m["default_merge_kinds"] = csil_x
+    csil_x = v.default_required_approvals
+    if csil_x is not None:
+        csil_m["default_required_approvals"] = csil_x
     return csil_m
 
 def _decode_update_org_request_value(tree: Any) -> "UpdateOrgRequest":
@@ -1945,6 +1959,8 @@ def _decode_update_org_request_value(tree: Any) -> "UpdateOrgRequest":
         org=_csil_expect_text(tree["org"]),
         display_name=(None if tree.get("display_name") is None else _csil_expect_text(tree["display_name"])),
         github_owner=(None if tree.get("github_owner") is None else _csil_expect_text(tree["github_owner"])),
+        default_merge_kinds=(None if tree.get("default_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["default_merge_kinds"])]),
+        default_required_approvals=(None if tree.get("default_required_approvals") is None else _csil_expect_uint(tree["default_required_approvals"])),
     )
 
 
@@ -2257,6 +2273,9 @@ def _encode_repo_value(v: "Repo") -> Dict[Any, Any]:
         csil_m["viewer_role"] = csil_x
     csil_m["default_branch"] = v.default_branch
     csil_m["mirror_enabled"] = v.mirror_enabled
+    csil_x = v.allowed_merge_kinds
+    if csil_x is not None:
+        csil_m["allowed_merge_kinds"] = csil_x
     csil_x = v.pr_base_follows_branch
     if csil_x is not None:
         csil_m["pr_base_follows_branch"] = csil_x
@@ -2280,6 +2299,7 @@ def _decode_repo_value(tree: Any) -> "Repo":
         ssh_url=(None if tree.get("ssh_url") is None else _csil_expect_text(tree["ssh_url"])),
         viewer_role=(None if tree.get("viewer_role") is None else _csil_expect_text(tree["viewer_role"])),
         pr_base_follows_branch=(None if tree.get("pr_base_follows_branch") is None else _csil_expect_bool(tree["pr_base_follows_branch"])),
+        allowed_merge_kinds=(None if tree.get("allowed_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["allowed_merge_kinds"])]),
     )
 
 
@@ -2443,6 +2463,9 @@ def _encode_update_repo_request_value(v: "UpdateRepoRequest") -> Dict[Any, Any]:
     csil_x = v.default_branch
     if csil_x is not None:
         csil_m["default_branch"] = csil_x
+    csil_x = v.allowed_merge_kinds
+    if csil_x is not None:
+        csil_m["allowed_merge_kinds"] = csil_x
     csil_x = v.pr_base_follows_branch
     if csil_x is not None:
         csil_m["pr_base_follows_branch"] = csil_x
@@ -2459,6 +2482,7 @@ def _decode_update_repo_request_value(tree: Any) -> "UpdateRepoRequest":
         archived=(None if tree.get("archived") is None else _csil_expect_bool(tree["archived"])),
         new_name=(None if tree.get("new_name") is None else _csil_expect_text(tree["new_name"])),
         pr_base_follows_branch=(None if tree.get("pr_base_follows_branch") is None else _csil_expect_bool(tree["pr_base_follows_branch"])),
+        allowed_merge_kinds=(None if tree.get("allowed_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["allowed_merge_kinds"])]),
     )
 
 
@@ -3980,6 +4004,9 @@ def _encode_pull_request_value(v: "PullRequest") -> Dict[Any, Any]:
     csil_x = v.merge_base_sha
     if csil_x is not None:
         csil_m["merge_base_sha"] = csil_x
+    csil_x = v.allowed_merge_kinds
+    if csil_x is not None:
+        csil_m["allowed_merge_kinds"] = csil_x
     csil_x = v.requested_reviewers
     if csil_x is not None:
         csil_m["requested_reviewers"] = [_encode_identity_value(csil_e) for csil_e in csil_x]
@@ -4012,6 +4039,7 @@ def _decode_pull_request_value(tree: Any) -> "PullRequest":
         labels=(None if tree.get("labels") is None else [_decode_label_value(csil_e) for csil_e in _csil_expect_array(tree["labels"])]),
         assignees=(None if tree.get("assignees") is None else [_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["assignees"])]),
         requested_reviewers=(None if tree.get("requested_reviewers") is None else [_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["requested_reviewers"])]),
+        allowed_merge_kinds=(None if tree.get("allowed_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["allowed_merge_kinds"])]),
     )
 
 

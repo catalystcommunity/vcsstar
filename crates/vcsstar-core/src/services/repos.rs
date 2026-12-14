@@ -20,6 +20,24 @@ use crate::{to_ms, App, Error};
 
 pub const VCS_TYPES: &[&str] = &["git"];
 pub const VISIBILITIES: &[&str] = &["public", "org", "private"];
+pub const MERGE_KINDS: &[&str] = &["merge", "squash", "rebase"];
+
+/// Check a list of merge methods and give it sorted, without repeats.
+pub fn merge_kinds(field: &str, kinds: &[String]) -> Result<Vec<String>, Error> {
+    let mut out: Vec<String> = Vec::new();
+    for k in kinds {
+        if !MERGE_KINDS.contains(&k.as_str()) {
+            return Err(Error::invalid(format!(
+                "{field} entries must be merge, squash, or rebase"
+            )));
+        }
+        if !out.contains(k) {
+            out.push(k.clone());
+        }
+    }
+    out.sort_by_key(|k| MERGE_KINDS.iter().position(|m| m == k));
+    Ok(out)
+}
 
 pub fn to_wire(app: &App, org: &OrgRow, r: &RepoRow) -> Repo {
     Repo {
@@ -43,6 +61,7 @@ pub fn to_wire(app: &App, org: &OrgRow, r: &RepoRow) -> Repo {
         viewer_role: None,
         pushed_at: None,
         pr_base_follows_branch: Some(r.pr_base_follows_branch),
+        allowed_merge_kinds: Some(r.allowed_merge_kinds.clone()),
     }
 }
 
@@ -327,6 +346,11 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
     if let Some(n) = &req.new_name {
         check_name("repository", n)?;
     }
+    let kinds = req
+        .allowed_merge_kinds
+        .as_deref()
+        .map(|k| merge_kinds("allowed_merge_kinds", k))
+        .transpose()?;
     let mut changed = Vec::new();
     for (f, present) in [
         ("description", req.description.is_some()),
@@ -338,12 +362,17 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
             "pr_base_follows_branch",
             req.pr_base_follows_branch.is_some(),
         ),
+        ("allowed_merge_kinds", kinds.is_some()),
     ] {
         if present {
             changed.push(f.to_string());
         }
     }
     let updated = conn.transaction::<RepoRow, Error, _>(|conn| {
+        if kinds.is_some() {
+            // A merge policy change waits for a merge in flight.
+            crate::protection::lock(conn, repo.id)?;
+        }
         let updated: RepoRow = diesel::update(repos::table.find(repo.id))
             .set((
                 req.description.as_ref().map(|v| repos::description.eq(v)),
@@ -355,6 +384,7 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
                 req.new_name.as_ref().map(|v| repos::name.eq(v)),
                 req.pr_base_follows_branch
                     .map(|v| repos::pr_base_follows_branch.eq(v)),
+                kinds.as_ref().map(|v| repos::allowed_merge_kinds.eq(v)),
             ))
             .returning(RepoRow::as_returning())
             .get_result(conn)?;

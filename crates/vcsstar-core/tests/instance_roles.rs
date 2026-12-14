@@ -304,6 +304,7 @@ fn instance_roles_are_set_by_admins_and_shape_what_a_caller_sees() {
             archived: None,
             new_name: None,
             pr_base_follows_branch: None,
+            allowed_merge_kinds: None,
         },
     );
     assert_eq!(changed.unwrap_err().code, Code::Forbidden);

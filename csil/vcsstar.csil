@@ -315,13 +315,29 @@ Org = {
     ;;; The caller's role in the organization: "owner" | "admin" |
     ;;; "member". Absent for an anonymous caller or a non-member. An
     ;;; instance admin is "owner". Clients show only what the role allows.
-    ? viewer_role: text
+    ? viewer_role: text,
+    ;;; A new repository in this organization copies this list to
+    ;;; `Repo.allowed_merge_kinds`. Existing repositories do not change.
+    ;;; Empty accepts all.
+    ? default_merge_kinds: [* text],
+    ;;; Required approvals of the default branch rules that a new
+    ;;; repository gets. Absent means the built-in default, 1.
+    ? default_required_approvals: uint
 }
 CreateOrgRequest = { ctx: Ctx, name: text, ? display_name: text, ? github_owner: text }
 GetOrgRequest = { ctx: Ctx, org: text }
 ListOrgsRequest = { ctx: Ctx, ? page: Page }
 OrgPage = { orgs: [* Org], ? next_cursor: text }
-UpdateOrgRequest = { ctx: Ctx, org: text, ? display_name: text, ? github_owner: text }
+UpdateOrgRequest = {
+    ctx: Ctx,
+    org: text,
+    ? display_name: text,
+    ? github_owner: text,
+    ;;; Replaces `Org.default_merge_kinds`. An empty list accepts all.
+    ? default_merge_kinds: [* text],
+    ;;; Sets `Org.default_required_approvals` (0 to 100).
+    ? default_required_approvals: uint
+}
 
 OrgMember = { identity: Identity, role: text }
 SetOrgMemberRequest = {
@@ -399,7 +415,12 @@ Repo = {
     ;;; each open pull request that targets it. When false (the default),
     ;;; the base SHA moves only when the head branch of the pull request
     ;;; changes, as on GitHub.
-    ? pr_base_follows_branch: bool
+    ? pr_base_follows_branch: bool,
+    ;;; Pull request merge methods ("merge", "squash", "rebase") that this
+    ;;; repository accepts on every target branch. Empty or absent accepts
+    ;;; all. Branch rules can restrict more; a branch override account
+    ;;; does not skip this list. Direct pushes are not affected.
+    ? allowed_merge_kinds: [* text]
 }
 CreateRepoRequest = {
     ctx: Ctx,
@@ -424,7 +445,9 @@ UpdateRepoRequest = {
     ? archived: bool,
     ? new_name: text,
     ;;; See `Repo.pr_base_follows_branch`.
-    ? pr_base_follows_branch: bool
+    ? pr_base_follows_branch: bool,
+    ;;; Replaces `Repo.allowed_merge_kinds`. An empty list accepts all.
+    ? allowed_merge_kinds: [* text]
 }
 DeleteRepoRequest = { ctx: Ctx, repo: RepoRef, confirm_name: text }
 ForkRequest = { ctx: Ctx, source: RepoRef, org: text, ? name: text }
@@ -737,7 +760,12 @@ PullRequest = {
     ? labels: [* Label],
     ? assignees: [* Identity],
     ;;; People asked to review. A review by one of them removes the request.
-    ? requested_reviewers: [* Identity]
+    ? requested_reviewers: [* Identity],
+    ;;; Merge methods that the caller can use for this pull request: the
+    ;;; backend's methods, `Repo.allowed_merge_kinds`, and the branch rules
+    ;;; of the base (unless the caller is an override account of a rule).
+    ;;; Set by `get` for an open pull request.
+    ? allowed_merge_kinds: [* text]
 }
 PrRef = { ctx: Ctx, repo: RepoRef, number: uint }
 SetDraftRequest = { ctx: Ctx, repo: RepoRef, number: uint, draft: bool }
