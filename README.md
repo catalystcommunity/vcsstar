@@ -76,6 +76,28 @@ in a profile for subsequent commands. By default, the CLI token uses all
 permissions of the signed-in account. To limit the token, add
 `--scopes repo:read,pr:read` to the login command.
 
+## Edit a pull request or a comment
+
+Use the repository name and the pull request number. Specify the title,
+the description, or both. The command changes only the fields that you
+specify. To clear the description, use `--body ""`.
+
+```sh
+vcsstar pr edit org/repo 42 --title "Update the setup instructions"
+vcsstar pr edit org/repo 42 --body "Add the steps for Linux."
+```
+
+To change a comment, list the comments first. Replace `COMMENT_ID` with
+the value of `id` for the applicable comment.
+
+```sh
+vcsstar pr comments org/repo 42
+vcsstar pr edit-comment org/repo 42 COMMENT_ID --body "The tests passed."
+```
+
+For an issue, use `vcsstar issue` in place of `vcsstar pr`. Use
+`vcsstar pr --help` or `vcsstar issue --help` to see all commands.
+
 ## Run a server with Docker Compose
 
 Use Docker Compose v2 on a host that can run Linux x86-64 containers.

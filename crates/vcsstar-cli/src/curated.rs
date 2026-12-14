@@ -45,54 +45,8 @@ pub fn commands() -> Vec<Command> {
         Command::new("git-credential")
             .about("git credential helper: `git config credential.helper 'vcsstar git-credential'`")
             .arg(Arg::new("op").required(true).help("get | store | erase")),
-        Command::new("pr")
-            .about("Pull request shortcuts")
-            .subcommand_required(true)
-            .arg_required_else_help(true)
-            .subcommand(
-                Command::new("open")
-                    .about("Open a pull request: vcsstar pr open <org>/<name> --head <branch> [--base main] --title T")
-                    .arg(Arg::new("repo").required(true))
-                    .arg(Arg::new("head").long("head").required(true).help("Head branch (same repo) or org/name:branch for a fork"))
-                    .arg(Arg::new("base").long("base").default_value("main"))
-                    .arg(Arg::new("title").long("title").required(true))
-                    .arg(Arg::new("body").long("body")),
-            )
-            .subcommand(
-                Command::new("list")
-                    .about("List pull requests")
-                    .arg(Arg::new("repo").required(true))
-                    .arg(Arg::new("state").long("state").default_value("open").help("open | closed | merged | all")),
-            )
-            .subcommand(
-                Command::new("get")
-                    .about("Show one pull request")
-                    .arg(Arg::new("repo").required(true))
-                    .arg(Arg::new("number").required(true)),
-            )
-            .subcommand(
-                Command::new("review")
-                    .about("Review the current head: --approve | --request-changes | --comment")
-                    .arg(Arg::new("repo").required(true))
-                    .arg(Arg::new("number").required(true))
-                    .arg(Arg::new("approve").long("approve").action(ArgAction::SetTrue))
-                    .arg(Arg::new("request-changes").long("request-changes").action(ArgAction::SetTrue))
-                    .arg(Arg::new("body").long("body")),
-            )
-            .subcommand(
-                Command::new("merge")
-                    .about("Merge with a stale-view guard on the head you saw")
-                    .arg(Arg::new("repo").required(true))
-                    .arg(Arg::new("number").required(true))
-                    .arg(Arg::new("kind").long("kind").default_value("merge").help("merge | squash | rebase"))
-                    .arg(Arg::new("expect-head").long("expect-head").help("Head sha you reviewed (default: the current head)"))
-                    .arg(Arg::new("message").long("message")),
-            )
-            .subcommand(
-                Command::new("close")
-                    .arg(Arg::new("repo").required(true))
-                    .arg(Arg::new("number").required(true)),
-            ),
+        discussions("pr", "Pull request shortcuts"),
+        discussions("issue", "Issue shortcuts"),
         Command::new("repo")
             .about("Repository shortcuts")
             .subcommand_required(true)
@@ -120,7 +74,8 @@ pub fn run(schema: &Schema, m: &ArgMatches, name: &str, sm: &ArgMatches) -> Resu
         "keys" => run_keys(schema, m, sm),
         "git-credential" => git_credential(m, sm),
         "repo" => run_repo(schema, m, sm),
-        "pr" => run_pr(schema, m, sm),
+        "pr" => run_discussion(schema, m, sm, "PullRequests"),
+        "issue" => run_discussion(schema, m, sm, "Issues"),
         _ => Err(CliError::Usage(format!("unknown command {name}"))),
     }
 }
@@ -470,127 +425,382 @@ fn number_arg(m: &ArgMatches) -> Result<u64, CliError> {
         .map_err(|_| CliError::Usage("number must be an integer".into()))
 }
 
-fn run_pr(schema: &Schema, m: &ArgMatches, pm: &ArgMatches) -> Result<(), CliError> {
+fn discussions(name: &'static str, about: &'static str) -> Command {
+    let repo = || Arg::new("repo").required(true).help("org/name");
+    let item = |cmd: &'static str, help: &'static str| {
+        Command::new(cmd)
+            .about(help)
+            .arg(repo())
+            .arg(Arg::new("number").required(true))
+    };
+    let body = || Arg::new("body").long("body");
+    let title = || Arg::new("title").long("title");
+    let comment_id = || {
+        Arg::new("comment-id")
+            .required(true)
+            .help("ID from the comments command")
+    };
+    let is_pr = name == "pr";
+    let mut open = Command::new("open")
+        .about(if is_pr {
+            "Open a pull request"
+        } else {
+            "Open an issue"
+        })
+        .arg(repo())
+        .arg(title().required(true))
+        .arg(body());
+    let mut list = Command::new("list")
+        .about(if is_pr {
+            "List pull requests"
+        } else {
+            "List issues"
+        })
+        .arg(repo())
+        .arg(
+            Arg::new("state")
+                .long("state")
+                .default_value("open")
+                .help(if is_pr {
+                    "open | closed | merged | all"
+                } else {
+                    "open | closed | all"
+                }),
+        );
+    let mut comment = item("comment", "Add a comment").arg(body().required(true));
+    let mut cmd = Command::new(name)
+        .about(about)
+        .subcommand_required(true)
+        .arg_required_else_help(true)
+        .subcommand(item("get", "Show one item"))
+        .subcommand(
+            item("edit", "Change the title or description")
+                .arg(title())
+                .arg(body().help("Use an empty string to clear the description"))
+                .group(
+                    clap::ArgGroup::new("changes")
+                        .args(["title", "body"])
+                        .required(true)
+                        .multiple(true),
+                ),
+        )
+        .subcommand(item("comments", "List comments and their IDs").visible_alias("list-comments"))
+        .subcommand(
+            item("edit-comment", "Change a comment")
+                .arg(comment_id())
+                .arg(body().required(true)),
+        )
+        .subcommand(item("delete-comment", "Delete a comment").arg(comment_id()))
+        .subcommand(item("close", "Close an open item"))
+        .subcommand(item("reopen", "Open a closed item again"));
+    if is_pr {
+        open = open
+            .arg(
+                Arg::new("head")
+                    .long("head")
+                    .required(true)
+                    .help("Head branch or org/name:branch for a fork"),
+            )
+            .arg(Arg::new("base").long("base").default_value("main"))
+            .arg(Arg::new("draft").long("draft").action(ArgAction::SetTrue));
+        comment = comment
+            .arg(Arg::new("path").long("path"))
+            .arg(
+                Arg::new("line")
+                    .long("line")
+                    .requires("path")
+                    .value_parser(clap::value_parser!(u64).range(1..)),
+            )
+            .arg(Arg::new("commit-sha").long("commit-sha"));
+        cmd = cmd
+            .subcommand(
+                item("retarget", "Change the base branch")
+                    .arg(Arg::new("base").long("base").required(true)),
+            )
+            .subcommand(item("draft", "Convert to a draft"))
+            .subcommand(item("ready", "Mark as ready for review"))
+            .subcommand(
+                item("request-reviewers", "Replace all requested reviewers")
+                    .arg(
+                        Arg::new("reviewers")
+                            .num_args(1..)
+                            .help("Identity keys (user_id@domain)")
+                            .required_unless_present("clear"),
+                    )
+                    .arg(
+                        Arg::new("clear")
+                            .long("clear")
+                            .action(ArgAction::SetTrue)
+                            .conflicts_with("reviewers"),
+                    ),
+            )
+            .subcommand(item("reviews", "List reviews").visible_alias("list-reviews"))
+            .subcommand(
+                item("review", "Review the current head")
+                    .arg(
+                        Arg::new("approve")
+                            .long("approve")
+                            .action(ArgAction::SetTrue),
+                    )
+                    .arg(
+                        Arg::new("request-changes")
+                            .long("request-changes")
+                            .action(ArgAction::SetTrue),
+                    )
+                    .arg(
+                        Arg::new("comment")
+                            .long("comment")
+                            .action(ArgAction::SetTrue),
+                    )
+                    .group(clap::ArgGroup::new("decision").args([
+                        "approve",
+                        "request-changes",
+                        "comment",
+                    ]))
+                    .arg(body()),
+            )
+            .subcommand(
+                item("merge", "Merge with a stale-view guard on the head you saw")
+                    .arg(
+                        Arg::new("kind")
+                            .long("kind")
+                            .default_value("merge")
+                            .help("merge | squash | rebase"),
+                    )
+                    .arg(
+                        Arg::new("expect-head")
+                            .long("expect-head")
+                            .help("Head SHA you reviewed (default is the current head)"),
+                    )
+                    .arg(Arg::new("message").long("message")),
+            );
+    } else {
+        list = list.arg(Arg::new("label").long("label"));
+    }
+    cmd.subcommand(open).subcommand(list).subcommand(comment)
+}
+
+fn run_discussion(
+    schema: &Schema,
+    m: &ArgMatches,
+    pm: &ArgMatches,
+    service: &str,
+) -> Result<(), CliError> {
+    let (cmd, args) = pm.subcommand().expect("required subcommand");
     let conn = connect(m, true)?;
-    match pm.subcommand() {
-        Some(("open", om)) => {
-            let (org, name) = split_repo(om.get_one::<String>("repo").unwrap())?;
-            let head = om.get_one::<String>("head").unwrap();
-            let (head_repo, head_ref) = match head.split_once(':') {
+    let (op, req) = discussion_request(service, cmd, args, |reference| {
+        let pr = call(schema, &conn, service, "get", reference)?;
+        Ok(pr["head_sha"]
+            .as_str()
+            .context("missing head SHA")?
+            .to_owned())
+    })?;
+    let result = call(schema, &conn, service, op, req)?;
+    let field = match op {
+        "list" if service == "Issues" => "issues",
+        "list" => "pull_requests",
+        "list-comments" => "comments",
+        "list-reviews" => "reviews",
+        _ => return Ok(print_json(m, &result)?),
+    };
+    Ok(print_json(m, &result[field])?)
+}
+
+fn discussion_request<'a>(
+    service: &str,
+    cmd: &'a str,
+    args: &ArgMatches,
+    current_head: impl FnOnce(Json) -> Result<String, CliError>,
+) -> Result<(&'a str, Json), CliError> {
+    let value = |key: &str| args.get_one::<String>(key).unwrap();
+    let (org, name) = split_repo(value("repo"))?;
+    let mut req = json!({"repo": {"org": org, "name": name}});
+    if !matches!(cmd, "open" | "list") {
+        req["number"] = json!(number_arg(args)?);
+    }
+    let op = match cmd {
+        "open" if service == "PullRequests" => {
+            let head = value("head");
+            let (repo, branch) = match head.split_once(':') {
                 Some((r, b)) => {
-                    let (ho, hn) = split_repo(r)?;
-                    (json!({"org": ho, "name": hn}), b.to_string())
+                    let (org, name) = split_repo(r)?;
+                    (json!({"org": org, "name": name}), b)
                 }
-                None => (json!({"org": org, "name": name}), head.clone()),
+                None => (req["repo"].clone(), head.as_str()),
             };
-            let mut req = json!({
-                "repo": {"org": org, "name": name},
-                "title": om.get_one::<String>("title").unwrap(),
-                "base_ref": om.get_one::<String>("base").unwrap(),
-                "head": {"repo": head_repo, "ref": head_ref},
-            });
-            if let Some(b) = om.get_one::<String>("body") {
-                req["body"] = json!(b);
+            req["head"] = json!({"repo": repo, "ref": branch});
+            req["base_ref"] = json!(value("base"));
+            if args.get_flag("draft") {
+                req["draft"] = json!(true);
             }
-            let pr = call(schema, &conn, "PullRequests", "open", req)?;
-            print_json(m, &pr)?;
-            Ok(())
+            cmd
         }
-        Some(("list", lm)) => {
-            let (org, name) = split_repo(lm.get_one::<String>("repo").unwrap())?;
-            let page = call(
-                schema,
-                &conn,
-                "PullRequests",
-                "list",
-                json!({"repo": {"org": org, "name": name}, "state": lm.get_one::<String>("state").unwrap()}),
-            )?;
-            print_json(m, page.get("pull_requests").unwrap_or(&Json::Null))?;
-            Ok(())
+        "edit" => "update",
+        "comments" => "list-comments",
+        "reviews" => "list-reviews",
+        "comment" if service == "PullRequests" => {
+            if let Some(line) = args.get_one::<u64>("line") {
+                req["line"] = json!(line);
+            }
+            cmd
         }
-        Some(("get", gm)) => {
-            let (org, name) = split_repo(gm.get_one::<String>("repo").unwrap())?;
-            let pr = call(
-                schema,
-                &conn,
-                "PullRequests",
-                "get",
-                json!({"repo": {"org": org, "name": name}, "number": number_arg(gm)?}),
-            )?;
-            print_json(m, &pr)?;
-            Ok(())
+        "draft" | "ready" => {
+            req["draft"] = json!(cmd == "draft");
+            "set-draft"
         }
-        Some(("review", rm)) => {
-            let (org, name) = split_repo(rm.get_one::<String>("repo").unwrap())?;
-            let number = number_arg(rm)?;
-            let pr = call(
-                schema,
-                &conn,
-                "PullRequests",
-                "get",
-                json!({"repo": {"org": org, "name": name}, "number": number}),
-            )?;
-            let state = if rm.get_flag("approve") {
+        "retarget" => {
+            req["base_ref"] = json!(value("base"));
+            cmd
+        }
+        "request-reviewers" => {
+            req["reviewers"] = json!(args
+                .get_many::<String>("reviewers")
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>());
+            cmd
+        }
+        "review" => {
+            req["head_sha"] = json!(current_head(req.clone())?);
+            req["state"] = json!(if args.get_flag("approve") {
                 "approved"
-            } else if rm.get_flag("request-changes") {
+            } else if args.get_flag("request-changes") {
                 "changes_requested"
             } else {
                 "comment"
-            };
-            let mut req = json!({
-                "repo": {"org": org, "name": name}, "number": number, "state": state,
-                "head_sha": pr.get("head_sha").and_then(Json::as_str).unwrap_or(""),
             });
-            if let Some(b) = rm.get_one::<String>("body") {
-                req["body"] = json!(b);
-            }
-            let review = call(schema, &conn, "PullRequests", "review", req)?;
-            print_json(m, &review)?;
-            Ok(())
+            cmd
         }
-        Some(("merge", mm)) => {
-            let (org, name) = split_repo(mm.get_one::<String>("repo").unwrap())?;
-            let number = number_arg(mm)?;
-            let expected = match mm.get_one::<String>("expect-head") {
-                Some(e) => e.clone(),
-                None => {
-                    let pr = call(
-                        schema,
-                        &conn,
-                        "PullRequests",
-                        "get",
-                        json!({"repo": {"org": org, "name": name}, "number": number}),
-                    )?;
-                    pr.get("head_sha")
-                        .and_then(Json::as_str)
-                        .unwrap_or("")
-                        .to_string()
-                }
+        "merge" => {
+            req["expected_head_sha"] = match args.get_one::<String>("expect-head") {
+                Some(sha) => json!(sha),
+                None => json!(current_head(req.clone())?),
             };
-            let mut req = json!({
-                "repo": {"org": org, "name": name}, "number": number,
-                "expected_head_sha": expected,
-                "merge_kind": mm.get_one::<String>("kind").unwrap(),
-            });
-            if let Some(msg) = mm.get_one::<String>("message") {
-                req["message"] = json!(msg);
+            req["merge_kind"] = json!(value("kind"));
+            cmd
+        }
+        _ => cmd,
+    };
+    // Copy only supplied fields. An empty description clears the old value.
+    for key in [
+        "title",
+        "body",
+        "comment-id",
+        "path",
+        "commit-sha",
+        "state",
+        "label",
+        "message",
+    ] {
+        if let Ok(Some(text)) = args.try_get_one::<String>(key) {
+            req[key.replace('-', "_")] = json!(text);
+        }
+    }
+    Ok((op, req))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(line: &str) -> Json {
+        let schema = crate::descriptor::load().unwrap();
+        let (name, service) = if line.starts_with("pr ") {
+            ("pr", "PullRequests")
+        } else {
+            ("issue", "Issues")
+        };
+        let matches = discussions(name, "")
+            .try_get_matches_from(line.split(' '))
+            .unwrap();
+        let (cmd, args) = matches.subcommand().unwrap();
+        let (op, req) = discussion_request(service, cmd, args, |reference| {
+            assert_eq!(reference, json!({"repo":{"org":"o","name":"r"},"number":7}));
+            Ok("current".into())
+        })
+        .unwrap();
+        let input = &schema.operation(service, op).unwrap().input;
+        let mut wire = req.clone();
+        crate::inject_ctx(&schema, input, &mut wire);
+        crate::convert::json_to_cbor(&schema, input, &wire, "$").unwrap();
+        req
+    }
+
+    #[test]
+    fn edits_preserve_omitted_fields_and_allow_empty_descriptions() {
+        for name in ["pr", "issue"] {
+            let title = request(&format!("{name} edit o/r #7 --title new"));
+            assert_eq!(
+                title,
+                json!({"repo":{"org":"o","name":"r"},"number":7,"title":"new"})
+            );
+            let body = request(&format!("{name} edit o/r 7 --body "));
+            assert_eq!(body["body"], "");
+            assert!(body.get("title").is_none());
+            let both = request(&format!("{name} edit o/r 7 --title new --body text"));
+            assert_eq!(both["body"], "text");
+            assert_eq!(both["title"], "new");
+            let comment = request(&format!("{name} edit-comment o/r 7 abc --body revised"));
+            assert_eq!(
+                comment,
+                json!({"repo":{"org":"o","name":"r"},"number":7,"comment_id":"abc","body":"revised"})
+            );
+            for cmd in ["get", "close", "reopen", "list-comments"] {
+                request(&format!("{name} {cmd} o/r 7"));
             }
-            let result = call(schema, &conn, "PullRequests", "merge", req)?;
-            print_json(m, &result)?;
-            Ok(())
+            request(&format!("{name} comment o/r 7 --body text"));
+            request(&format!("{name} delete-comment o/r 7 abc"));
         }
-        Some(("close", cm)) => {
-            let (org, name) = split_repo(cm.get_one::<String>("repo").unwrap())?;
-            let pr = call(
-                schema,
-                &conn,
-                "PullRequests",
-                "close",
-                json!({"repo": {"org": org, "name": name}, "number": number_arg(cm)?}),
-            )?;
-            print_json(m, &pr)?;
-            Ok(())
+    }
+
+    #[test]
+    fn reject_incomplete_edits_and_ambiguous_reviewer_requests() {
+        for line in [
+            "edit o/r 7",
+            "edit-comment o/r 7 abc",
+            "edit-comment o/r 7 --body text",
+            "request-reviewers o/r 7",
+            "request-reviewers o/r 7 a@example.org --clear",
+        ] {
+            assert!(discussions("pr", "")
+                .no_binary_name(true)
+                .try_get_matches_from(line.split_whitespace())
+                .is_err());
         }
-        _ => Err(CliError::Usage("pr subcommand required".into())),
+    }
+
+    #[test]
+    fn shortcuts_match_the_contract() {
+        let open = request("pr open o/r --head a/b:topic --draft --title new");
+        assert_eq!(
+            open["head"],
+            json!({"repo":{"org":"a","name":"b"},"ref":"topic"})
+        );
+        assert_eq!(open["draft"], true);
+        request("issue open o/r --title new");
+        request("issue list o/r --label bug");
+        request("pr list o/r");
+        request("pr reviews o/r 7");
+        assert_eq!(
+            request("pr comment o/r 7 --body text --path file --line 2 --commit-sha abc")["line"],
+            2
+        );
+        assert_eq!(request("pr retarget o/r 7 --base next")["base_ref"], "next");
+        assert_eq!(request("pr draft o/r 7")["draft"], true);
+        assert_eq!(request("pr ready o/r 7")["draft"], false);
+        assert_eq!(
+            request("pr request-reviewers o/r 7 --clear")["reviewers"],
+            json!([])
+        );
+        assert_eq!(
+            request("pr request-reviewers o/r 7 a@b c@d")["reviewers"],
+            json!(["a@b", "c@d"])
+        );
+        assert_eq!(request("pr review o/r 7 --comment")["head_sha"], "current");
+        assert_eq!(request("pr merge o/r 7")["expected_head_sha"], "current");
+        assert_eq!(
+            request("pr merge o/r 7 --expect-head seen")["expected_head_sha"],
+            "seen"
+        );
     }
 }
