@@ -1,7 +1,7 @@
 //! Server-rendered browser pages for login, the IDP callback, and device
-//! approval. The sign-in form is a native POST: the response is a 302 to
-//! the IDP, and a fetch would follow it cross-origin and burn the
-//! single-use login URL.
+//! approval. Sign-in goes through native form POSTs in both directions: the
+//! signed request and the sealed token are several KB, too large for a URL.
+//! The IDP posts the token to `/auth/callback` from its own origin.
 
 #![allow(clippy::result_large_err)]
 
@@ -70,6 +70,51 @@ fn esc(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// A page that posts the signed request to the IDP. Without JavaScript the
+/// person selects the button.
+fn post_to_idp(post: &vcsstar_types::LoginPost) -> RawHtml<String> {
+    let username = post
+        .username
+        .as_deref()
+        .map(|u| {
+            format!(
+                "<input type=\"hidden\" name=\"username\" value=\"{}\">",
+                esc(u)
+            )
+        })
+        .unwrap_or_default();
+    page(
+        "Continue to LinkKeys",
+        &format!(
+            "<form id=\"idp\" method=\"post\" action=\"{}\">\
+<input type=\"hidden\" name=\"signed_request\" value=\"{}\">{username}\
+<p>Your identity provider opens next.</p><button type=\"submit\">Continue</button></form>\
+<script>document.getElementById(\"idp\").submit();</script>",
+            esc(&post.action),
+            esc(&post.signed_request)
+        ),
+    )
+}
+
+/// The cookie that ties a login attempt to this browser. The IDP posts to
+/// the callback from its own origin, and a browser sends only
+/// `SameSite=None` cookies with a cross-site POST. That value needs `Secure`;
+/// a development instance on plain HTTP gets `Lax`, which works only with an
+/// IDP on the same site.
+fn attempt_cookie(token: String, secure: bool) -> Cookie<'static> {
+    Cookie::build((ATTEMPT_COOKIE, token))
+        .http_only(true)
+        .secure(secure)
+        .same_site(if secure {
+            SameSite::None
+        } else {
+            SameSite::Lax
+        })
+        .path("/auth")
+        .max_age(rocket::time::Duration::minutes(login::LOGIN_TTL_MINUTES))
+        .build()
 }
 
 fn anon_ctx(remote: &str) -> ReqCtx {
@@ -176,7 +221,7 @@ fn login_submit(
     cookies: &CookieJar<'_>,
     peer: HttpPeer,
     form: Form<LoginForm>,
-) -> Result<Redirect, Redirect> {
+) -> Result<RawHtml<String>, Redirect> {
     crate::http::blocking(|| {
         let target = destination(form.return_to.as_deref(), form.device_code.as_deref());
         let url = login_url(&target, form.link_local.unwrap_or(false));
@@ -196,16 +241,12 @@ fn login_submit(
         match login::begin(app, &session_ctx(app, cookies, &peer.0.remote), req) {
             Ok(resp) => {
                 let secure = app.config.public_url.starts_with("https://");
-                cookies.add(
-                    Cookie::build((ATTEMPT_COOKIE, resp.attempt_token))
-                        .http_only(true)
-                        .secure(secure)
-                        .same_site(SameSite::Lax)
-                        .path("/auth")
-                        .max_age(rocket::time::Duration::minutes(login::LOGIN_TTL_MINUTES))
-                        .build(),
-                );
-                Ok(Redirect::to(resp.redirect_url))
+                let post = resp
+                    .post
+                    .filter(|p| p.action.starts_with("https://"))
+                    .ok_or_else(|| retry(&url, "the identity provider has no HTTPS address"))?;
+                cookies.add(attempt_cookie(resp.attempt_token, secure));
+                Ok(post_to_idp(&post))
             }
             Err(e) => Err(retry(&url, &e.message)),
         }
@@ -266,9 +307,37 @@ fn local_submit(
     })
 }
 
-#[get("/auth/callback?<encrypted_token>&<error>")]
+#[derive(FromForm)]
+struct CallbackForm {
+    encrypted_token: Option<String>,
+    error: Option<String>,
+}
+
+#[post("/auth/callback", data = "<form>")]
 fn callback(
     app: &State<App>,
+    cookies: &CookieJar<'_>,
+    peer: HttpPeer,
+    form: Form<CallbackForm>,
+) -> Result<Redirect, Redirect> {
+    let form = form.into_inner();
+    finish_login(app, cookies, peer, form.encrypted_token, form.error)
+}
+
+/// The query-string form of the callback, for an IDP that redirects.
+#[get("/auth/callback?<encrypted_token>&<error>")]
+fn callback_query(
+    app: &State<App>,
+    cookies: &CookieJar<'_>,
+    peer: HttpPeer,
+    encrypted_token: Option<String>,
+    error: Option<String>,
+) -> Result<Redirect, Redirect> {
+    finish_login(app, cookies, peer, encrypted_token, error)
+}
+
+fn finish_login(
+    app: &App,
     cookies: &CookieJar<'_>,
     peer: HttpPeer,
     encrypted_token: Option<String>,
@@ -563,6 +632,7 @@ pub fn routes() -> Vec<Route> {
         login_submit,
         local_submit,
         callback,
+        callback_query,
         me,
         logout,
         device_form,
@@ -594,6 +664,54 @@ mod local_form_tests {
             destination(None, Some("ABCD-EFGH")),
             "/auth/device?code=ABCD-EFGH"
         );
+    }
+
+    #[test]
+    fn idp_form_and_attempt_cookie() {
+        let html = post_to_idp(&vcsstar_types::LoginPost {
+            action: "https://idp.example/auth/authorize".into(),
+            signed_request: "abc\"><script>".into(),
+            username: Some("alice".into()),
+        })
+        .0;
+        assert!(html.contains("method=\"post\" action=\"https://idp.example/auth/authorize\""));
+        assert!(html.contains("name=\"signed_request\" value=\"abc&quot;&gt;&lt;script&gt;\""));
+        assert!(html.contains("name=\"username\" value=\"alice\""));
+
+        let c = attempt_cookie("t".into(), true);
+        assert_eq!(c.same_site(), Some(SameSite::None));
+        assert_eq!(c.secure(), Some(true));
+        assert_eq!(c.http_only(), Some(true));
+        assert_eq!(
+            attempt_cookie("t".into(), false).same_site(),
+            Some(SameSite::Lax)
+        );
+    }
+
+    /// A post-quantum token is larger than the default Rocket form limits.
+    #[test]
+    fn callback_accepts_a_large_posted_token() {
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            return;
+        };
+        std::env::set_var("VCSSTAR__DATABASE_URL", &url);
+        let config = vcsstar_core::Config::from_env().unwrap();
+        let app = App::new(config, vcsstar_db::pool(&url, 2).unwrap());
+        let figment = crate::http::with_limits(rocket::Config::figment());
+        let client =
+            Client::tracked(rocket::custom(figment).manage(app).mount("/", routes())).unwrap();
+        let response = client
+            .post("/auth/callback")
+            .header(ContentType::Form)
+            .body(format!("encrypted_token={}", "a".repeat(100_000)))
+            .dispatch();
+        // The handler ran: without the attempt cookie it asks for a new login.
+        assert_eq!(response.status(), Status::SeeOther);
+        assert!(response
+            .headers()
+            .get_one("Location")
+            .unwrap()
+            .contains("login%20attempt%20missing"));
     }
 
     #[test]

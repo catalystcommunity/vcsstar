@@ -283,6 +283,8 @@ diesel::table! {
         attestation_expires_at -> Nullable<Timestamptz>,
         created_at -> Timestamptz,
         revoked_at -> Nullable<Timestamptz>,
+        algorithm -> Text,
+        application_revoked_at -> Nullable<Timestamptz>,
     }
 }
 

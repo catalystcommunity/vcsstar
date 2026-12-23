@@ -33,7 +33,8 @@ server:
 linkkeys:
   # In-cluster TCP address of the domain linkkeys server (the `Rp` ops are TCP only).
   rpAddr: ""
-  # Comma-separated raw-Ed25519-SPKI SHA-256 fingerprints from `_linkkeys.<domain>` TXT.
+  # Comma-separated `fp=` values of the `_linkkeys.<domain>` TXT record. The
+  # RP server proves one of these keys on each connection.
   rpFingerprints: ""
   rpDomain: ""
   # Secret that holds SECRET_VCSSTAR__LINKKEYS_API_KEY. The deploy job writes it.

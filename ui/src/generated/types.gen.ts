@@ -111,13 +111,34 @@ export interface BeginLoginRequest {
   linkLocal?: boolean;
 }
 
+/**
+ * The sign-in request as a form POST to the identity provider. Post-quantum
+ * signatures make the request several KB long, which some proxies refuse in
+ * a URL.
+ */
+export interface LoginPost {
+  /**
+   * The form action.
+   */
+  action: string;
+  /**
+   * The form fields.
+   */
+  signedRequest: string;
+  username?: string;
+}
+
 export interface BeginLoginResponse {
+  /**
+   * The same request as a GET URL. Use `post` when it is present.
+   */
   redirectUrl: string;
   /**
    * Opaque attempt token; the browser carries it in an HttpOnly cookie.
    */
   attemptToken: string;
   expiresAt: Timestamp;
+  post?: LoginPost;
 }
 
 /**

@@ -91,11 +91,23 @@ BeginLoginRequest = {
     ;;; Bind the authenticated local account to the verified LinkKeys identity.
     ? link_local: bool
 }
+;;; The sign-in request as a form POST to the identity provider. Post-quantum
+;;; signatures make the request several KB long, which some proxies refuse in
+;;; a URL.
+LoginPost = {
+    ;;; The form action.
+    action: text,
+    ;;; The form fields.
+    signed_request: text,
+    ? username: text
+}
 BeginLoginResponse = {
+    ;;; The same request as a GET URL. Use `post` when it is present.
     redirect_url: text,
     ;;; Opaque attempt token; the browser carries it in an HttpOnly cookie.
     attempt_token: text,
-    expires_at: Timestamp
+    expires_at: Timestamp,
+    ? post: LoginPost
 }
 
 ;;; Browser login, step 2: the IDP callback.

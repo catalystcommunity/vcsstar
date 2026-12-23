@@ -278,8 +278,9 @@ impl AllowedSigners {
                 ));
             }
         }
-        // The instance's own keys sign merge commits; principal is the
-        // instance account.
+        // The instance's own Ed25519 keys sign merge commits; principal is
+        // the instance account. Its ML-DSA keys have no SSH form (the length
+        // check skips them).
         let mut instance: Vec<(String, String)> = Vec::new();
         for k in crate::instance_keys::load(conn)? {
             if let Ok(b) = <[u8; 32]>::try_from(k.public_key.as_slice()) {

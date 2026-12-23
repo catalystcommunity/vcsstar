@@ -35,7 +35,8 @@ They include `vcsstar-design.md`, `csilgen-usage.md`,
   instance`, never on a handle.
 - No RP keys or RP crypto in vcsstar: all RP operations go through the
   domain linkkeys server's `Rp` service. Dial it with our own TcpStream and
-  pinned rustls config, never `linkkeys_rpc_client::send_request`.
+  `linkkeys_rpc_client::BoundConnection`, never
+  `linkkeys_rpc_client::send_request`.
 - Refs live in Postgres with compare-and-swap. History lives in immutable
   segments in an S3-compatible bucket. Node disks are disposable caches.
 - Documentation follows ASD-STE100 Simplified Technical English.
@@ -69,10 +70,19 @@ helm/                    chart for the catalyst cluster
 
 - Browser pages are server-rendered by `vcsstard` (`/auth/login`,
   `/auth/callback`, `/auth/device`, `/auth/me`). The sign-in form is a
-  native POST. The attempt token rides an HttpOnly cookie scoped to
-  `/auth`; the session cookie is `vcsstar_session`.
+  native POST. The answer is a page that posts `signed_request` to the IDP
+  (`BeginLoginResponse.post`), and the IDP posts `encrypted_token` to
+  `/auth/callback`: post-quantum values are too large for a URL. The
+  attempt token rides an HttpOnly cookie scoped to `/auth` with
+  `SameSite=None; Secure`, because the callback is a cross-site POST (plain
+  HTTP gets `Lax`). `http::with_limits` sets the form limit. The session
+  cookie is `vcsstar_session`.
 - LinkKeys `Rp` ops go over TCP 4987 only, through
-  `vcsstar_core::linkkeys::TcpRpCaller`. When `VCSSTAR__LINKKEYS_RP_ADDR`
+  `vcsstar_core::linkkeys::TcpRpCaller`. It opens a
+  `linkkeys_rpc_client::BoundConnection`: the server proves a key from
+  `VCSSTAR__LINKKEYS_RP_FINGERPRINTS` (the `fp=` values of
+  `_linkkeys.<domain>`) before any request goes out. Update the overlay when
+  the domain changes its keys. When `VCSSTAR__LINKKEYS_RP_ADDR`
   is unset, LinkKeys login is disabled. Local password login and tokens still work.
 - `Rp/sign-request` requests the required `handle` claim and the optional
   `display_name` and `email` claims. LinkKeys 0.16.11 uses the application
@@ -80,6 +90,15 @@ helm/                    chart for the catalyst cluster
   application ID on that account to `vcsstar`. The login callback checks
   this ID in the verified assertion. The consent screen shows the display
   name of the application account.
+- Instance keys (`instance_keys.rs`, migration 35): three `ml_dsa_65`
+  application keys sign act-as scope sets. An `ed25519` key signs merge
+  commits, because SSH signatures have no ML-DSA. `ensure_enrolled` adds the
+  ML-DSA keys of an older instance with an Ed25519 quorum, then revokes the
+  Ed25519 application keys (`application_revoked_at`). Do not delete those
+  rows: they verify the merge commits in history.
+- LinkKeys refuses Ed25519 application keys after 2027-01-21. This stops
+  `vcsstar keys enroll` and `keys renew`, whose SSH keys are also the
+  application keys. They need a new attestation design before that date.
 - `Cargo.toml` pins `liblinkkeys` and `linkkeys-rpc-client` to the same
   LinkKeys release commit.
 - After `Rp/verify-assertion`, `login::complete` fetches the home domain's

@@ -10,7 +10,7 @@ use liblinkkeys::application_keys::{
     self as ak, ApplicationKeyRef, ApplicationSigner, InstanceRef,
 };
 use liblinkkeys::claims::ClaimSigner;
-use liblinkkeys::crypto::{fingerprint, generate_ed25519_keypair, SigningAlgorithm};
+use liblinkkeys::crypto::{fingerprint, generate_signing_keypair, SigningAlgorithm};
 use liblinkkeys::generated::types as lk;
 use liblinkkeys::generated::{self as g};
 use time::{Duration, OffsetDateTime};
@@ -31,11 +31,11 @@ struct Key {
 }
 
 fn key(id: &str) -> Key {
-    let (vk, sk) = generate_ed25519_keypair();
+    let (public, private) = generate_signing_keypair();
     Key {
         id: id.into(),
-        public: vk.as_bytes().to_vec(),
-        private: sk.to_bytes().to_vec(),
+        public,
+        private,
     }
 }
 
@@ -44,7 +44,7 @@ fn domain_public(k: &Key) -> lk::DomainPublicKey {
         key_id: k.id.clone(),
         public_key: k.public.clone(),
         fingerprint: fingerprint(&k.public),
-        algorithm: lk::KeyAlgorithm::Ed25519,
+        algorithm: lk::KeyAlgorithm::MlDsa65,
         key_usage: lk::KeyUsage::Sign,
         created_at: liblinkkeys::timestamp::parse_rfc3339("2026-01-01T00:00:00Z").unwrap(),
         expires_at: liblinkkeys::timestamp::parse_rfc3339("2030-01-01T00:00:00Z").unwrap(),
@@ -58,7 +58,7 @@ fn key_ref(k: &Key) -> ApplicationKeyRef {
     ApplicationKeyRef {
         key_id: k.id.clone(),
         key_usage: lk::KeyUsage::Sign,
-        algorithm: lk::KeyAlgorithm::Ed25519,
+        algorithm: lk::KeyAlgorithm::MlDsa65,
         public_key: k.public.clone(),
         fingerprint: fingerprint(&k.public),
         created_at: liblinkkeys::timestamp::parse_rfc3339("2026-01-01T00:00:00Z").unwrap(),
@@ -107,7 +107,7 @@ impl RpCaller for FakeRp {
                 let signer = ClaimSigner {
                     domain: DOMAIN,
                     key_id: &self.domain.id,
-                    algorithm: SigningAlgorithm::Ed25519,
+                    algorithm: SigningAlgorithm::MlDsa65,
                     private_key_bytes: &self.domain.private,
                 };
                 let atts = self
@@ -183,7 +183,9 @@ fn act_as_credential_becomes_a_scoped_bearer_once() {
     vcsstar_db::run_migrations(&mut db.get().unwrap()).unwrap();
     let domain = key("dom-1");
     let domain_key_for_signing = (domain.id.clone(), domain.private.clone());
+    let dom_pub = domain_public(&domain);
     let grantee_keys = vec![key("g-1"), key("g-2")];
+    let gref = key_ref(&grantee_keys[0]);
     let (gk_id, gk_priv) = (grantee_keys[0].id.clone(), grantee_keys[0].private.clone());
     let grantee_instance = "agent-box-1".to_string();
     let rp = FakeRp {
@@ -218,6 +220,7 @@ fn act_as_credential_becomes_a_scoped_bearer_once() {
                 ik::key_id.eq(&k.id),
                 ik::instance_id.eq(&instance_id),
                 ik::role.eq(role),
+                ik::algorithm.eq("ml_dsa_65"),
                 ik::public_key.eq(&k.public),
                 ik::private_sealed.eq(vcsstar_core::mirror::cred::seal(
                     &app,
@@ -290,23 +293,13 @@ fn act_as_credential_becomes_a_scoped_bearer_once() {
         &[ClaimSigner {
             domain: DOMAIN,
             key_id: &domain_key_for_signing.0,
-            algorithm: SigningAlgorithm::Ed25519,
+            algorithm: SigningAlgorithm::MlDsa65,
             private_key_bytes: &domain_key_for_signing.1,
         }],
     )
     .unwrap();
 
     // Sanity: the pieces verify on their own before the audience checklist.
-    let dom_pub = domain_public(&Key {
-        id: domain_key_for_signing.0.clone(),
-        public: {
-            let sk = ed25519_dalek::SigningKey::from_bytes(
-                domain_key_for_signing.1.as_slice().try_into().unwrap(),
-            );
-            sk.verifying_key().as_bytes().to_vec()
-        },
-        private: domain_key_for_signing.1.clone(),
-    });
     aa::verify_grant_signature(&signed_grant, std::slice::from_ref(&dom_pub))
         .expect("grant signature verifies");
     let instance_ref = InstanceRef {
@@ -314,23 +307,6 @@ fn act_as_credential_becomes_a_scoped_bearer_once() {
         subject_domain: DOMAIN,
         application_id: "agent-cli",
         instance_id: &grantee_instance,
-    };
-    let gref = ApplicationKeyRef {
-        key_id: gk_id.clone(),
-        key_usage: lk::KeyUsage::Sign,
-        algorithm: lk::KeyAlgorithm::Ed25519,
-        public_key: ed25519_dalek::SigningKey::from_bytes(gk_priv.as_slice().try_into().unwrap())
-            .verifying_key()
-            .as_bytes()
-            .to_vec(),
-        fingerprint: String::new(),
-        created_at: liblinkkeys::timestamp::parse_rfc3339("2026-01-01T00:00:00Z").unwrap(),
-        expires_at: liblinkkeys::timestamp::parse_rfc3339("2030-01-01T00:00:00Z").unwrap(),
-        revoked_at: None,
-    };
-    let gref = ApplicationKeyRef {
-        fingerprint: fingerprint(&gref.public_key),
-        ..gref
     };
     let att = ak::build_attestation(
         &instance_ref,
@@ -343,7 +319,7 @@ fn act_as_credential_becomes_a_scoped_bearer_once() {
         &[ClaimSigner {
             domain: DOMAIN,
             key_id: &domain_key_for_signing.0,
-            algorithm: SigningAlgorithm::Ed25519,
+            algorithm: SigningAlgorithm::MlDsa65,
             private_key_bytes: &domain_key_for_signing.1,
         }],
     )
@@ -372,7 +348,7 @@ fn act_as_credential_becomes_a_scoped_bearer_once() {
         instance_id: &grantee_instance,
         signer: ApplicationSigner {
             key_id: &gk_id,
-            algorithm: SigningAlgorithm::Ed25519,
+            algorithm: SigningAlgorithm::MlDsa65,
             private_key_bytes: &gk_priv,
         },
     };
