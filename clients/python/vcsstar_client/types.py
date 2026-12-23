@@ -395,10 +395,42 @@ class BeginLoginRequest:
 
 
 @dataclass
+class LoginPost:
+    action: str
+    signed_request: str
+    username: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'action') and self.action is not None:
+            result['action'] = self.action
+        if hasattr(self, 'signed_request') and self.signed_request is not None:
+            result['signed_request'] = self.signed_request
+        if hasattr(self, 'username') and self.username is not None:
+            result['username'] = self.username
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'LoginPost':
+        """Create instance from dictionary."""
+        return cls(action=data.get('action'), signed_request=data.get('signed_request'), username=data.get('username'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'LoginPost':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
 class BeginLoginResponse:
     redirect_url: str
     attempt_token: str
     expires_at: Timestamp
+    post: Optional[LoginPost] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -408,12 +440,14 @@ class BeginLoginResponse:
             result['attempt_token'] = self.attempt_token
         if hasattr(self, 'expires_at') and self.expires_at is not None:
             result['expires_at'] = self.expires_at
+        if hasattr(self, 'post') and self.post is not None:
+            result['post'] = self.post.to_dict()
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'BeginLoginResponse':
         """Create instance from dictionary."""
-        return cls(redirect_url=data.get('redirect_url'), attempt_token=data.get('attempt_token'), expires_at=data.get('expires_at'))
+        return cls(redirect_url=data.get('redirect_url'), attempt_token=data.get('attempt_token'), expires_at=data.get('expires_at'), post=(None if data.get('post') is None else LoginPost.from_dict(data['post'])))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

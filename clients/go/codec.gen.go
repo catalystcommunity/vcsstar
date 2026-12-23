@@ -1384,16 +1384,84 @@ func DecodeBeginLoginRequest(csilData []byte) (BeginLoginRequest, error) {
 	return csilDecBeginLoginRequest(csilRoot)
 }
 
+// csilEncLoginPost builds the canonical CBOR value tree for a LoginPost.
+func csilEncLoginPost(csilV LoginPost, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	csilEntries := make(cborMap, 0, 3)
+	csilEntries = append(csilEntries, cborEntry{cborText("action"), cborText(csilV.Action)})
+	if csilV.Username != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("username"), cborText((*csilV.Username))})
+	}
+	csilEntries = append(csilEntries, cborEntry{cborText("signed_request"), cborText(csilV.SignedRequest)})
+	return csilEntries, nil
+}
+
+// csilDecLoginPost reconstructs a LoginPost from a decoded CBOR value tree.
+func csilDecLoginPost(csilRoot cborValue) (LoginPost, error) {
+	var csilOut LoginPost
+	{
+		csilField, csilErr := cborRequire(csilRoot, "action")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Action = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "signed_request")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.SignedRequest = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "username"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Username = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeLoginPost encodes a LoginPost to canonical CSIL CBOR bytes.
+func EncodeLoginPost(csilV LoginPost) ([]byte, error) {
+	return cborEncodeE(csilEncLoginPost(csilV, 0))
+}
+
+// DecodeLoginPost decodes canonical CSIL CBOR bytes into a LoginPost.
+func DecodeLoginPost(csilData []byte) (LoginPost, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero LoginPost
+		return csilZero, csilErr
+	}
+	return csilDecLoginPost(csilRoot)
+}
+
 // csilEncBeginLoginResponse builds the canonical CBOR value tree for a BeginLoginResponse.
 func csilEncBeginLoginResponse(csilV BeginLoginResponse, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
-	csilEntries := make(cborMap, 0, 3)
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 4)
+	if csilV.Post != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("post"), csilE.val(csilEncLoginPost((*csilV.Post), csilDepth+1))})
+	}
 	csilEntries = append(csilEntries, cborEntry{cborText("expires_at"), cborInt(csilV.ExpiresAt)})
 	csilEntries = append(csilEntries, cborEntry{cborText("redirect_url"), cborText(csilV.RedirectUrl)})
 	csilEntries = append(csilEntries, cborEntry{cborText("attempt_token"), cborText(csilV.AttemptToken)})
-	return csilEntries, nil
+	return csilE.result(csilEntries)
 }
 
 // csilDecBeginLoginResponse reconstructs a BeginLoginResponse from a decoded CBOR value tree.
@@ -1434,6 +1502,13 @@ func csilDecBeginLoginResponse(csilRoot cborValue) (BeginLoginResponse, error) {
 			return csilOut, csilErr
 		}
 		csilOut.ExpiresAt = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "post"); csilOk {
+		csilVal, csilErr := (csilDecLoginPost)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Post = &csilVal
 	}
 	return csilOut, nil
 }

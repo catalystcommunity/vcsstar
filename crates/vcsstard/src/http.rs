@@ -384,6 +384,14 @@ impl rocket::fairing::Fairing for AccessLog {
     }
 }
 
+/// Body limits: a whole RPC frame, and a login callback form with a
+/// post-quantum sealed token (the Rocket default is 32 KiB).
+pub(crate) fn with_limits(figment: rocket::figment::Figment) -> rocket::figment::Figment {
+    figment
+        .merge(("limits.bytes", vcsstar_transport::MAX_FRAME as u64))
+        .merge(("limits.form", 256 * 1024))
+}
+
 pub fn serve(
     app: App,
     dispatcher: Arc<dyn Dispatcher>,
@@ -395,10 +403,9 @@ pub fn serve(
         .rsplit_once(':')
         .map(|(h, p)| (h.to_string(), p.parse::<u16>().unwrap_or(8080)))
         .unwrap_or_else(|| ("127.0.0.1".into(), 8080));
-    let figment = rocket::Config::figment()
+    let figment = with_limits(rocket::Config::figment())
         .merge(("address", host))
         .merge(("port", port))
-        .merge(("limits.bytes", vcsstar_transport::MAX_FRAME as u64))
         .merge(("shutdown.ctrlc", false))
         .merge(("keep_alive", app.config.http_keep_alive_s))
         // Has no effect: the tracing-log bridge holds the process logger

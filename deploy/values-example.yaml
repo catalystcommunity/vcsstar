@@ -17,7 +17,7 @@ server:
 linkkeys:
   rpAddr: "linkkeys.linkkeys.svc.cluster.local:4987"
   # From `dig TXT _linkkeys.example.com`.
-  rpFingerprints: "<sha256 hex of each RP certificate, comma separated>"
+  rpFingerprints: "<each fp= value, comma separated>"
   rpDomain: "example.com"
   existingSecret: "vcsstar-linkkeys"
 

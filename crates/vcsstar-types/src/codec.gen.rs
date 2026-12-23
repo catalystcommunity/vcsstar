@@ -1074,11 +1074,67 @@ pub fn decode_begin_login_request(csil_data: &[u8]) -> Result<BeginLoginRequest,
     csil_dec_begin_login_request(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a LoginPost.
+fn csil_enc_login_post(csil_v: &LoginPost) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    csil_entries.push((cbor_text("action"), cbor_text(&csil_v.action)));
+    if let Some(csil_inner) = &csil_v.username {
+        csil_entries.push((cbor_text("username"), cbor_text(csil_inner)));
+    }
+    csil_entries.push((
+        cbor_text("signed_request"),
+        cbor_text(&csil_v.signed_request),
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a LoginPost from a decoded CBOR value tree.
+fn csil_dec_login_post(csil_root: &CsilCborValue) -> Result<LoginPost, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let action = {
+        let csil_field = cbor_require(csil_root, "action")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let signed_request = {
+        let csil_field = cbor_require(csil_root, "signed_request")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let username = match cbor_map_get(csil_root, "username") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(LoginPost {
+        action,
+        signed_request,
+        username,
+    })
+}
+
+/// Encode a LoginPost to canonical CSIL CBOR bytes.
+pub fn encode_login_post(csil_v: &LoginPost) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_login_post(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a LoginPost.
+pub fn decode_login_post(csil_data: &[u8]) -> Result<LoginPost, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_login_post(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a BeginLoginResponse.
 fn csil_enc_begin_login_response(
     csil_v: &BeginLoginResponse,
 ) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(4);
+    if let Some(csil_inner) = &csil_v.post {
+        csil_entries.push((cbor_text("post"), csil_enc_login_post(csil_inner)?));
+    }
     csil_entries.push((cbor_text("expires_at"), cbor_int(csil_v.expires_at)));
     csil_entries.push((cbor_text("redirect_url"), cbor_text(&csil_v.redirect_url)));
     csil_entries.push((cbor_text("attempt_token"), cbor_text(&csil_v.attempt_token)));
@@ -1105,10 +1161,18 @@ fn csil_dec_begin_login_response(
         let csil_decode = cbor_as_i64;
         csil_decode(csil_field)?
     };
+    let post = match cbor_map_get(csil_root, "post") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_login_post;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(BeginLoginResponse {
         redirect_url,
         attempt_token,
         expires_at,
+        post,
     })
 }
 

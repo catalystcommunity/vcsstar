@@ -1,26 +1,21 @@
 //! Client for the domain linkkeys server's `Rp` service over CSIL-RPC on
-//! TCP with pinned TLS. vcsstar holds no RP keys; every RP operation is
+//! TCP with a channel binding to the pinned domain keys. vcsstar holds no RP keys; every RP operation is
 //! delegated here. Do not use `linkkeys_rpc_client::send_request`: it
 //! refuses private addresses, and the RP server is an in-cluster Service.
 
-use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::Arc;
 use std::time::Duration;
 
-use csilgen_transport::carrier::StreamCarrier;
-use csilgen_transport::rpc::RpcClient;
 use liblinkkeys::generated::types as lk;
 use liblinkkeys::generated::{
     decode_rp_decrypt_response, decode_rp_sign_response, decode_rp_verify_response,
     decode_user_info, encode_rp_decrypt_request, encode_rp_sign_request,
     encode_rp_user_info_request, encode_rp_verify_request,
 };
+use linkkeys_rpc_client::BoundConnection;
 
 use crate::config::LinkKeysConfig;
 use crate::{Code, Error};
-
-const MAX_FRAME: usize = 1024 * 1024;
 
 /// The seam between the login flow and the network, so tests can fake the RP.
 pub trait RpCaller: Send + Sync {
@@ -43,13 +38,13 @@ pub trait RpCaller: Send + Sync {
     }
 }
 
-/// Real caller: one TLS connection per call, pinned to the RP server's
-/// raw-Ed25519-SPKI fingerprints, API key in the envelope `auth` field.
+/// Real caller: one connection per call. The server proves its domain with a
+/// channel binding signed by one of the pinned `fp=` keys before any request
+/// goes out; the API key travels in the envelope `auth` field.
 pub struct TcpRpCaller {
     address: String,
     fingerprints: Vec<String>,
     api_key: String,
-    tls: Arc<rustls::ClientConfig>,
 }
 
 impl TcpRpCaller {
@@ -70,13 +65,10 @@ impl TcpRpCaller {
                 "LinkKeys RP fingerprints are not configured",
             ));
         }
-        let tls = linkkeys_rpc_client::tls::client_config(cfg.rp_fingerprints.clone(), None)
-            .map_err(|e| Error::new(Code::Internal, format!("rp tls config: {e}")))?;
         Ok(Self {
             address,
             fingerprints: cfg.rp_fingerprints.clone(),
             api_key,
-            tls,
         })
     }
 
@@ -100,24 +92,6 @@ impl TcpRpCaller {
     }
 }
 
-/// `StreamOwned` implements Read and Write; the newtype keeps the carrier's
-/// type parameter local to this module.
-struct Pinned(rustls::StreamOwned<rustls::ClientConnection, TcpStream>);
-
-impl Read for Pinned {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
-    }
-}
-impl Write for Pinned {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.write(buf)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()
-    }
-}
-
 impl RpCaller for TcpRpCaller {
     fn call(&self, op: &str, payload: Vec<u8>) -> Result<Vec<u8>, Error> {
         self.call_service("Rp", op, payload, true)
@@ -130,29 +104,16 @@ impl RpCaller for TcpRpCaller {
         payload: Vec<u8>,
         with_api_key: bool,
     ) -> Result<Vec<u8>, Error> {
-        let host = linkkeys_rpc_client::extract_hostname(&self.address).to_string();
-        let name = rustls::pki_types::ServerName::try_from(host)
-            .map_err(|e| Error::new(Code::Internal, format!("rp server name: {e}")))?;
-        let conn = rustls::ClientConnection::new(Arc::clone(&self.tls), name)
-            .map_err(|e| Error::new(Code::Internal, format!("rp tls: {e}")))?;
-        let stream = rustls::StreamOwned::new(conn, self.connect()?);
-        let carrier = StreamCarrier::with_max_frame(Pinned(stream), MAX_FRAME)
-            .map_err(|e| Error::new(Code::Internal, format!("rp carrier: {e}")))?;
-        let mut client = RpcClient::new(carrier, false);
-        let auth = with_api_key.then(|| self.api_key.clone());
-        let reply = client
-            .call(service, op, payload, auth)
-            .map_err(|e| Error::new(Code::Unavailable, format!("{service}/{op}: {e}")))?;
-        if reply.status != csilgen_transport::conventions::Status::Ok {
-            return Err(Error::new(
-                Code::Unavailable,
-                format!(
-                    "rp {op}: transport status {:?}: {}",
-                    reply.status,
-                    reply.error.unwrap_or_default()
-                ),
-            ));
-        }
+        let failed = |e| Error::new(Code::Unavailable, format!("{service}/{op}: {e}"));
+        let mut conn = BoundConnection::open(
+            self.connect()?,
+            linkkeys_rpc_client::extract_hostname(&self.address),
+            &self.fingerprints,
+            None,
+        )
+        .map_err(failed)?;
+        let auth = with_api_key.then_some(self.api_key.as_str());
+        let reply = conn.call(service, op, payload, auth).map_err(failed)?;
         if reply.variant.as_deref() == Some("RpError") {
             let error = liblinkkeys::generated::decode_rp_error(&reply.payload).map_err(|e| {
                 Error::new(Code::Unavailable, format!("rp {op}: invalid RpError: {e}"))
@@ -162,18 +123,16 @@ impl RpCaller for TcpRpCaller {
                 format!("rp {op}: {}: {}", error.code.as_str(), error.message),
             ));
         }
-        if reply.variant.as_deref() == Some("ServiceError")
-            || reply
-                .variant
-                .as_deref()
-                .is_some_and(|v| v.ends_with("Error"))
+        if reply
+            .variant
+            .as_deref()
+            .is_some_and(|v| v.ends_with("Error"))
         {
             return Err(Error::new(
                 Code::Unavailable,
                 format!("rp {op} failed ({})", reply.variant.unwrap_or_default()),
             ));
         }
-        let _ = &self.fingerprints;
         Ok(reply.payload)
     }
 }
@@ -184,15 +143,18 @@ pub fn requested_claims() -> lk::ClaimRequest {
         required: vec![lk::RequestedClaim {
             claim_type: "handle".into(),
             datatype: lk::ClaimValueType::Text,
+            verified_by: None,
         }],
         optional: vec![
             lk::RequestedClaim {
                 claim_type: "display_name".into(),
                 datatype: lk::ClaimValueType::Text,
+                verified_by: None,
             },
             lk::RequestedClaim {
                 claim_type: "email".into(),
                 datatype: lk::ClaimValueType::Text,
+                verified_by: None,
             },
         ],
     }
@@ -398,11 +360,16 @@ fn resolve_apis_https(domain: &str) -> Option<String> {
         .flatten()
 }
 
-/// The IDP authorize URL the browser is sent to.
+/// The IDP authorize endpoint, the action of the sign-in form POST.
+pub fn authorize_action(base: &str) -> String {
+    format!("{}/auth/authorize", base.trim_end_matches('/'))
+}
+
+/// The IDP authorize endpoint with the request in the query string.
 pub fn authorize_url(base: &str, signed_request: &str, username: &str) -> String {
-    let base = base.trim_end_matches('/');
     format!(
-        "{base}/auth/authorize?signed_request={}&username={}",
+        "{}?signed_request={}&username={}",
+        authorize_action(base),
         urlencode(signed_request),
         urlencode(username)
     )

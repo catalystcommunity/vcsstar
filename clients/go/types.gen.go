@@ -82,11 +82,19 @@ type BeginLoginRequest struct {
 	LinkLocal      *bool   `json:"link_local,omitempty" yaml:"link_local,omitempty"`
 }
 
+// LoginPost represents a structured data type
+type LoginPost struct {
+	Action        string  `json:"action" yaml:"action"`
+	SignedRequest string  `json:"signed_request" yaml:"signed_request"`
+	Username      *string `json:"username,omitempty" yaml:"username,omitempty"`
+}
+
 // BeginLoginResponse represents a structured data type
 type BeginLoginResponse struct {
-	RedirectUrl  string    `json:"redirect_url" yaml:"redirect_url"`
-	AttemptToken string    `json:"attempt_token" yaml:"attempt_token"`
-	ExpiresAt    Timestamp `json:"expires_at" yaml:"expires_at"`
+	RedirectUrl  string     `json:"redirect_url" yaml:"redirect_url"`
+	AttemptToken string     `json:"attempt_token" yaml:"attempt_token"`
+	ExpiresAt    Timestamp  `json:"expires_at" yaml:"expires_at"`
+	Post         *LoginPost `json:"post,omitempty" yaml:"post,omitempty"`
 }
 
 // CompleteLoginRequest represents a structured data type

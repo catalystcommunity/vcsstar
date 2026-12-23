@@ -98,7 +98,7 @@ pub fn save(store: &KeyStore) -> Result<()> {
 }
 
 /// Home-domain endpoint discovery: `_linkkeys_apis.<domain>` for the TCP
-/// address and `_linkkeys.<domain>` for the TLS fingerprints.
+/// address and `_linkkeys.<domain>` for the domain key fingerprints.
 pub struct HomeDomain {
     pub server: String,
     pub fingerprints: Vec<String>,
@@ -184,7 +184,7 @@ impl Home<'_> {
     ) -> Result<Vec<u8>> {
         linkkeys_rpc_client::send_request(
             self.server,
-            self.fingerprints.to_vec(),
+            self.fingerprints,
             None,
             service,
             op,

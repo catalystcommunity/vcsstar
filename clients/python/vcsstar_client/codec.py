@@ -871,8 +871,40 @@ def _begin_login_request_from_cbor(data: bytes) -> "BeginLoginRequest":
 BeginLoginRequest.to_cbor = _begin_login_request_to_cbor
 BeginLoginRequest.from_cbor = staticmethod(_begin_login_request_from_cbor)
 
+def _encode_login_post_value(v: "LoginPost") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["action"] = v.action
+    csil_x = v.username
+    if csil_x is not None:
+        csil_m["username"] = csil_x
+    csil_m["signed_request"] = v.signed_request
+    return csil_m
+
+def _decode_login_post_value(tree: Any) -> "LoginPost":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return LoginPost(
+        action=_csil_expect_text(tree["action"]),
+        signed_request=_csil_expect_text(tree["signed_request"]),
+        username=(None if tree.get("username") is None else _csil_expect_text(tree["username"])),
+    )
+
+
+def _login_post_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_login_post_value(self))
+
+
+def _login_post_from_cbor(data: bytes) -> "LoginPost":
+    return _decode_login_post_value(cbor_decode(data))
+
+
+LoginPost.to_cbor = _login_post_to_cbor
+LoginPost.from_cbor = staticmethod(_login_post_from_cbor)
+
 def _encode_begin_login_response_value(v: "BeginLoginResponse") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
+    csil_x = v.post
+    if csil_x is not None:
+        csil_m["post"] = _encode_login_post_value(csil_x)
     csil_m["expires_at"] = v.expires_at
     csil_m["redirect_url"] = v.redirect_url
     csil_m["attempt_token"] = v.attempt_token
@@ -884,6 +916,7 @@ def _decode_begin_login_response_value(tree: Any) -> "BeginLoginResponse":
         redirect_url=_csil_expect_text(tree["redirect_url"]),
         attempt_token=_csil_expect_text(tree["attempt_token"]),
         expires_at=_csil_expect_int(tree["expires_at"]),
+        post=(None if tree.get("post") is None else _decode_login_post_value(tree["post"])),
     )
 
 

@@ -174,7 +174,7 @@ pub struct GithubAppConfig {
 pub struct LinkKeysConfig {
     /// `host:port` of the domain linkkeys server's TCP CSIL port (in-cluster).
     pub rp_addr: Option<String>,
-    /// Raw Ed25519 SPKI SHA-256 fingerprints, comma separated.
+    /// The `fp=` values of `_linkkeys.<domain>`, comma separated.
     pub rp_fingerprints: Vec<String>,
     /// The RP server's own domain; assertions are audience-checked against it.
     pub rp_domain: Option<String>,

@@ -31,7 +31,7 @@ struct HomeKey {
 
 impl HomeKey {
     fn new() -> Self {
-        let (public, private) = generate_keypair(SigningAlgorithm::Ed25519);
+        let (public, private) = generate_keypair(SigningAlgorithm::MlDsa65);
         Self { public, private }
     }
 
@@ -41,7 +41,7 @@ impl HomeKey {
             key_id: "k1".into(),
             public_key: self.public.clone(),
             fingerprint: fingerprint(&self.public),
-            algorithm: lk::KeyAlgorithm::Ed25519,
+            algorithm: lk::KeyAlgorithm::MlDsa65,
             key_usage: lk::KeyUsage::Sign,
             created_at: now - time::Duration::days(1),
             expires_at: now + time::Duration::days(1),
@@ -66,7 +66,7 @@ impl HomeKey {
             &[ClaimSigner {
                 domain: HOME,
                 key_id: "k1",
-                algorithm: SigningAlgorithm::Ed25519,
+                algorithm: SigningAlgorithm::MlDsa65,
                 private_key_bytes: &self.private,
             }],
         )
@@ -232,6 +232,10 @@ fn browser_login_round_trip() {
         .redirect_url
         .contains("/auth/authorize?signed_request=signed%3A"));
     assert!(begun.redirect_url.ends_with("&username=alice"));
+    let post = begun.post.as_ref().expect("form post");
+    assert!(post.action.starts_with("https://") && post.action.ends_with("/auth/authorize"));
+    assert!(post.signed_request.starts_with("signed:"));
+    assert_eq!(post.username.as_deref(), Some("alice"));
 
     let retry = login::retry_context(&app, &begun.attempt_token)
         .unwrap()

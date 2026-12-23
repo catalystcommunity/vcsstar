@@ -383,12 +383,29 @@ flowchart LR
 ```
 
 Identity keys use `user_id@domain`. The home domain records consent for each
-application. In LinkKeys 0.16.11, set the application ID on the account
-that owns the RP API key to `vcsstar`. Login, instance keys, and act-as
-grants use this ID. A linked GitHub
+application. Set the application ID on the LinkKeys account that owns the
+RP API key to `vcsstar`. Login, instance keys, and act-as grants use this
+ID. A linked GitHub
 account makes vcsstar act on GitHub as that person; an unlinked actor's
 work goes through one of the instance's GitHub Apps, then the
 organization's credential. GitHub accounts without a link appear as shadow identities.
+
+LinkKeys uses post-quantum cryptography from release 0.17.0. The LinkKeys
+server proves its domain key on each TCP connection before vcsstar sends a
+request. `linkkeys.rpFingerprints` holds the `fp=` values of the domain. The
+browser carries the signed request and the sealed token in form posts,
+because they are too large for a URL. The login cookie uses
+`SameSite=None; Secure`, so browser sign-in needs HTTPS.
+
+Each instance has three ML-DSA-65 application keys for act-as scope sets.
+OpenSSH cannot sign with ML-DSA, so an Ed25519 key signs merge commits. An
+older instance adds its ML-DSA keys at startup, and then revokes its Ed25519
+application keys at the home domain. It keeps those keys for commit
+signatures.
+
+Developer keys from `vcsstar keys enroll` are Ed25519 application keys.
+LinkKeys does not accept them after 2027-01-21. SSH keys that are registered
+without an attestation continue to work.
 
 Local accounts are created by instance admins. They use salted Argon2id
 password hashes and the same session and device-token flow as LinkKeys.

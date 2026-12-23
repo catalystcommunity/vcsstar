@@ -81,10 +81,18 @@ pub struct BeginLoginRequest {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct LoginPost {
+    pub action: String,
+    pub signed_request: String,
+    pub username: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BeginLoginResponse {
     pub redirect_url: String,
     pub attempt_token: String,
     pub expires_at: Timestamp,
+    pub post: Option<LoginPost>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

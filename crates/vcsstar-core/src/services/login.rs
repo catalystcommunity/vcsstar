@@ -21,7 +21,8 @@ use vcsstar_db::schema::{api_tokens, device_logins, identities, pending_logins, 
 use vcsstar_db::DbConn;
 use vcsstar_types::{
     ApiToken, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, CompleteLoginRequest,
-    DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, Ok as WireOk, Session,
+    DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, LoginPost,
+    Ok as WireOk, Session,
 };
 
 use crate::linkkeys::{self, check_assertion};
@@ -76,6 +77,11 @@ pub fn begin(app: &App, ctx: &ReqCtx, req: BeginLoginRequest) -> Result<BeginLog
     let base = linkkeys::browser_base(&input.domain);
     let redirect_url =
         linkkeys::authorize_url(&base, &signed, input.username.as_deref().unwrap_or(""));
+    let post = LoginPost {
+        action: linkkeys::authorize_action(&base),
+        signed_request: signed,
+        username: input.username.clone(),
+    };
 
     let attempt_token = tokens::new_secret(ATTEMPT_PREFIX);
     let expires_at = OffsetDateTime::now_utc() + Duration::minutes(LOGIN_TTL_MINUTES);
@@ -120,6 +126,7 @@ pub fn begin(app: &App, ctx: &ReqCtx, req: BeginLoginRequest) -> Result<BeginLog
         redirect_url,
         attempt_token,
         expires_at: to_ms(expires_at),
+        post: Some(post),
     })
 }
 
@@ -143,7 +150,7 @@ pub fn retry_context(app: &App, attempt_token: &str) -> Result<Option<LoginRetry
     .optional()?)
 }
 
-/// Step 2. The IDP redirected back with `encrypted_token`; the attempt token
+/// Step 2. The IDP sent the browser back with `encrypted_token`; the attempt token
 /// came back in the browser's cookie.
 pub fn complete(app: &App, ctx: &ReqCtx, req: CompleteLoginRequest) -> Result<Session, Error> {
     app.limiter.take(
@@ -715,7 +722,7 @@ mod tests {
     }
 
     fn domain(name: &'static str, key_id: &'static str) -> Domain {
-        let (public, private) = generate_keypair(SigningAlgorithm::Ed25519);
+        let (public, private) = generate_keypair(SigningAlgorithm::MlDsa65);
         let now = OffsetDateTime::now_utc();
         Domain {
             name,
@@ -724,7 +731,7 @@ mod tests {
                 key_id: key_id.into(),
                 fingerprint: fingerprint(&public),
                 public_key: public,
-                algorithm: lk::KeyAlgorithm::Ed25519,
+                algorithm: lk::KeyAlgorithm::MlDsa65,
                 key_usage: lk::KeyUsage::Sign,
                 created_at: now - Duration::days(1),
                 expires_at: now + Duration::days(1),
@@ -751,7 +758,7 @@ mod tests {
             &[ClaimSigner {
                 domain: d.name,
                 key_id: d.key_id,
-                algorithm: SigningAlgorithm::Ed25519,
+                algorithm: SigningAlgorithm::MlDsa65,
                 private_key_bytes: &d.private,
             }],
         )

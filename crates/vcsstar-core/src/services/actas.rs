@@ -7,7 +7,6 @@
 use diesel::prelude::*;
 use liblinkkeys::act_as as aa;
 use liblinkkeys::application_keys::{self as ak, ApplicationKeyRef, InstanceRef};
-use liblinkkeys::crypto::SigningAlgorithm;
 use liblinkkeys::generated::types as lk;
 use liblinkkeys::generated::{self as g};
 use sha2::Digest;
@@ -106,7 +105,7 @@ pub fn scope_set(
         .iter()
         .map(|k| ak::ApplicationSigner {
             key_id: &k.key_id,
-            algorithm: SigningAlgorithm::Ed25519,
+            algorithm: k.algorithm,
             private_key_bytes: &k.seed,
         })
         .collect();
@@ -128,20 +127,22 @@ fn own_key_refs(
     instance: &str,
 ) -> Result<Vec<ApplicationKeyRef>, Error> {
     let _ = app;
-    Ok(instance_keys::load(conn)?
+    instance_keys::load(conn)?
         .into_iter()
-        .filter(|k| k.instance_id == instance)
-        .map(|k| ApplicationKeyRef {
-            key_id: k.key_id,
-            key_usage: ak::KEY_USAGE_SIGN,
-            algorithm: lk::KeyAlgorithm::Ed25519,
-            fingerprint: liblinkkeys::crypto::fingerprint(&k.public_key),
-            public_key: k.public_key,
-            created_at: k.created_at,
-            expires_at: k.created_at + Duration::days(365),
-            revoked_at: k.revoked_at,
+        .filter(|k| k.instance_id == instance && k.was_application_key())
+        .map(|k| {
+            Ok(ApplicationKeyRef {
+                key_usage: ak::KEY_USAGE_SIGN,
+                algorithm: k.algorithm()?.key_algorithm(),
+                fingerprint: liblinkkeys::crypto::fingerprint(&k.public_key),
+                key_id: k.key_id,
+                public_key: k.public_key,
+                created_at: k.created_at,
+                expires_at: k.created_at + Duration::days(365),
+                revoked_at: k.application_revoked_at.or(k.revoked_at),
+            })
         })
-        .collect())
+        .collect()
 }
 
 fn rp_domain_keys(app: &App, domain: &str) -> Result<Vec<lk::DomainPublicKey>, Error> {
