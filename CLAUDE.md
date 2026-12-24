@@ -96,9 +96,10 @@ helm/                    chart for the catalyst cluster
   ML-DSA keys of an older instance with an Ed25519 quorum, then revokes the
   Ed25519 application keys (`application_revoked_at`). Do not delete those
   rows: they verify the merge commits in history.
-- LinkKeys refuses Ed25519 application keys after 2027-01-21. This stops
-  `vcsstar keys enroll` and `keys renew`, whose SSH keys are also the
-  application keys. They need a new attestation design before that date.
+- Developer SSH keys are not application keys. An ML-DSA application key of
+  the developer signs an `SshKeyStatement`, and the SSH key signs it too
+  (`SshKeyVoucher`; signature inputs in `vcsstar_transport::ssh_voucher`).
+  `Auth/register-key` refuses LinkKeys coordinates without a voucher.
 - `Cargo.toml` pins `liblinkkeys` and `linkkeys-rpc-client` to the same
   LinkKeys release commit.
 - After `Rp/verify-assertion`, `login::complete` fetches the home domain's
@@ -201,11 +202,14 @@ helm/                    chart for the catalyst cluster
 - Signatures: `AllowedSigners::build` writes every registered signing key
   as `user_id@domain namespaces="git" <key>`; `git verify-commit --raw`
   does the check. Status `verified` needs a key attested at commit time.
-- `vcsstar keys enroll --api-key-file F` makes auth, signing, and quorum
-  keys, enrolls at the home domain (`Account/enroll-application-instance`),
-  and registers them with `Auth/register-key`; the server verifies through
-  `Rp/resolve-application-keys`. `keys renew`, `keys status`,
-  `keys revoke`, `keys git-config`. State: `$XDG_CONFIG_HOME/vcsstar/keys.json`.
+- `vcsstar keys enroll --api-key-file F` makes three ML-DSA application keys,
+  enrolls them at the home domain (`Account/enroll-application-instance`),
+  makes the auth and signing SSH keys, and registers those with vouchers
+  (`Auth/register-key`); the server gets the application key through
+  `Rp/resolve-application-keys`. Run it again to finish a failed run or to
+  replace a revoked SSH key. `keys renew`, `keys status`, `keys revoke`,
+  `keys git-config`. State: `$XDG_CONFIG_HOME/vcsstar/keys.json`, seeds in
+  `application-keys/` next to it.
 - `vcsstar git-credential` is the credential helper; `vcsstar repo clone`
   installs it for the clone.
 

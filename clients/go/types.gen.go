@@ -241,14 +241,34 @@ type SshKeyInfo struct {
 	CreatedAt     Timestamp  `json:"created_at" yaml:"created_at"`
 }
 
+// SshKeyStatement represents a structured data type
+type SshKeyStatement struct {
+	SubjectUserId string    `json:"subject_user_id" yaml:"subject_user_id"`
+	SubjectDomain string    `json:"subject_domain" yaml:"subject_domain"`
+	ApplicationId string    `json:"application_id" yaml:"application_id"`
+	InstanceId    string    `json:"instance_id" yaml:"instance_id"`
+	LkKeyId       string    `json:"lk_key_id" yaml:"lk_key_id"`
+	PublicKey     string    `json:"public_key" yaml:"public_key"`
+	Usage         string    `json:"usage" yaml:"usage"`
+	IssuedAt      Timestamp `json:"issued_at" yaml:"issued_at"`
+}
+
+// SshKeyVoucher represents a structured data type
+type SshKeyVoucher struct {
+	Statement  []byte `json:"statement" yaml:"statement"`
+	Signature  []byte `json:"signature" yaml:"signature"`
+	Possession string `json:"possession" yaml:"possession"`
+}
+
 // RegisterKeyRequest represents a structured data type
 type RegisterKeyRequest struct {
-	Ctx           Ctx     `json:"ctx" yaml:"ctx"`
-	PublicKey     string  `json:"public_key" yaml:"public_key"`
-	Usage         string  `json:"usage" yaml:"usage"`
-	ApplicationId *string `json:"application_id,omitempty" yaml:"application_id,omitempty"`
-	InstanceId    *string `json:"instance_id,omitempty" yaml:"instance_id,omitempty"`
-	LkKeyId       *string `json:"lk_key_id,omitempty" yaml:"lk_key_id,omitempty"`
+	Ctx           Ctx            `json:"ctx" yaml:"ctx"`
+	PublicKey     string         `json:"public_key" yaml:"public_key"`
+	Usage         string         `json:"usage" yaml:"usage"`
+	ApplicationId *string        `json:"application_id,omitempty" yaml:"application_id,omitempty"`
+	InstanceId    *string        `json:"instance_id,omitempty" yaml:"instance_id,omitempty"`
+	LkKeyId       *string        `json:"lk_key_id,omitempty" yaml:"lk_key_id,omitempty"`
+	Voucher       *SshKeyVoucher `json:"voucher,omitempty" yaml:"voucher,omitempty"`
 }
 
 // KeyRef represents a structured data type

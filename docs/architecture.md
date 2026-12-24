@@ -403,9 +403,18 @@ older instance adds its ML-DSA keys at startup, and then revokes its Ed25519
 application keys at the home domain. It keeps those keys for commit
 signatures.
 
-Developer keys from `vcsstar keys enroll` are Ed25519 application keys.
-LinkKeys does not accept them after 2027-01-21. SSH keys that are registered
-without an attestation continue to work.
+`vcsstar keys enroll` makes three ML-DSA-65 application keys and enrolls the
+machine at the developer's home domain. It also makes two Ed25519 SSH keys,
+one for access and one for commit signatures. An application key vouches for
+each SSH key: it signs a statement with the identity, the SSH public key, and
+its use. The SSH key signs the same statement, which proves that the
+developer has the private key. The server refuses a statement that is older
+than ten minutes.
+
+The SSH key is attested until the attestation of its application key ends.
+`vcsstar keys renew` renews the attestations and sends new vouchers. Run it
+on a timer. SSH keys that are registered without a voucher continue to work,
+but their status is "unattested".
 
 Local accounts are created by instance admins. They use salted Argon2id
 password hashes and the same session and device-token flow as LinkKeys.

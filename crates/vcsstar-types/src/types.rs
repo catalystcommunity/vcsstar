@@ -240,6 +240,25 @@ pub struct SshKeyInfo {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct SshKeyStatement {
+    pub subject_user_id: String,
+    pub subject_domain: String,
+    pub application_id: String,
+    pub instance_id: String,
+    pub lk_key_id: String,
+    pub public_key: String,
+    pub usage: String,
+    pub issued_at: Timestamp,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SshKeyVoucher {
+    pub statement: Vec<u8>,
+    pub signature: Vec<u8>,
+    pub possession: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct RegisterKeyRequest {
     pub ctx: Ctx,
     pub public_key: String,
@@ -247,6 +266,7 @@ pub struct RegisterKeyRequest {
     pub application_id: Option<String>,
     pub instance_id: Option<String>,
     pub lk_key_id: Option<String>,
+    pub voucher: Option<SshKeyVoucher>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

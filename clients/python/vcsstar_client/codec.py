@@ -1494,10 +1494,77 @@ def _ssh_key_info_from_cbor(data: bytes) -> "SshKeyInfo":
 SshKeyInfo.to_cbor = _ssh_key_info_to_cbor
 SshKeyInfo.from_cbor = staticmethod(_ssh_key_info_from_cbor)
 
+def _encode_ssh_key_statement_value(v: "SshKeyStatement") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["usage"] = v.usage
+    csil_m["issued_at"] = v.issued_at
+    csil_m["lk_key_id"] = v.lk_key_id
+    csil_m["public_key"] = v.public_key
+    csil_m["instance_id"] = v.instance_id
+    csil_m["application_id"] = v.application_id
+    csil_m["subject_domain"] = v.subject_domain
+    csil_m["subject_user_id"] = v.subject_user_id
+    return csil_m
+
+def _decode_ssh_key_statement_value(tree: Any) -> "SshKeyStatement":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return SshKeyStatement(
+        subject_user_id=_csil_expect_text(tree["subject_user_id"]),
+        subject_domain=_csil_expect_text(tree["subject_domain"]),
+        application_id=_csil_expect_text(tree["application_id"]),
+        instance_id=_csil_expect_text(tree["instance_id"]),
+        lk_key_id=_csil_expect_text(tree["lk_key_id"]),
+        public_key=_csil_expect_text(tree["public_key"]),
+        usage=_csil_expect_text(tree["usage"]),
+        issued_at=_csil_expect_int(tree["issued_at"]),
+    )
+
+
+def _ssh_key_statement_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_ssh_key_statement_value(self))
+
+
+def _ssh_key_statement_from_cbor(data: bytes) -> "SshKeyStatement":
+    return _decode_ssh_key_statement_value(cbor_decode(data))
+
+
+SshKeyStatement.to_cbor = _ssh_key_statement_to_cbor
+SshKeyStatement.from_cbor = staticmethod(_ssh_key_statement_from_cbor)
+
+def _encode_ssh_key_voucher_value(v: "SshKeyVoucher") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["signature"] = v.signature
+    csil_m["statement"] = v.statement
+    csil_m["possession"] = v.possession
+    return csil_m
+
+def _decode_ssh_key_voucher_value(tree: Any) -> "SshKeyVoucher":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return SshKeyVoucher(
+        statement=_csil_expect_bytes(tree["statement"]),
+        signature=_csil_expect_bytes(tree["signature"]),
+        possession=_csil_expect_text(tree["possession"]),
+    )
+
+
+def _ssh_key_voucher_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_ssh_key_voucher_value(self))
+
+
+def _ssh_key_voucher_from_cbor(data: bytes) -> "SshKeyVoucher":
+    return _decode_ssh_key_voucher_value(cbor_decode(data))
+
+
+SshKeyVoucher.to_cbor = _ssh_key_voucher_to_cbor
+SshKeyVoucher.from_cbor = staticmethod(_ssh_key_voucher_from_cbor)
+
 def _encode_register_key_request_value(v: "RegisterKeyRequest") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
     csil_m["ctx"] = _encode_ctx_value(v.ctx)
     csil_m["usage"] = v.usage
+    csil_x = v.voucher
+    if csil_x is not None:
+        csil_m["voucher"] = _encode_ssh_key_voucher_value(csil_x)
     csil_x = v.lk_key_id
     if csil_x is not None:
         csil_m["lk_key_id"] = csil_x
@@ -1519,6 +1586,7 @@ def _decode_register_key_request_value(tree: Any) -> "RegisterKeyRequest":
         application_id=(None if tree.get("application_id") is None else _csil_expect_text(tree["application_id"])),
         instance_id=(None if tree.get("instance_id") is None else _csil_expect_text(tree["instance_id"])),
         lk_key_id=(None if tree.get("lk_key_id") is None else _csil_expect_text(tree["lk_key_id"])),
+        voucher=(None if tree.get("voucher") is None else _decode_ssh_key_voucher_value(tree["voucher"])),
     )
 
 

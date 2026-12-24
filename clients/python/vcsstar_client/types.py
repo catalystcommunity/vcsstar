@@ -1082,6 +1082,83 @@ class SshKeyInfo:
 
 
 @dataclass
+class SshKeyStatement:
+    subject_user_id: str
+    subject_domain: str
+    application_id: str
+    instance_id: str
+    lk_key_id: str
+    public_key: str
+    usage: str
+    issued_at: Timestamp
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'subject_user_id') and self.subject_user_id is not None:
+            result['subject_user_id'] = self.subject_user_id
+        if hasattr(self, 'subject_domain') and self.subject_domain is not None:
+            result['subject_domain'] = self.subject_domain
+        if hasattr(self, 'application_id') and self.application_id is not None:
+            result['application_id'] = self.application_id
+        if hasattr(self, 'instance_id') and self.instance_id is not None:
+            result['instance_id'] = self.instance_id
+        if hasattr(self, 'lk_key_id') and self.lk_key_id is not None:
+            result['lk_key_id'] = self.lk_key_id
+        if hasattr(self, 'public_key') and self.public_key is not None:
+            result['public_key'] = self.public_key
+        if hasattr(self, 'usage') and self.usage is not None:
+            result['usage'] = self.usage
+        if hasattr(self, 'issued_at') and self.issued_at is not None:
+            result['issued_at'] = self.issued_at
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SshKeyStatement':
+        """Create instance from dictionary."""
+        return cls(subject_user_id=data.get('subject_user_id'), subject_domain=data.get('subject_domain'), application_id=data.get('application_id'), instance_id=data.get('instance_id'), lk_key_id=data.get('lk_key_id'), public_key=data.get('public_key'), usage=data.get('usage'), issued_at=data.get('issued_at'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'SshKeyStatement':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class SshKeyVoucher:
+    statement: bytes
+    signature: bytes
+    possession: str
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'statement') and self.statement is not None:
+            result['statement'] = _csil_json_bytes_out(self.statement)
+        if hasattr(self, 'signature') and self.signature is not None:
+            result['signature'] = _csil_json_bytes_out(self.signature)
+        if hasattr(self, 'possession') and self.possession is not None:
+            result['possession'] = self.possession
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SshKeyVoucher':
+        """Create instance from dictionary."""
+        return cls(statement=(None if data.get('statement') is None else _csil_json_bytes_in(data['statement'])), signature=(None if data.get('signature') is None else _csil_json_bytes_in(data['signature'])), possession=data.get('possession'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'SshKeyVoucher':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
 class RegisterKeyRequest:
     ctx: Ctx
     public_key: str
@@ -1089,6 +1166,7 @@ class RegisterKeyRequest:
     application_id: Optional[str] = None
     instance_id: Optional[str] = None
     lk_key_id: Optional[str] = None
+    voucher: Optional[SshKeyVoucher] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1104,12 +1182,14 @@ class RegisterKeyRequest:
             result['instance_id'] = self.instance_id
         if hasattr(self, 'lk_key_id') and self.lk_key_id is not None:
             result['lk_key_id'] = self.lk_key_id
+        if hasattr(self, 'voucher') and self.voucher is not None:
+            result['voucher'] = self.voucher.to_dict()
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'RegisterKeyRequest':
         """Create instance from dictionary."""
-        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), public_key=data.get('public_key'), usage=data.get('usage'), application_id=data.get('application_id'), instance_id=data.get('instance_id'), lk_key_id=data.get('lk_key_id'))
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), public_key=data.get('public_key'), usage=data.get('usage'), application_id=data.get('application_id'), instance_id=data.get('instance_id'), lk_key_id=data.get('lk_key_id'), voucher=(None if data.get('voucher') is None else SshKeyVoucher.from_dict(data['voucher'])))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

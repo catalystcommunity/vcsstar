@@ -14,26 +14,26 @@ use crate::{call, connect, print_json, profiles, CliError, Conn};
 pub fn commands() -> Vec<Command> {
     vec![
         Command::new("keys")
-            .about("Developer SSH keys as LinkKeys application keys (enroll, renew, status, revoke, git-config)")
+            .about("Developer SSH keys that LinkKeys application keys vouch for (enroll, renew, status, revoke, git-config)")
             .subcommand_required(true)
             .arg_required_else_help(true)
             .subcommand(
                 Command::new("enroll")
-                    .about("Make auth, signing, and quorum keys; enroll this machine at your home domain; register with vcsstar")
-                    .arg(Arg::new("api-key-file").long("api-key-file").required(true).help("File with a LinkKeys account API key for your home domain (used once, never stored)"))
+                    .about("Enroll this machine at your home domain, make auth and signing SSH keys, and register them with vcsstar. Run it again to finish an enrollment or replace a revoked SSH key")
+                    .arg(Arg::new("api-key-file").long("api-key-file").help("File with a LinkKeys account API key for your home domain (used once, never stored). Necessary for the first enrollment"))
                     .arg(Arg::new("instance-id").long("instance-id").help("Application instance id (default: <hostname>-<random>)"))
                     .arg(Arg::new("key-dir").long("key-dir").help("Directory for the key files (default: ~/.ssh)")),
             )
             .subcommand(
                 Command::new("renew")
-                    .about("Renew attestations below half-life and refresh them at vcsstar")
+                    .about("Renew application key attestations below half-life and refresh the SSH keys at vcsstar")
                     .arg(Arg::new("force").long("force").action(ArgAction::SetTrue).help("Renew every key now")),
             )
             .subcommand(Command::new("status").about("Show local keys, attestation windows, and vcsstar-side status"))
             .subcommand(
                 Command::new("revoke")
-                    .about("Revoke one key at the home domain (two sibling signatures) and at vcsstar")
-                    .arg(Arg::new("role").required(true).help("auth | signing | quorum, or a key id"))
+                    .about("Revoke an SSH key at vcsstar, or an application key at the home domain (two sibling signatures)")
+                    .arg(Arg::new("key").required(true).help("auth | signing, or an application key id"))
                     .arg(Arg::new("yes").long("yes").action(ArgAction::SetTrue).help("Do not ask")),
             )
             .subcommand(
@@ -112,6 +112,33 @@ fn whoami(schema: &Schema, conn: &Conn) -> Result<(String, String), CliError> {
     Ok((user_id, domain))
 }
 
+/// Send vcsstar a voucher for each SSH key that needs one. Each result is
+/// saved, so a failed run can be repeated.
+fn register_ssh_keys(
+    schema: &Schema,
+    conn: &Conn,
+    store: &mut keys::KeyStore,
+    profile: &str,
+) -> Result<(), CliError> {
+    for i in 0..store.enrollments[profile].ssh_keys.len() {
+        let e = store.enrollments.get_mut(profile).unwrap();
+        if !e.needs_registration(&e.ssh_keys[i]) {
+            continue;
+        }
+        let (vouched_by, request) = e.registration(&e.ssh_keys[i])?;
+        let resp = call(schema, conn, "Auth", "register-key", request)?;
+        let k = &mut e.ssh_keys[i];
+        k.vouched_by = Some(vouched_by);
+        k.vcsstar_key_id = resp
+            .get("key_id")
+            .and_then(Json::as_str)
+            .map(str::to_string);
+        k.attested_until_ms = resp.get("attested_until").and_then(Json::as_i64);
+        keys::save(store)?;
+    }
+    Ok(())
+}
+
 fn run_keys(schema: &Schema, m: &ArgMatches, km: &ArgMatches) -> Result<(), CliError> {
     let profile = profile_name(m)?;
     match km.subcommand() {
@@ -120,15 +147,32 @@ fn run_keys(schema: &Schema, m: &ArgMatches, km: &ArgMatches) -> Result<(), CliE
             let (user_id, domain) = whoami(schema, &conn)?;
             let identity = format!("{user_id}@{domain}");
             let mut store = keys::load()?;
-            if store.enrollments.contains_key(&profile) {
-                return Err(CliError::Usage(format!(
-                    "profile {profile} already has an enrollment; run `vcsstar keys status` or revoke first"
-                )));
+            match store.enrollments.get(&profile) {
+                Some(e) if e.identity != identity => {
+                    return Err(CliError::Usage(format!(
+                        "profile {profile} has an enrollment of {}, not of {identity}; use another profile",
+                        e.identity
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    let file = em.get_one::<String>("api-key-file").ok_or_else(|| {
+                        CliError::Usage("the first enrollment needs --api-key-file".into())
+                    })?;
+                    let api_key = std::fs::read_to_string(file).context("read api key file")?;
+                    eprintln!(
+                        "enrolling {identity} at its home domain as application {}...",
+                        keys::APPLICATION_ID
+                    );
+                    let e = keys::enroll(
+                        &identity,
+                        api_key.trim(),
+                        em.get_one::<String>("instance-id").map(String::as_str),
+                    )?;
+                    store.enrollments.insert(profile.clone(), e);
+                    keys::save(&store)?;
+                }
             }
-            let api_key = std::fs::read_to_string(em.get_one::<String>("api-key-file").unwrap())
-                .context("read api key file")?
-                .trim()
-                .to_string();
             let key_dir = em
                 .get_one::<String>("key-dir")
                 .map(PathBuf::from)
@@ -139,47 +183,27 @@ fn run_keys(schema: &Schema, m: &ArgMatches, km: &ArgMatches) -> Result<(), CliE
                         .unwrap_or_else(|| PathBuf::from("."))
                         .join(".ssh")
                 });
-            eprintln!(
-                "enrolling {identity} at its home domain as application {}...",
-                keys::APPLICATION_ID
-            );
-            let mut e = keys::enroll(keys::EnrollOptions {
-                profile: &profile,
-                identity: &identity,
-                api_key: &api_key,
-                instance_id: em.get_one::<String>("instance-id").map(String::as_str),
-                key_dir,
-            })?;
-            // Register auth and signing keys with vcsstar with their LinkKeys coordinates.
-            for k in e.keys.iter_mut().filter(|k| k.role != "quorum") {
-                let resp = call(
-                    schema,
-                    &conn,
-                    "Auth",
-                    "register-key",
-                    json!({
-                        "public_key": k.openssh_public,
-                        "usage": k.role,
-                        "application_id": e.application_id,
-                        "instance_id": e.instance_id,
-                        "lk_key_id": k.key_id,
-                    }),
-                )?;
-                k.vcsstar_key_id = resp
-                    .get("key_id")
-                    .and_then(Json::as_str)
-                    .map(str::to_string);
+            for role in keys::SSH_ROLES {
+                let e = store.enrollments.get_mut(&profile).unwrap();
+                if !e.ssh_keys.iter().any(|k| k.role == role) {
+                    let key = keys::new_ssh_key(&profile, &identity, role, &key_dir)?;
+                    e.ssh_keys.push(key);
+                    keys::save(&store)?;
+                }
             }
-            store.enrollments.insert(profile.clone(), e.clone());
-            keys::save(&store)?;
-            print_json(m, &keys::status_json(&e))?;
+            register_ssh_keys(schema, &conn, &mut store, &profile)?;
+            let e = &store.enrollments[&profile];
+            print_json(m, &keys::status_json(e))?;
             eprintln!(
                 "next: `vcsstar keys git-config --global` to sign commits with the signing key;"
             );
-            eprintln!(
-                "      add the auth key to your ssh config or agent: {}",
-                e.keys[0].path.display()
-            );
+            if let Some(k) = e.ssh_keys.iter().find(|k| k.role == "auth") {
+                eprintln!(
+                    "      add the auth key to your ssh config or agent: {}",
+                    k.path.display()
+                );
+            }
+            eprintln!("      run `vcsstar keys renew` on a timer: attestations are short");
             Ok(())
         }
         Some(("renew", rm)) => {
@@ -189,37 +213,14 @@ fn run_keys(schema: &Schema, m: &ArgMatches, km: &ArgMatches) -> Result<(), CliE
                     "no enrollment for profile {profile}; run `vcsstar keys enroll`"
                 ))
             })?;
-            let changed = keys::renew(e, rm.get_flag("force"))?;
-            if !changed.is_empty() {
-                let conn = connect(m, true)?;
-                for k in e
-                    .keys
-                    .iter_mut()
-                    .filter(|k| k.role != "quorum" && changed.contains(&k.key_id))
-                {
-                    let resp = call(
-                        schema,
-                        &conn,
-                        "Auth",
-                        "register-key",
-                        json!({
-                            "public_key": k.openssh_public,
-                            "usage": k.role,
-                            "application_id": e.application_id,
-                            "instance_id": e.instance_id,
-                            "lk_key_id": k.key_id,
-                        }),
-                    )?;
-                    k.vcsstar_key_id = resp
-                        .get("key_id")
-                        .and_then(Json::as_str)
-                        .map(str::to_string);
-                }
-            }
-            let out = keys::status_json(e);
+            let renewed = keys::renew(e, rm.get_flag("force"))?;
+            let stale = e.ssh_keys.iter().any(|k| e.needs_registration(k));
             keys::save(&store)?;
-            eprintln!("renewed {} key(s)", changed.len());
-            print_json(m, &out)?;
+            if stale {
+                register_ssh_keys(schema, &connect(m, true)?, &mut store, &profile)?;
+            }
+            eprintln!("renewed {renewed} application key(s)");
+            print_json(m, &keys::status_json(&store.enrollments[&profile]))?;
             Ok(())
         }
         Some(("status", _)) => {
@@ -245,41 +246,43 @@ fn run_keys(schema: &Schema, m: &ArgMatches, km: &ArgMatches) -> Result<(), CliE
                 .enrollments
                 .get_mut(&profile)
                 .ok_or_else(|| CliError::Usage(format!("no enrollment for profile {profile}")))?;
-            let sel = rm.get_one::<String>("role").unwrap();
-            let idx = e
-                .keys
-                .iter()
-                .position(|k| &k.role == sel || &k.key_id == sel)
-                .ok_or_else(|| CliError::Usage(format!("no key {sel} in this enrollment")))?;
+            let sel = rm.get_one::<String>("key").unwrap();
+            let ssh = e.ssh_keys.iter().position(|k| &k.role == sel);
+            let application = e.application_keys.iter().position(|k| &k.key_id == sel);
+            if ssh.is_none() && application.is_none() {
+                return Err(CliError::Usage(format!("no key {sel} in this enrollment")));
+            }
             if !rm.get_flag("yes") {
                 if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
                     return Err(CliError::Usage(
                         "pass --yes to revoke without a prompt".into(),
                     ));
                 }
-                eprint!(
-                    "revoke key {} ({})? [y/N] ",
-                    e.keys[idx].key_id, e.keys[idx].role
-                );
+                eprint!("revoke key {sel}? [y/N] ");
                 let mut line = String::new();
                 std::io::stdin().read_line(&mut line).ok();
                 if !line.trim().eq_ignore_ascii_case("y") {
                     return Err(CliError::Usage("cancelled".into()));
                 }
             }
-            let target = e.keys[idx].clone();
-            let revoked_at = keys::revoke(e, &target)?;
-            if let Some(id) = &target.vcsstar_key_id {
-                let conn = connect(m, true)?;
-                let _ = call(schema, &conn, "Auth", "revoke-key", json!({"key_id": id}));
-            }
-            e.keys.remove(idx);
+            let path = if let Some(i) = ssh {
+                if let Some(id) = &e.ssh_keys[i].vcsstar_key_id {
+                    let conn = connect(m, true)?;
+                    call(schema, &conn, "Auth", "revoke-key", json!({"key_id": id}))?;
+                }
+                e.ssh_keys.remove(i).path
+            } else {
+                let i = application.unwrap();
+                keys::revoke(e, &e.application_keys[i])?;
+                e.application_keys.remove(i).path
+            };
+            // An SSH key that lost its application key needs another voucher.
+            let stale = e.ssh_keys.iter().any(|k| e.needs_registration(k));
             keys::save(&store)?;
-            eprintln!(
-                "revoked {} at {revoked_at}; the key file {} is no longer trusted",
-                target.key_id,
-                target.path.display()
-            );
+            eprintln!("revoked {sel}; delete the key file {}", path.display());
+            if stale {
+                register_ssh_keys(schema, &connect(m, true)?, &mut store, &profile)?;
+            }
             Ok(())
         }
         Some(("git-config", gm)) => {

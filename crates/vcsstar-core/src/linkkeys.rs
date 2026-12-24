@@ -462,11 +462,11 @@ pub fn resolve_application_key(
         }
     }
     if key.attestation.key_usage != lk::KeyUsage::Sign
-        || key.attestation.algorithm != lk::KeyAlgorithm::Ed25519
+        || key.attestation.algorithm != lk::KeyAlgorithm::MlDsa65
     {
         return Err(Error::new(
             Code::PreconditionFailed,
-            "key is not an Ed25519 signing key",
+            "application key is not an ML-DSA-65 signing key",
         ));
     }
     Ok(ResolvedKey {

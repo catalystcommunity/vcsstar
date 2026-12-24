@@ -2290,13 +2290,152 @@ pub fn decode_ssh_key_info(csil_data: &[u8]) -> Result<SshKeyInfo, CsilCborError
     csil_dec_ssh_key_info(&csil_root)
 }
 
+/// Build the canonical CBOR value tree for a SshKeyStatement.
+fn csil_enc_ssh_key_statement(csil_v: &SshKeyStatement) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(8);
+    csil_entries.push((cbor_text("usage"), cbor_text(&csil_v.usage)));
+    csil_entries.push((cbor_text("issued_at"), cbor_int(csil_v.issued_at)));
+    csil_entries.push((cbor_text("lk_key_id"), cbor_text(&csil_v.lk_key_id)));
+    csil_entries.push((cbor_text("public_key"), cbor_text(&csil_v.public_key)));
+    csil_entries.push((cbor_text("instance_id"), cbor_text(&csil_v.instance_id)));
+    csil_entries.push((
+        cbor_text("application_id"),
+        cbor_text(&csil_v.application_id),
+    ));
+    csil_entries.push((
+        cbor_text("subject_domain"),
+        cbor_text(&csil_v.subject_domain),
+    ));
+    csil_entries.push((
+        cbor_text("subject_user_id"),
+        cbor_text(&csil_v.subject_user_id),
+    ));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a SshKeyStatement from a decoded CBOR value tree.
+fn csil_dec_ssh_key_statement(csil_root: &CsilCborValue) -> Result<SshKeyStatement, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let subject_user_id = {
+        let csil_field = cbor_require(csil_root, "subject_user_id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let subject_domain = {
+        let csil_field = cbor_require(csil_root, "subject_domain")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let application_id = {
+        let csil_field = cbor_require(csil_root, "application_id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let instance_id = {
+        let csil_field = cbor_require(csil_root, "instance_id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let lk_key_id = {
+        let csil_field = cbor_require(csil_root, "lk_key_id")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let public_key = {
+        let csil_field = cbor_require(csil_root, "public_key")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let usage = {
+        let csil_field = cbor_require(csil_root, "usage")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    let issued_at = {
+        let csil_field = cbor_require(csil_root, "issued_at")?;
+        let csil_decode = cbor_as_i64;
+        csil_decode(csil_field)?
+    };
+    Ok(SshKeyStatement {
+        subject_user_id,
+        subject_domain,
+        application_id,
+        instance_id,
+        lk_key_id,
+        public_key,
+        usage,
+        issued_at,
+    })
+}
+
+/// Encode a SshKeyStatement to canonical CSIL CBOR bytes.
+pub fn encode_ssh_key_statement(csil_v: &SshKeyStatement) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_ssh_key_statement(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a SshKeyStatement.
+pub fn decode_ssh_key_statement(csil_data: &[u8]) -> Result<SshKeyStatement, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_ssh_key_statement(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a SshKeyVoucher.
+fn csil_enc_ssh_key_voucher(csil_v: &SshKeyVoucher) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(3);
+    csil_entries.push((cbor_text("signature"), cbor_bytes(&csil_v.signature)));
+    csil_entries.push((cbor_text("statement"), cbor_bytes(&csil_v.statement)));
+    csil_entries.push((cbor_text("possession"), cbor_text(&csil_v.possession)));
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a SshKeyVoucher from a decoded CBOR value tree.
+fn csil_dec_ssh_key_voucher(csil_root: &CsilCborValue) -> Result<SshKeyVoucher, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let statement = {
+        let csil_field = cbor_require(csil_root, "statement")?;
+        let csil_decode = cbor_as_bytes;
+        csil_decode(csil_field)?
+    };
+    let signature = {
+        let csil_field = cbor_require(csil_root, "signature")?;
+        let csil_decode = cbor_as_bytes;
+        csil_decode(csil_field)?
+    };
+    let possession = {
+        let csil_field = cbor_require(csil_root, "possession")?;
+        let csil_decode = cbor_as_text;
+        csil_decode(csil_field)?
+    };
+    Ok(SshKeyVoucher {
+        statement,
+        signature,
+        possession,
+    })
+}
+
+/// Encode a SshKeyVoucher to canonical CSIL CBOR bytes.
+pub fn encode_ssh_key_voucher(csil_v: &SshKeyVoucher) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_ssh_key_voucher(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a SshKeyVoucher.
+pub fn decode_ssh_key_voucher(csil_data: &[u8]) -> Result<SshKeyVoucher, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_ssh_key_voucher(&csil_root)
+}
+
 /// Build the canonical CBOR value tree for a RegisterKeyRequest.
 fn csil_enc_register_key_request(
     csil_v: &RegisterKeyRequest,
 ) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
     csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
     csil_entries.push((cbor_text("usage"), cbor_text(&csil_v.usage)));
+    if let Some(csil_inner) = &csil_v.voucher {
+        csil_entries.push((cbor_text("voucher"), csil_enc_ssh_key_voucher(csil_inner)?));
+    }
     if let Some(csil_inner) = &csil_v.lk_key_id {
         csil_entries.push((cbor_text("lk_key_id"), cbor_text(csil_inner)));
     }
@@ -2351,6 +2490,13 @@ fn csil_dec_register_key_request(
         }
         None => None,
     };
+    let voucher = match cbor_map_get(csil_root, "voucher") {
+        Some(csil_field) => {
+            let csil_decode = csil_dec_ssh_key_voucher;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(RegisterKeyRequest {
         ctx,
         public_key,
@@ -2358,6 +2504,7 @@ fn csil_dec_register_key_request(
         application_id,
         instance_id,
         lk_key_id,
+        voucher,
     })
 }
 

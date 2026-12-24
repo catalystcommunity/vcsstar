@@ -2,7 +2,7 @@
 // Source: <csil spec>
 // Target: typescript-codec
 
-import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BlockedAction, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CommitSummary, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLabelRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, Ctx, DeleteCommentRequest, DeleteRepoRequest, Delivery, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, Event, EventPayload, FedCapabilities, FedHello, FedHelloAck, FileDiff, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallation, GithubInstallationList, GithubLink, GithubRepoInfo, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identities, Identity, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, Issue, IssueCommentRequest, IssuePage, IssuePayload, IssueRef, KeyRef, Label, LabelList, LabelPayload, LabelRef, LaneHealth, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListIssuesRequest, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, LoginPost, MembershipPayload, MergeRequest, MergeResult, MirrorPayload, MirrorStatus, Ok, OpenIssueRequest, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, OrgRef, OrgRepoRef, Page, PrHead, PrPage, PrPayload, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, PushPayload, RateLimitInfo, ReconcileReport, RefInfo, RefPayload, RegisterKeyRequest, ReleasePayload, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRef, RepoRoleResponse, RequestReviewersRequest, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAssigneesRequest, SetAuditSettingsRequest, SetCredentialRequest, SetDraftRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetLabelsRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SettingsPayload, Signature, SignedActAsScopeSet, SshKeyInfo, StatusPayload, StreamAck, StreamControl, StreamMessage, SubscribeRequest, SyncConflict, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecord, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, Timestamp, TreeEntry, TreeRequest, TreeResponse, UnlinkProviderRequest, UnsribeMarker, UnsubscribeRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateIssueRequest, UpdateLabelRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
+import type { ActAsExchangeRequest, ApiToken, AuditSettings, BeginDeviceRequest, BeginLoginRequest, BeginLoginResponse, BlobRequest, BlobResponse, BlockedAction, BranchProtection, CaptureReport, ChangeLocalPasswordRequest, Comment, CommentRequest, Commit, CommitPage, CommitStatus, CommitSummary, CompleteLoginRequest, ConfigureMirrorRequest, ConnectRemoteRequest, CreateEndpointRequest, CreateLabelRequest, CreateLocalAccountRequest, CreateOrgRequest, CreateRepoRequest, CreateServiceAccountRequest, CreateServiceAccountTokenRequest, CreateTeamRequest, CreateTokenRequest, Credential, CredentialRef, Ctx, DeleteCommentRequest, DeleteRepoRequest, Delivery, DeliveryPage, DeliveryQuery, DeliveryRef, DeviceApproveRequest, DeviceCode, DevicePollRequest, DevicePollResponse, DiffRequest, DiffResponse, EditCommentRequest, Empty, Endpoint, EndpointRef, Event, EventPayload, FedCapabilities, FedHello, FedHelloAck, FileDiff, ForkRequest, GetCommitRequest, GetOrgRequest, GetRepoRequest, GetRoleRequest, GithubHealth, GithubInstallation, GithubInstallationList, GithubLink, GithubRepoInfo, GithubRepoPage, Grant, HeadInfo, HeadQuery, Identities, Identity, ImportAllRequest, ImportAllResult, ImportRequest, InstanceRoleGrant, InstanceRoleList, Issue, IssueCommentRequest, IssuePage, IssuePayload, IssueRef, KeyRef, Label, LabelList, LabelPayload, LabelRef, LaneHealth, LinkProviderRequest, ListBlockedResponse, ListCommentsResponse, ListCredentialsRequest, ListCredentialsResponse, ListEndpointsRequest, ListEndpointsResponse, ListGithubReposRequest, ListGrantsResponse, ListIssuesRequest, ListKeysResponse, ListOrgMembersRequest, ListOrgsRequest, ListPrRequest, ListProtectionsResponse, ListRefsRequest, ListRefsResponse, ListReposRequest, ListReviewsResponse, ListServiceAccountsResponse, ListStatusRequest, ListStatusResponse, ListTeamsResponse, ListTokensResponse, LocalAccount, LocalLoginRequest, LogRequest, LoginPost, MembershipPayload, MergeRequest, MergeResult, MirrorPayload, MirrorStatus, Ok, OpenIssueRequest, OpenPrRequest, Org, OrgMember, OrgMemberPage, OrgPage, OrgRef, OrgRepoRef, Page, PrHead, PrPage, PrPayload, PrRef, Preferences, ProviderLink, ProviderLinks, PullRequest, PushPayload, RateLimitInfo, ReconcileReport, RefInfo, RefPayload, RegisterKeyRequest, ReleasePayload, RemoveGrantRequest, RemoveInstanceRoleRequest, RemoveOrgMemberRequest, RemoveProtectionRequest, ReplayRequest, ReplayResult, Repo, RepoPage, RepoRef, RepoRoleResponse, RequestReviewersRequest, ResetLocalPasswordRequest, ResolveSyncConflictRequest, RetargetRequest, Review, ReviewRequest, RevokeServiceAccountTokenRequest, RevokeTokenRequest, ScopeSetRequest, ScopedBearer, ServerInfo, ServiceAccount, ServiceAccountRef, ServiceError, Session, SetAssigneesRequest, SetAuditSettingsRequest, SetCredentialRequest, SetDraftRequest, SetGithubTokenRequest, SetGrantRequest, SetInstanceRoleRequest, SetLabelsRequest, SetMirrorScheduleRequest, SetOrgMemberRequest, SetPreferencesRequest, SetProtectionRequest, SetStatusRequest, SetSyncPolicyRequest, SetTeamMemberRequest, SettingsPayload, Signature, SignedActAsScopeSet, SshKeyInfo, SshKeyStatement, SshKeyVoucher, StatusPayload, StreamAck, StreamControl, StreamMessage, SubscribeRequest, SyncConflict, SyncConflicts, SyncConnection, SyncConnectionRef, SyncConnections, SyncPolicy, SyncRecord, SyncRecords, SyncRecordsRequest, SyncWebhookSecret, Team, TeamRef, Timestamp, TreeEntry, TreeRequest, TreeResponse, UnlinkProviderRequest, UnsribeMarker, UnsubscribeRequest, UpdateConnectionRequest, UpdateEndpointRequest, UpdateIssueRequest, UpdateLabelRequest, UpdateOrgRequest, UpdatePrRequest, UpdateRefRequest, UpdateRepoRequest, VerifyHeadRequest, WhoAmI } from "./types.gen.ts";
 
 /** A CBOR semantic tag wrapping an inner value (e.g. tag 0 timestamp, tag 4 decimal). */
 export type CborTag = { readonly tag: number; readonly value: CborValue };
@@ -1346,10 +1346,71 @@ export function fromSshKeyInfoCbor(bytes: Uint8Array): SshKeyInfo {
   return fromSshKeyInfoCborValue(decode(bytes));
 }
 
+export function toSshKeyStatementCborValue(v: SshKeyStatement): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("usage", v.usage);
+  csilMap.set("issued_at", v.issuedAt);
+  csilMap.set("lk_key_id", v.lkKeyId);
+  csilMap.set("public_key", v.publicKey);
+  csilMap.set("instance_id", v.instanceId);
+  csilMap.set("application_id", v.applicationId);
+  csilMap.set("subject_domain", v.subjectDomain);
+  csilMap.set("subject_user_id", v.subjectUserId);
+  return csilMap;
+}
+
+export function fromSshKeyStatementCborValue(value: CborValue): SshKeyStatement {
+  asMap(value);
+  return {
+    subjectUserId: asString(requireKey(value, "subject_user_id")),
+    subjectDomain: asString(requireKey(value, "subject_domain")),
+    applicationId: asString(requireKey(value, "application_id")),
+    instanceId: asString(requireKey(value, "instance_id")),
+    lkKeyId: asString(requireKey(value, "lk_key_id")),
+    publicKey: asString(requireKey(value, "public_key")),
+    usage: asString(requireKey(value, "usage")),
+    issuedAt: asNumber(requireKey(value, "issued_at")),
+  };
+}
+
+export function toSshKeyStatementCbor(v: SshKeyStatement): Uint8Array {
+  return encodeValue(toSshKeyStatementCborValue(v));
+}
+
+export function fromSshKeyStatementCbor(bytes: Uint8Array): SshKeyStatement {
+  return fromSshKeyStatementCborValue(decode(bytes));
+}
+
+export function toSshKeyVoucherCborValue(v: SshKeyVoucher): CborValue {
+  const csilMap = new Map<CborValue, CborValue>();
+  csilMap.set("signature", v.signature);
+  csilMap.set("statement", v.statement);
+  csilMap.set("possession", v.possession);
+  return csilMap;
+}
+
+export function fromSshKeyVoucherCborValue(value: CborValue): SshKeyVoucher {
+  asMap(value);
+  return {
+    statement: asBytes(requireKey(value, "statement")),
+    signature: asBytes(requireKey(value, "signature")),
+    possession: asString(requireKey(value, "possession")),
+  };
+}
+
+export function toSshKeyVoucherCbor(v: SshKeyVoucher): Uint8Array {
+  return encodeValue(toSshKeyVoucherCborValue(v));
+}
+
+export function fromSshKeyVoucherCbor(bytes: Uint8Array): SshKeyVoucher {
+  return fromSshKeyVoucherCborValue(decode(bytes));
+}
+
 export function toRegisterKeyRequestCborValue(v: RegisterKeyRequest): CborValue {
   const csilMap = new Map<CborValue, CborValue>();
   csilMap.set("ctx", toCtxCborValue(v.ctx));
   csilMap.set("usage", v.usage);
+  if (v.voucher !== undefined) csilMap.set("voucher", toSshKeyVoucherCborValue(v.voucher));
   if (v.lkKeyId !== undefined) csilMap.set("lk_key_id", v.lkKeyId);
   csilMap.set("public_key", v.publicKey);
   if (v.instanceId !== undefined) csilMap.set("instance_id", v.instanceId);
@@ -1366,6 +1427,7 @@ export function fromRegisterKeyRequestCborValue(value: CborValue): RegisterKeyRe
     applicationId: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "application_id")),
     instanceId: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "instance_id")),
     lkKeyId: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : asString(csilV))(mapGet(value, "lk_key_id")),
+    voucher: ((csilV: CborValue | undefined) => csilV === undefined ? undefined : fromSshKeyVoucherCborValue(csilV))(mapGet(value, "voucher")),
   };
 }
 

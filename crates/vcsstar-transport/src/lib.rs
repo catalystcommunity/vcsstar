@@ -6,6 +6,7 @@
 
 pub mod client;
 pub mod server;
+pub mod ssh_voucher;
 
 pub use csilgen_transport::conventions::Status;
 pub use csilgen_transport::rpc::{HandlerOutcome, RpcRequest, RpcResponse};
