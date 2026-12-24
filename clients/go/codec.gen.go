@@ -2932,15 +2932,213 @@ func DecodeSshKeyInfo(csilData []byte) (SshKeyInfo, error) {
 	return csilDecSshKeyInfo(csilRoot)
 }
 
+// csilEncSshKeyStatement builds the canonical CBOR value tree for a SshKeyStatement.
+func csilEncSshKeyStatement(csilV SshKeyStatement, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	csilEntries := make(cborMap, 0, 8)
+	csilEntries = append(csilEntries, cborEntry{cborText("usage"), cborText(csilV.Usage)})
+	csilEntries = append(csilEntries, cborEntry{cborText("issued_at"), cborInt(csilV.IssuedAt)})
+	csilEntries = append(csilEntries, cborEntry{cborText("lk_key_id"), cborText(csilV.LkKeyId)})
+	csilEntries = append(csilEntries, cborEntry{cborText("public_key"), cborText(csilV.PublicKey)})
+	csilEntries = append(csilEntries, cborEntry{cborText("instance_id"), cborText(csilV.InstanceId)})
+	csilEntries = append(csilEntries, cborEntry{cborText("application_id"), cborText(csilV.ApplicationId)})
+	csilEntries = append(csilEntries, cborEntry{cborText("subject_domain"), cborText(csilV.SubjectDomain)})
+	csilEntries = append(csilEntries, cborEntry{cborText("subject_user_id"), cborText(csilV.SubjectUserId)})
+	return csilEntries, nil
+}
+
+// csilDecSshKeyStatement reconstructs a SshKeyStatement from a decoded CBOR value tree.
+func csilDecSshKeyStatement(csilRoot cborValue) (SshKeyStatement, error) {
+	var csilOut SshKeyStatement
+	{
+		csilField, csilErr := cborRequire(csilRoot, "subject_user_id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.SubjectUserId = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "subject_domain")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.SubjectDomain = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "application_id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.ApplicationId = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "instance_id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.InstanceId = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "lk_key_id")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.LkKeyId = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "public_key")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.PublicKey = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "usage")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Usage = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "issued_at")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (func(csilV cborValue) (Timestamp, error) {
+			csilInner, csilErr := (cborAsI64)(csilV)
+			return Timestamp(csilInner), csilErr
+		})(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.IssuedAt = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeSshKeyStatement encodes a SshKeyStatement to canonical CSIL CBOR bytes.
+func EncodeSshKeyStatement(csilV SshKeyStatement) ([]byte, error) {
+	return cborEncodeE(csilEncSshKeyStatement(csilV, 0))
+}
+
+// DecodeSshKeyStatement decodes canonical CSIL CBOR bytes into a SshKeyStatement.
+func DecodeSshKeyStatement(csilData []byte) (SshKeyStatement, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero SshKeyStatement
+		return csilZero, csilErr
+	}
+	return csilDecSshKeyStatement(csilRoot)
+}
+
+// csilEncSshKeyVoucher builds the canonical CBOR value tree for a SshKeyVoucher.
+func csilEncSshKeyVoucher(csilV SshKeyVoucher, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	csilEntries := make(cborMap, 0, 3)
+	csilEntries = append(csilEntries, cborEntry{cborText("signature"), cborBytes(csilV.Signature)})
+	csilEntries = append(csilEntries, cborEntry{cborText("statement"), cborBytes(csilV.Statement)})
+	csilEntries = append(csilEntries, cborEntry{cborText("possession"), cborText(csilV.Possession)})
+	return csilEntries, nil
+}
+
+// csilDecSshKeyVoucher reconstructs a SshKeyVoucher from a decoded CBOR value tree.
+func csilDecSshKeyVoucher(csilRoot cborValue) (SshKeyVoucher, error) {
+	var csilOut SshKeyVoucher
+	{
+		csilField, csilErr := cborRequire(csilRoot, "statement")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsBytes)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Statement = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "signature")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsBytes)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Signature = csilVal
+	}
+	{
+		csilField, csilErr := cborRequire(csilRoot, "possession")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Possession = csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeSshKeyVoucher encodes a SshKeyVoucher to canonical CSIL CBOR bytes.
+func EncodeSshKeyVoucher(csilV SshKeyVoucher) ([]byte, error) {
+	return cborEncodeE(csilEncSshKeyVoucher(csilV, 0))
+}
+
+// DecodeSshKeyVoucher decodes canonical CSIL CBOR bytes into a SshKeyVoucher.
+func DecodeSshKeyVoucher(csilData []byte) (SshKeyVoucher, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero SshKeyVoucher
+		return csilZero, csilErr
+	}
+	return csilDecSshKeyVoucher(csilRoot)
+}
+
 // csilEncRegisterKeyRequest builds the canonical CBOR value tree for a RegisterKeyRequest.
 func csilEncRegisterKeyRequest(csilV RegisterKeyRequest, csilDepth int) (cborValue, error) {
 	if csilDepth > csilRtEncDepthLimit {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 6)
+	csilEntries := make(cborMap, 0, 7)
 	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
 	csilEntries = append(csilEntries, cborEntry{cborText("usage"), cborText(csilV.Usage)})
+	if csilV.Voucher != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("voucher"), csilE.val(csilEncSshKeyVoucher((*csilV.Voucher), csilDepth+1))})
+	}
 	if csilV.LkKeyId != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("lk_key_id"), cborText((*csilV.LkKeyId))})
 	}
@@ -3010,6 +3208,13 @@ func csilDecRegisterKeyRequest(csilRoot cborValue) (RegisterKeyRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.LkKeyId = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "voucher"); csilOk {
+		csilVal, csilErr := (csilDecSshKeyVoucher)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Voucher = &csilVal
 	}
 	return csilOut, nil
 }

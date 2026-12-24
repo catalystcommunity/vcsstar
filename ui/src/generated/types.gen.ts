@@ -322,16 +322,66 @@ export interface SshKeyInfo {
   createdAt: Timestamp;
 }
 
+/**
+ * What an application key says about an SSH key. OpenSSH has no post-quantum
+ * signatures, so the SSH key is not a LinkKeys application key itself.
+ */
+export interface SshKeyStatement {
+  /**
+   * The LinkKeys identity that owns both keys.
+   */
+  subjectUserId: string;
+  subjectDomain: string;
+  /**
+   * The application key that signs this statement.
+   */
+  applicationId: string;
+  instanceId: string;
+  lkKeyId: string;
+  /**
+   * "<type> <base64>" of the SSH key, without a comment.
+   */
+  publicKey: string;
+  /**
+   * "auth" | "signing"
+   */
+  usage: string;
+  /**
+   * The server accepts a statement for ten minutes.
+   */
+  issuedAt: Timestamp;
+}
+
+export interface SshKeyVoucher {
+  /**
+   * CBOR of an SshKeyStatement. The signatures cover these exact bytes.
+   */
+  statement: Uint8Array;
+  /**
+   * ML-DSA-65 signature by the application key over
+   * "vcsstar-ssh-key-statement-v1", a zero byte, and `statement`.
+   */
+  signature: Uint8Array;
+  /**
+   * Proof that the caller has the SSH private key: an SSH signature (PEM)
+   * over `statement` in the namespace "ssh-key-statement@vcsstar".
+   */
+  possession: string;
+}
+
 export interface RegisterKeyRequest {
   ctx: Ctx;
   publicKey: string;
   usage: string;
   /**
-   * LinkKeys application key coordinates; absent means an unattested upload.
+   * The LinkKeys application key that vouches for this key. The three
+   * coordinates and `voucher` go together; without them the key is an
+   * unattested upload.
    */
   applicationId?: string;
   instanceId?: string;
   lkKeyId?: string;
+  voucher?: SshKeyVoucher;
 }
 
 export interface KeyRef {

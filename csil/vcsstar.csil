@@ -220,14 +220,44 @@ SshKeyInfo = {
     ? attested_until: Timestamp,
     created_at: Timestamp
 }
+;;; What an application key says about an SSH key. OpenSSH has no post-quantum
+;;; signatures, so the SSH key is not a LinkKeys application key itself.
+SshKeyStatement = {
+    ;;; The LinkKeys identity that owns both keys.
+    subject_user_id: text,
+    subject_domain: text,
+    ;;; The application key that signs this statement.
+    application_id: text,
+    instance_id: text,
+    lk_key_id: text,
+    ;;; "<type> <base64>" of the SSH key, without a comment.
+    public_key: text,
+    ;;; "auth" | "signing"
+    usage: text,
+    ;;; The server accepts a statement for ten minutes.
+    issued_at: Timestamp
+}
+SshKeyVoucher = {
+    ;;; CBOR of an SshKeyStatement. The signatures cover these exact bytes.
+    statement: bytes,
+    ;;; ML-DSA-65 signature by the application key over
+    ;;; "vcsstar-ssh-key-statement-v1", a zero byte, and `statement`.
+    signature: bytes,
+    ;;; Proof that the caller has the SSH private key: an SSH signature (PEM)
+    ;;; over `statement` in the namespace "ssh-key-statement@vcsstar".
+    possession: text
+}
 RegisterKeyRequest = {
     ctx: Ctx,
     public_key: text,
     usage: text,
-    ;;; LinkKeys application key coordinates; absent means an unattested upload.
+    ;;; The LinkKeys application key that vouches for this key. The three
+    ;;; coordinates and `voucher` go together; without them the key is an
+    ;;; unattested upload.
     ? application_id: text,
     ? instance_id: text,
-    ? lk_key_id: text
+    ? lk_key_id: text,
+    ? voucher: SshKeyVoucher
 }
 KeyRef = { ctx: Ctx, key_id: text }
 ListKeysResponse = { keys: [* SshKeyInfo] }

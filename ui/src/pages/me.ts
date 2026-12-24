@@ -29,7 +29,7 @@ export class MePage extends Page {
       this.loginBox,
       section("GitHub", "With a connected GitHub account, what you do here on a mirrored repository is sent to GitHub as you, and what you do on GitHub is attributed to you here.", this.github),
       providerLinks(),
-      section("SSH keys", h("span", null, "Attested keys come from ", mono("vcsstar keys enroll"), " (LinkKeys application keys). An uploaded key works for access and is marked unattested."), this.keys.wrap, this.keysStatus, this.addKeyForm()),
+      section("SSH keys", h("span", null, "Attested keys come from ", mono("vcsstar keys enroll"), " (your LinkKeys application keys vouch for them). An uploaded key works for access and is marked unattested."), this.keys.wrap, this.keysStatus, this.addKeyForm()),
       section("API tokens", "A token acts as you with the scopes you give it. Use it with the CLI or as the git HTTPS password.", this.tokens.wrap, this.tokensStatus, this.newTokenForm()),
       // Only an instance admin may see or change instance roles.
       me.instanceRole === "admin" && this.rolesBox,

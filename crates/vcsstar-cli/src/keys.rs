@@ -1,10 +1,12 @@
-//! `vcsstar keys`: developer SSH keys as LinkKeys application keys.
+//! `vcsstar keys`: developer SSH keys that LinkKeys application keys vouch for.
 //!
-//! The CLI makes Ed25519 keys, keeps them in OpenSSH files, enrolls this
-//! machine as an application instance at the user's home domain
-//! (`Account/enroll-application-instance`), and registers the public keys
-//! with vcsstar (`Auth/register-key`). Renewal and revocation talk to the
-//! home domain with the keys themselves; vcsstar only learns the result.
+//! The CLI makes three ML-DSA-65 application keys and enrolls this machine
+//! as an application instance at the user's home domain
+//! (`Account/enroll-application-instance`). OpenSSH has no ML-DSA, so the
+//! auth and signing keys are Ed25519 files that the home domain never sees:
+//! an application key signs a statement about each one, and the CLI sends it
+//! to vcsstar (`Auth/register-key`). Renewal and revocation of application
+//! keys talk to the home domain with the keys themselves.
 
 use liblinkkeys::timestamp::Rfc3339 as _;
 use std::collections::BTreeMap;
@@ -12,15 +14,19 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
 use liblinkkeys::application_keys as ak;
-use liblinkkeys::crypto::SigningAlgorithm;
+use liblinkkeys::crypto::CURRENT_SIGNING_ALGORITHM;
 use liblinkkeys::generated::types as lk;
 use liblinkkeys::generated::{self as g};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 use time::{Duration, OffsetDateTime};
+use vcsstar_transport::ssh_voucher;
 
 pub const APPLICATION_ID: &str = "vcsstar-client";
 const KEY_LIFETIME_SECONDS: i64 = 365 * 86_400;
+/// Two keys authorize a revocation, so three let the user revoke one.
+const APPLICATION_KEYS: usize = 3;
+pub const SSH_ROLES: [&str; 2] = ["auth", "signing"];
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct KeyStore {
@@ -38,25 +44,136 @@ pub struct Enrollment {
     pub instance_id: String,
     /// `host:port` of the home domain's TCP CSIL port.
     pub server: String,
-    pub keys: Vec<LocalKey>,
+    pub application_keys: Vec<ApplicationKey>,
+    pub ssh_keys: Vec<SshKey>,
 }
 
+/// An ML-DSA-65 key that the home domain attests.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LocalKey {
+pub struct ApplicationKey {
     pub key_id: String,
-    /// "auth" | "signing" | "quorum"
-    pub role: String,
+    /// File with the 32-byte seed in hex.
     pub path: PathBuf,
     /// LinkKeys fingerprint (hex SHA-256 of the raw public key).
     pub fingerprint: String,
-    pub openssh_public: String,
     #[serde(default)]
     pub attested_at: Option<String>,
     #[serde(default)]
     pub attestation_expires_at: Option<String>,
-    /// vcsstar's id for the registered key (auth and signing only).
+}
+
+/// An Ed25519 key in an OpenSSH file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SshKey {
+    /// "auth" | "signing"
+    pub role: String,
+    pub path: PathBuf,
+    pub openssh_public: String,
+    /// The application key that vouched for this key.
+    #[serde(default)]
+    pub vouched_by: Option<String>,
+    /// vcsstar's id for the registered key.
     #[serde(default)]
     pub vcsstar_key_id: Option<String>,
+    /// The end of the attestation that vcsstar holds.
+    #[serde(default)]
+    pub attested_until_ms: Option<i64>,
+}
+
+impl ApplicationKey {
+    fn expires(&self) -> Option<OffsetDateTime> {
+        parse_time(self.attestation_expires_at.as_deref()?)
+    }
+
+    fn seed(&self) -> Result<Vec<u8>> {
+        let text = std::fs::read_to_string(&self.path)
+            .with_context(|| format!("read {}", self.path.display()))?;
+        hex::decode(text.trim()).with_context(|| format!("{} is not hex", self.path.display()))
+    }
+}
+
+impl Enrollment {
+    /// The application key with the longest attestation.
+    fn voucher_key(&self) -> Result<&ApplicationKey> {
+        self.application_keys
+            .iter()
+            .max_by_key(|k| k.expires())
+            .ok_or_else(|| anyhow!("no application key in this enrollment"))
+    }
+
+    /// Must vcsstar get a new voucher for this SSH key? True when it has
+    /// none, the key that vouched is gone, or a longer attestation exists.
+    pub fn needs_registration(&self, ssh: &SshKey) -> bool {
+        let vouched = ssh
+            .vouched_by
+            .as_ref()
+            .is_some_and(|id| self.application_keys.iter().any(|k| &k.key_id == id));
+        let longest = self
+            .application_keys
+            .iter()
+            .filter_map(|k| k.expires())
+            .max();
+        ssh.vcsstar_key_id.is_none()
+            || !vouched
+            || longest.is_some_and(|x| ssh.attested_until_ms.unwrap_or(0) < unix_ms(x))
+    }
+
+    /// The `Auth/register-key` request for an SSH key, with its voucher.
+    /// Returns the id of the application key that vouches.
+    pub fn registration(&self, ssh: &SshKey) -> Result<(String, Json)> {
+        let by = self.voucher_key()?;
+        let statement = vcsstar_types::encode_ssh_key_statement(&vcsstar_types::SshKeyStatement {
+            subject_user_id: self.subject_user_id.clone(),
+            subject_domain: self.domain.clone(),
+            application_id: self.application_id.clone(),
+            instance_id: self.instance_id.clone(),
+            lk_key_id: by.key_id.clone(),
+            public_key: ssh_voucher::bare_public_key(&ssh.openssh_public),
+            usage: ssh.role.clone(),
+            issued_at: unix_ms(OffsetDateTime::now_utc()),
+        })
+        .map_err(|e| anyhow!("encode statement: {e}"))?;
+        let signature = liblinkkeys::crypto::sign_with_algorithm(
+            CURRENT_SIGNING_ALGORITHM,
+            &ssh_voucher::signature_input(&statement),
+            &by.seed()?,
+        )
+        .map_err(|e| anyhow!("sign statement: {e}"))?;
+        let possession = ssh_key::PrivateKey::read_openssh_file(&ssh.path)
+            .and_then(|key| {
+                key.sign(
+                    ssh_voucher::POSSESSION_NAMESPACE,
+                    ssh_key::HashAlg::Sha512,
+                    &statement,
+                )
+            })
+            .and_then(|sig| sig.to_pem(ssh_key::LineEnding::LF))
+            .with_context(|| format!("sign with {}", ssh.path.display()))?;
+        let b64 = |b: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b);
+        Ok((
+            by.key_id.clone(),
+            json!({
+                "public_key": ssh.openssh_public,
+                "usage": ssh.role,
+                "application_id": self.application_id,
+                "instance_id": self.instance_id,
+                "lk_key_id": by.key_id,
+                "voucher": {
+                    "statement": b64(&statement),
+                    "signature": b64(&signature),
+                    "possession": possession,
+                },
+            }),
+        ))
+    }
+}
+
+fn parse_time(s: &str) -> Option<OffsetDateTime> {
+    liblinkkeys::timestamp::parse_rfc3339(s).ok()
+}
+
+fn unix_ms(t: OffsetDateTime) -> i64 {
+    (t.unix_timestamp_nanos() / 1_000_000) as i64
 }
 
 pub fn store_path() -> PathBuf {
@@ -68,7 +185,12 @@ pub fn store_path() -> PathBuf {
 
 pub fn load() -> Result<KeyStore> {
     match std::fs::read(store_path()) {
-        Ok(b) => serde_json::from_slice(&b).context("parse keys.json"),
+        Ok(b) => serde_json::from_slice(&b).with_context(|| {
+            format!(
+                "parse {}; an older CLI wrote another format: move the file away and enroll again",
+                store_path().display()
+            )
+        }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(KeyStore::default()),
         Err(e) => Err(e.into()),
     }
@@ -195,15 +317,25 @@ impl Home<'_> {
     }
 }
 
-/// Raw Ed25519 seed and public key from an OpenSSH private key file.
-fn load_private(path: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
-    let key = ssh_key::PrivateKey::read_openssh_file(path)
-        .with_context(|| format!("read {}", path.display()))?;
-    let kp = key
-        .key_data()
-        .ed25519()
-        .ok_or_else(|| anyhow!("{} is not an Ed25519 key", path.display()))?;
-    Ok((kp.private.to_bytes().to_vec(), kp.public.0.to_vec()))
+/// Write a file that only the user can read. Refuses to replace a file.
+fn write_secret(path: &Path, content: &str) -> Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts
+        .open(path)
+        .with_context(|| format!("write {}", path.display()))?;
+    f.write_all(content.as_bytes())?;
+    f.sync_all()?;
+    Ok(())
 }
 
 fn write_private(path: &Path, key: &ssh_key::PrivateKey) -> Result<()> {
@@ -225,9 +357,11 @@ fn write_private(path: &Path, key: &ssh_key::PrivateKey) -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     }
-    let pub_path = path.with_extension("pub");
+    // Not `with_extension`: a profile name such as "host.example.com" has dots.
+    let mut pub_path = path.as_os_str().to_owned();
+    pub_path.push(".pub");
     std::fs::write(
-        &pub_path,
+        PathBuf::from(pub_path),
         format!(
             "{}\n",
             key.public_key()
@@ -250,19 +384,30 @@ fn decode_attestation(
         .map_err(|e| anyhow!("attestation decode: {e}"))
 }
 
-pub struct EnrollOptions<'a> {
-    pub profile: &'a str,
-    pub identity: &'a str,
-    pub api_key: &'a str,
-    pub instance_id: Option<&'a str>,
-    pub key_dir: PathBuf,
+/// Make an Ed25519 SSH key file for one role.
+pub fn new_ssh_key(profile: &str, identity: &str, role: &str, key_dir: &Path) -> Result<SshKey> {
+    let mut key = ssh_key::PrivateKey::random(&mut rand::rngs::OsRng, ssh_key::Algorithm::Ed25519)
+        .map_err(|e| anyhow!("keygen: {e}"))?;
+    key.set_comment(format!("vcsstar {role} {identity}"));
+    let path = key_dir.join(format!("vcsstar-{}-{role}", sanitize(profile)));
+    write_private(&path, &key)?;
+    Ok(SshKey {
+        role: role.into(),
+        path,
+        openssh_public: key
+            .public_key()
+            .to_openssh()
+            .map_err(|e| anyhow!("encode public key: {e}"))?,
+        vouched_by: None,
+        vcsstar_key_id: None,
+        attested_until_ms: None,
+    })
 }
 
-/// Make three keys, enroll the instance, return the enrollment (without the
-/// vcsstar registration, which the caller does with the contract client).
-pub fn enroll(opts: EnrollOptions<'_>) -> Result<Enrollment> {
-    let (user_id, domain) = opts
-        .identity
+/// Enroll this machine at the home domain with three application keys. The
+/// caller adds the SSH keys.
+pub fn enroll(identity: &str, api_key: &str, instance_id: Option<&str>) -> Result<Enrollment> {
+    let (user_id, domain) = identity
         .rsplit_once('@')
         .ok_or_else(|| anyhow!("identity must be user_id@domain"))?;
     let home = discover(domain)?;
@@ -274,130 +419,143 @@ pub fn enroll(opts: EnrollOptions<'_>) -> Result<Enrollment> {
         "Account",
         "get-my-info",
         g::encode_empty_request(&lk::EmptyRequest {})?,
-        Some(opts.api_key),
+        Some(api_key),
     )?)
     .map_err(|e| anyhow!("get-my-info: {e}"))?;
     if !me.user.id.eq_ignore_ascii_case(user_id) {
         bail!(
-            "the LinkKeys API key belongs to {}@{domain}, not to the vcsstar login {}",
-            me.user.id,
-            opts.identity
+            "the LinkKeys API key belongs to {}@{domain}, not to the vcsstar login {identity}",
+            me.user.id
         );
     }
-    let instance_id = match opts.instance_id {
+    let instance_id = match instance_id {
         Some(i) => i.to_string(),
         None => {
             let host = hostname();
             format!("{host}-{}", &uuid::Uuid::now_v7().simple().to_string()[..8])
         }
     };
-    let mut keys = Vec::new();
+    let mut e = Enrollment {
+        identity: identity.to_string(),
+        subject_user_id: user_id.to_string(),
+        domain: domain.to_string(),
+        application_id: APPLICATION_ID.into(),
+        instance_id,
+        server: home.server.clone(),
+        application_keys: Vec::new(),
+        ssh_keys: Vec::new(),
+    };
+    let result = enroll_application_keys(&h, &mut e, api_key);
+    if result.is_err() {
+        // The home domain has no use for these keys now.
+        for k in &e.application_keys {
+            let _ = std::fs::remove_file(&k.path);
+        }
+    }
+    result.map(|()| e)
+}
+
+fn enroll_application_keys(h: &Home<'_>, e: &mut Enrollment, api_key: &str) -> Result<()> {
+    let dir = store_path().with_file_name("application-keys");
     let mut signed = Vec::new();
-    for role in ["auth", "signing", "quorum"] {
-        let key = ssh_key::PrivateKey::random(&mut rand::rngs::OsRng, ssh_key::Algorithm::Ed25519)
-            .map_err(|e| anyhow!("keygen: {e}"))?;
-        let mut key = key;
-        key.set_comment(format!("vcsstar {role} {}@{domain}", user_id));
-        let path = opts
-            .key_dir
-            .join(format!("vcsstar-{}-{role}", sanitize(opts.profile)));
-        write_private(&path, &key)?;
-        let (private, public) = load_private(&path)?;
-        let key_id = format!(
-            "{role}-{}",
-            &uuid::Uuid::now_v7().simple().to_string()[..12]
-        );
-        let ch = g::decode_start_application_key_challenge_response(&h.call(
-            "ApplicationKeys",
-            "start-key-challenge",
-            g::encode_start_application_key_challenge_request(
-                &lk::StartApplicationKeyChallengeRequest {
-                    subject_user_id: user_id.to_string(),
-                    application_id: APPLICATION_ID.into(),
-                    instance_id: instance_id.clone(),
-                    purpose: ak::PURPOSE_ADD,
-                    key_usage: ak::KEY_USAGE_SIGN,
-                    algorithm: lk::KeyAlgorithm::Ed25519,
-                    public_key: public.clone(),
-                },
-            )?,
-            None,
-        )?)
-        .map_err(|e| anyhow!("start-key-challenge: {e}"))?;
+    for _ in 0..APPLICATION_KEYS {
+        let (public, seed) = liblinkkeys::crypto::generate_keypair(CURRENT_SIGNING_ALGORITHM);
+        // The last characters of a v7 UUID are random; the first are the time.
+        let key_id = format!("key-{}", &uuid::Uuid::now_v7().simple().to_string()[20..]);
+        let path = dir.join(format!("{key_id}.seed"));
+        write_secret(&path, &hex::encode(&seed))?;
+        e.application_keys.push(ApplicationKey {
+            key_id: key_id.clone(),
+            path,
+            fingerprint: liblinkkeys::crypto::fingerprint(&public),
+            attested_at: None,
+            attestation_expires_at: None,
+        });
+        let (challenge_id, challenge) = start_challenge(h, e, ak::PURPOSE_ADD, &public)?;
         let (requested_at, expires_at) = now_window();
         let addition = lk::ApplicationKeyAddition {
-            subject_user_id: user_id.to_string(),
-            subject_domain: domain.to_string(),
-            application_id: APPLICATION_ID.into(),
-            instance_id: instance_id.clone(),
+            subject_user_id: e.subject_user_id.clone(),
+            subject_domain: e.domain.clone(),
+            application_id: e.application_id.clone(),
+            instance_id: e.instance_id.clone(),
             key_id: key_id.clone(),
             key_usage: ak::KEY_USAGE_SIGN,
-            algorithm: lk::KeyAlgorithm::Ed25519,
-            public_key: public.clone(),
+            algorithm: CURRENT_SIGNING_ALGORITHM.key_algorithm(),
             fingerprint: liblinkkeys::crypto::fingerprint(&public),
+            public_key: public,
             requested_key_lifetime_seconds: KEY_LIFETIME_SECONDS,
-            challenge_id: ch.challenge_id,
-            challenge: ch
-                .challenge
-                .ok_or_else(|| anyhow!("home domain sent no plaintext challenge"))?,
+            challenge_id,
+            challenge,
             requested_at,
             expires_at,
         };
-        let signer = ak::ApplicationSigner {
-            key_id: &key_id,
-            algorithm: SigningAlgorithm::Ed25519,
-            private_key_bytes: &private,
-        };
         signed.push(
-            ak::sign_addition(&addition, &[], Some(&signer))
+            ak::sign_addition(&addition, &[], Some(&signer(&key_id, &seed)))
                 .map_err(|e| anyhow!("sign addition: {e}"))?,
         );
-        keys.push(LocalKey {
-            key_id,
-            role: role.into(),
-            fingerprint: liblinkkeys::crypto::fingerprint(&public),
-            openssh_public: key
-                .public_key()
-                .to_openssh()
-                .map_err(|e| anyhow!("encode public key: {e}"))?,
-            path,
-            attested_at: None,
-            attestation_expires_at: None,
-            vcsstar_key_id: None,
-        });
     }
     let resp = g::decode_enroll_application_instance_response(&h.call(
         "Account",
         "enroll-application-instance",
         g::encode_enroll_application_instance_request(&lk::EnrollApplicationInstanceRequest {
-            application_id: APPLICATION_ID.into(),
-            instance_id: instance_id.clone(),
+            application_id: e.application_id.clone(),
+            instance_id: e.instance_id.clone(),
             keys: signed,
         })?,
-        Some(opts.api_key),
+        Some(api_key),
     )?)
     .map_err(|e| anyhow!("enroll-application-instance: {e}"))?;
     for att in &resp.attestations {
         let a = decode_attestation(att)?;
-        if let Some(k) = keys.iter_mut().find(|k| k.key_id == a.key_id) {
+        if let Some(k) = e.application_keys.iter_mut().find(|k| k.key_id == a.key_id) {
             k.attested_at = Some(a.attested_at.to_rfc3339());
             k.attestation_expires_at = Some(a.attestation_expires_at.to_rfc3339());
         }
     }
-    Ok(Enrollment {
-        identity: opts.identity.to_string(),
-        subject_user_id: user_id.to_string(),
-        domain: domain.to_string(),
-        application_id: APPLICATION_ID.into(),
-        instance_id,
-        server: home.server,
-        keys,
-    })
+    Ok(())
+}
+
+fn signer<'a>(key_id: &'a str, seed: &'a [u8]) -> ak::ApplicationSigner<'a> {
+    ak::ApplicationSigner {
+        key_id,
+        algorithm: CURRENT_SIGNING_ALGORITHM,
+        private_key_bytes: seed,
+    }
+}
+
+/// Ask the home domain for a challenge. Returns its id and the nonce.
+fn start_challenge(
+    h: &Home<'_>,
+    e: &Enrollment,
+    purpose: lk::ApplicationKeyChallengePurpose,
+    public: &[u8],
+) -> Result<(String, Vec<u8>)> {
+    let ch = g::decode_start_application_key_challenge_response(&h.call(
+        "ApplicationKeys",
+        "start-key-challenge",
+        g::encode_start_application_key_challenge_request(
+            &lk::StartApplicationKeyChallengeRequest {
+                subject_user_id: e.subject_user_id.clone(),
+                application_id: e.application_id.clone(),
+                instance_id: e.instance_id.clone(),
+                purpose,
+                key_usage: ak::KEY_USAGE_SIGN,
+                algorithm: CURRENT_SIGNING_ALGORITHM.key_algorithm(),
+                public_key: public.to_vec(),
+            },
+        )?,
+        None,
+    )?)
+    .map_err(|err| anyhow!("start-key-challenge: {err}"))?;
+    let nonce = ch
+        .challenge
+        .ok_or_else(|| anyhow!("home domain sent no plaintext challenge"))?;
+    Ok((ch.challenge_id, nonce))
 }
 
 /// Renew every attestation below half-life (or all with `force`). Returns
-/// the keys whose attestation changed.
-pub fn renew(e: &mut Enrollment, force: bool) -> Result<Vec<String>> {
+/// the number of renewed keys.
+pub fn renew(e: &mut Enrollment, force: bool) -> Result<usize> {
     let home = discover(&e.domain)?;
     e.server = home.server.clone();
     let h = Home {
@@ -405,37 +563,20 @@ pub fn renew(e: &mut Enrollment, force: bool) -> Result<Vec<String>> {
         fingerprints: &home.fingerprints,
     };
     let now = OffsetDateTime::now_utc();
-    let mut changed = Vec::new();
-    for k in e.keys.iter_mut() {
-        let parse_time = |s: &str| liblinkkeys::timestamp::parse_rfc3339(s).ok();
-        let due = match (
-            k.attested_at.as_deref().and_then(parse_time),
-            k.attestation_expires_at.as_deref().and_then(parse_time),
-        ) {
+    let mut renewed = 0;
+    for i in 0..e.application_keys.len() {
+        let k = &e.application_keys[i];
+        let due = match (k.attested_at.as_deref().and_then(parse_time), k.expires()) {
             (Some(a), Some(x)) => ak::needs_new_attestation(&a, &x, now).unwrap_or(true),
             _ => true,
         };
         if !due && !force {
             continue;
         }
-        let (private, public) = load_private(&k.path)?;
-        let ch = g::decode_start_application_key_challenge_response(&h.call(
-            "ApplicationKeys",
-            "start-key-challenge",
-            g::encode_start_application_key_challenge_request(
-                &lk::StartApplicationKeyChallengeRequest {
-                    subject_user_id: e.subject_user_id.clone(),
-                    application_id: e.application_id.clone(),
-                    instance_id: e.instance_id.clone(),
-                    purpose: ak::PURPOSE_RENEW,
-                    key_usage: ak::KEY_USAGE_SIGN,
-                    algorithm: lk::KeyAlgorithm::Ed25519,
-                    public_key: public.clone(),
-                },
-            )?,
-            None,
-        )?)
-        .map_err(|err| anyhow!("start-key-challenge: {err}"))?;
+        let seed = k.seed()?;
+        let public = liblinkkeys::crypto::signing_public_key(CURRENT_SIGNING_ALGORITHM, &seed)
+            .map_err(|err| anyhow!("{}: {err}", k.path.display()))?;
+        let (challenge_id, challenge) = start_challenge(&h, e, ak::PURPOSE_RENEW, &public)?;
         let (requested_at, expires_at) = now_window();
         let renewal = lk::ApplicationKeyRenewal {
             subject_user_id: e.subject_user_id.clone(),
@@ -443,19 +584,12 @@ pub fn renew(e: &mut Enrollment, force: bool) -> Result<Vec<String>> {
             application_id: e.application_id.clone(),
             instance_id: e.instance_id.clone(),
             key_id: k.key_id.clone(),
-            challenge_id: ch.challenge_id,
-            challenge: ch
-                .challenge
-                .ok_or_else(|| anyhow!("home domain sent no plaintext challenge"))?,
+            challenge_id,
+            challenge,
             requested_at,
             expires_at,
         };
-        let signer = ak::ApplicationSigner {
-            key_id: &k.key_id,
-            algorithm: SigningAlgorithm::Ed25519,
-            private_key_bytes: &private,
-        };
-        let signed = ak::sign_renewal(&renewal, &[], Some(&signer))
+        let signed = ak::sign_renewal(&renewal, &[], Some(&signer(&k.key_id, &seed)))
             .map_err(|err| anyhow!("sign renewal: {err}"))?;
         let resp = g::decode_renew_application_key_attestation_response(&h.call(
             "ApplicationKeys",
@@ -467,41 +601,32 @@ pub fn renew(e: &mut Enrollment, force: bool) -> Result<Vec<String>> {
         )?)
         .map_err(|err| anyhow!("renew-attestation: {err}"))?;
         let a = decode_attestation(&resp.attestation)?;
+        let k = &mut e.application_keys[i];
         k.attested_at = Some(a.attested_at.to_rfc3339());
         k.attestation_expires_at = Some(a.attestation_expires_at.to_rfc3339());
-        changed.push(k.key_id.clone());
+        renewed += 1;
     }
-    Ok(changed)
+    Ok(renewed)
 }
 
-/// Revoke one key with two sibling signatures at the home domain.
-pub fn revoke(e: &Enrollment, target: &LocalKey) -> Result<String> {
+/// Revoke one application key at the home domain with two sibling signatures.
+pub fn revoke(e: &Enrollment, target: &ApplicationKey) -> Result<String> {
     let home = discover(&e.domain)?;
     let h = Home {
         server: &home.server,
         fingerprints: &home.fingerprints,
     };
-    let siblings: Vec<&LocalKey> = e
-        .keys
+    let loaded: Vec<(&str, Vec<u8>)> = e
+        .application_keys
         .iter()
         .filter(|k| k.key_id != target.key_id)
-        .collect();
-    if siblings.len() < 2 {
-        bail!("revocation needs two other keys of this instance");
-    }
-    let loaded: Vec<(String, Vec<u8>)> = siblings
-        .iter()
         .take(2)
-        .map(|k| load_private(&k.path).map(|(p, _)| (k.key_id.clone(), p)))
+        .map(|k| Ok((k.key_id.as_str(), k.seed()?)))
         .collect::<Result<_>>()?;
-    let signers: Vec<ak::ApplicationSigner<'_>> = loaded
-        .iter()
-        .map(|(id, p)| ak::ApplicationSigner {
-            key_id: id,
-            algorithm: SigningAlgorithm::Ed25519,
-            private_key_bytes: p,
-        })
-        .collect();
+    if loaded.len() < 2 {
+        bail!("revocation needs two other application keys of this instance");
+    }
+    let signers: Vec<_> = loaded.iter().map(|(id, seed)| signer(id, seed)).collect();
     let revoked_at = liblinkkeys::timestamp::now_whole_seconds();
     let rev = ak::sign_revocation(
         &ak::InstanceRef {
@@ -535,20 +660,23 @@ pub fn status_json(e: &Enrollment) -> Json {
         "application_id": e.application_id,
         "instance_id": e.instance_id,
         "home_server": e.server,
-        "keys": e.keys.iter().map(|k| {
-            let expires = k.attestation_expires_at.as_deref().and_then(|s| liblinkkeys::timestamp::parse_rfc3339(s).ok());
-            let state = match expires {
+        "application_keys": e.application_keys.iter().map(|k| {
+            let state = match k.expires() {
                 Some(x) if x <= now => "attestation expired",
                 Some(_) => "attested",
                 None => "not attested",
             };
             json!({
-                "role": k.role, "key_id": k.key_id, "path": k.path,
-                "fingerprint": k.fingerprint,
+                "key_id": k.key_id, "path": k.path, "fingerprint": k.fingerprint,
                 "attested_at": k.attested_at, "attestation_expires_at": k.attestation_expires_at,
-                "state": state, "vcsstar_key_id": k.vcsstar_key_id,
+                "state": state,
             })
         }).collect::<Vec<_>>(),
+        "ssh_keys": e.ssh_keys.iter().map(|k| json!({
+            "role": k.role, "path": k.path, "public_key": k.openssh_public,
+            "vouched_by": k.vouched_by, "vcsstar_key_id": k.vcsstar_key_id,
+            "state": if e.needs_registration(k) { "run `vcsstar keys renew`" } else { "registered" },
+        })).collect::<Vec<_>>(),
     })
 }
 
@@ -559,7 +687,7 @@ pub fn git_config(
     allowed_signers: Option<&Path>,
 ) -> Result<Vec<String>> {
     let signing = e
-        .keys
+        .ssh_keys
         .iter()
         .find(|k| k.role == "signing")
         .ok_or_else(|| anyhow!("no signing key in this enrollment"))?;
@@ -614,4 +742,76 @@ fn sanitize(s: &str) -> String {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn application_key(dir: &Path, id: &str, expires: &str) -> (ApplicationKey, Vec<u8>) {
+        let (public, seed) = liblinkkeys::crypto::generate_keypair(CURRENT_SIGNING_ALGORITHM);
+        let path = dir.join(id);
+        write_secret(&path, &hex::encode(seed)).unwrap();
+        let key = ApplicationKey {
+            key_id: id.into(),
+            path,
+            fingerprint: liblinkkeys::crypto::fingerprint(&public),
+            attested_at: None,
+            attestation_expires_at: Some(expires.into()),
+        };
+        (key, public)
+    }
+
+    #[test]
+    fn registration_has_both_signatures_and_follows_the_application_keys() {
+        let dir = std::env::temp_dir().join(format!("vcsstar-keys-{}", uuid::Uuid::now_v7()));
+        let (short, _) = application_key(&dir, "key-short", "2027-01-01T00:00:00Z");
+        let (long, public) = application_key(&dir, "key-long", "2027-01-02T00:00:00Z");
+        let ssh = new_ssh_key("host.example.com", "u@example.com", "signing", &dir).unwrap();
+        assert!(dir.join("vcsstar-host.example.com-signing.pub").exists());
+        let mut e = Enrollment {
+            identity: "u@example.com".into(),
+            subject_user_id: "u".into(),
+            domain: "example.com".into(),
+            application_id: APPLICATION_ID.into(),
+            instance_id: "i".into(),
+            server: "example.com:4987".into(),
+            application_keys: vec![short, long],
+            ssh_keys: vec![ssh],
+        };
+        assert!(e.needs_registration(&e.ssh_keys[0]));
+
+        let (by, request) = e.registration(&e.ssh_keys[0]).unwrap();
+        assert_eq!(by, "key-long");
+        let field = |name: &str| {
+            base64::Engine::decode(
+                &base64::engine::general_purpose::STANDARD,
+                request["voucher"][name].as_str().unwrap(),
+            )
+            .unwrap()
+        };
+        let statement = field("statement");
+        liblinkkeys::crypto::verify_with_algorithm(
+            CURRENT_SIGNING_ALGORITHM,
+            &ssh_voucher::signature_input(&statement),
+            &field("signature"),
+            &public,
+        )
+        .unwrap();
+        let sig =
+            ssh_key::SshSig::from_pem(request["voucher"]["possession"].as_str().unwrap()).unwrap();
+        ssh_key::PublicKey::from_openssh(&e.ssh_keys[0].openssh_public)
+            .unwrap()
+            .verify(ssh_voucher::POSSESSION_NAMESPACE, &statement, &sig)
+            .unwrap();
+
+        let ssh = &mut e.ssh_keys[0];
+        ssh.vouched_by = Some(by);
+        ssh.vcsstar_key_id = Some("id".into());
+        ssh.attested_until_ms = e.application_keys[1].expires().map(unix_ms);
+        assert!(!e.needs_registration(&e.ssh_keys[0]));
+        e.application_keys.remove(1);
+        assert!(e.needs_registration(&e.ssh_keys[0]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

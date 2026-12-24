@@ -1,21 +1,25 @@
 //! SSH keys: registration, listing, revocation, and the allowed-signers set
-//! used for commit signature verification. Attested keys are LinkKeys
-//! application keys; the instance verifies them through its RP.
+//! used for commit signature verification. An attested key has a voucher
+//! from an ML-DSA LinkKeys application key of its owner; the instance gets
+//! that key through its RP.
 
 use std::path::{Path, PathBuf};
 
 use diesel::prelude::*;
-use ssh_key::{HashAlg, PublicKey};
+use liblinkkeys::crypto::{verify_with_algorithm, SigningAlgorithm};
+use ssh_key::{HashAlg, PublicKey, SshSig};
 use time::OffsetDateTime;
 use vcsstar_db::models::Identity;
 use vcsstar_db::schema::{identities, ssh_keys};
 use vcsstar_db::DbConn;
+use vcsstar_transport::ssh_voucher;
 use vcsstar_types::{
     Empty, KeyRef, ListKeysResponse, Ok as WireOk, RegisterKeyRequest, Signature, SshKeyInfo,
+    SshKeyVoucher,
 };
 use vcsstar_vcs::{Env, RevisionInfo, SigStatus, VcsBackend};
 
-use crate::principal::{identity_to_wire, ReqCtx};
+use crate::principal::{identity_to_wire, Principal, ReqCtx};
 use crate::{from_ms, to_ms, App, Code, Error};
 
 #[derive(Debug, Clone, Queryable, Selectable)]
@@ -98,6 +102,53 @@ pub fn parse_public_key(line: &str) -> Result<(String, String, String), Error> {
     Ok((algo, fp, canonical))
 }
 
+/// Check everything in a voucher except the application key's signature: the
+/// statement names this caller, key, and use, and the SSH key signed it.
+fn check_voucher(
+    p: &Principal,
+    canonical: &str,
+    usage: &str,
+    (application_id, instance_id, key_id): (&str, &str, &str),
+    voucher: &SshKeyVoucher,
+) -> Result<(), Error> {
+    let st = vcsstar_types::decode_ssh_key_statement(&voucher.statement)
+        .map_err(|e| Error::invalid(format!("voucher statement: {e}")))?;
+    if st.subject_user_id != p.identity.lk_user_id.to_string()
+        || st.subject_domain != p.identity.lk_domain
+        || st.application_id != application_id
+        || st.instance_id != instance_id
+        || st.lk_key_id != key_id
+        || st.usage != usage
+        || st.public_key != ssh_voucher::bare_public_key(canonical)
+    {
+        return Err(Error::new(
+            Code::PreconditionFailed,
+            "the voucher is for another identity, key, or use",
+        ));
+    }
+    if to_ms(OffsetDateTime::now_utc()).abs_diff(st.issued_at)
+        > ssh_voucher::MAX_AGE_MS.unsigned_abs()
+    {
+        return Err(Error::new(
+            Code::PreconditionFailed,
+            "the voucher is not current; check the clock of this machine",
+        ));
+    }
+    // ssh-key verifies Ed25519 only with the features we build.
+    let key = PublicKey::from_openssh(canonical).map_err(|e| Error::internal(e.to_string()))?;
+    if key.key_data().ed25519().is_none() {
+        return Err(Error::invalid("attested SSH keys must be Ed25519"));
+    }
+    SshSig::from_pem(&voucher.possession)
+        .and_then(|sig| key.verify(ssh_voucher::POSSESSION_NAMESPACE, &voucher.statement, &sig))
+        .map_err(|_| {
+            Error::new(
+                Code::PreconditionFailed,
+                "the SSH key did not sign the voucher",
+            )
+        })
+}
+
 pub fn register(app: &App, ctx: &ReqCtx, req: RegisterKeyRequest) -> Result<SshKeyInfo, Error> {
     let p = ctx.require()?;
     p.require_scope("keys:write")?;
@@ -105,20 +156,30 @@ pub fn register(app: &App, ctx: &ReqCtx, req: RegisterKeyRequest) -> Result<SshK
         return Err(Error::invalid("usage must be auth or signing"));
     }
     let (algo, fingerprint, canonical) = parse_public_key(&req.public_key)?;
-    let coords = match (&req.application_id, &req.instance_id, &req.lk_key_id) {
-        (None, None, None) => None,
-        (Some(a), Some(i), Some(k)) => Some((a.clone(), i.clone(), k.clone())),
+    let coords = match (
+        &req.application_id,
+        &req.instance_id,
+        &req.lk_key_id,
+        &req.voucher,
+    ) {
+        (None, None, None, None) => None,
+        (Some(a), Some(i), Some(k), Some(v)) => {
+            check_voucher(p, &canonical, &req.usage, (a, i, k), v)?;
+            Some((a.clone(), i.clone(), k.clone(), v))
+        }
+        (Some(_), Some(_), Some(_), None) => {
+            return Err(Error::invalid(
+                "an attested key needs a voucher; update the vcsstar CLI and enroll again",
+            ))
+        }
         _ => {
             return Err(Error::invalid(
-                "application_id, instance_id, and lk_key_id go together",
+                "application_id, instance_id, lk_key_id, and voucher go together",
             ))
         }
     };
     let mut attested_until = None;
-    if let Some((application_id, instance_id, key_id)) = &coords {
-        if algo != "ssh-ed25519" {
-            return Err(Error::invalid("attested keys must be Ed25519"));
-        }
+    if let Some((application_id, instance_id, key_id, voucher)) = &coords {
         let resolved = crate::linkkeys::resolve_application_key(
             app,
             &p.identity.lk_user_id.to_string(),
@@ -127,17 +188,18 @@ pub fn register(app: &App, ctx: &ReqCtx, req: RegisterKeyRequest) -> Result<SshK
             instance_id,
             key_id,
         )?;
-        let pk = PublicKey::from_openssh(&canonical).map_err(|e| Error::internal(e.to_string()))?;
-        let raw = match pk.key_data().ed25519() {
-            Some(k) => k.0.to_vec(),
-            None => return Err(Error::invalid("not an Ed25519 key")),
-        };
-        if resolved.public_key != raw {
-            return Err(Error::new(
+        verify_with_algorithm(
+            SigningAlgorithm::MlDsa65,
+            &ssh_voucher::signature_input(&voucher.statement),
+            &voucher.signature,
+            &resolved.public_key,
+        )
+        .map_err(|_| {
+            Error::new(
                 Code::PreconditionFailed,
-                "the attested key does not match the submitted public key",
-            ));
-        }
+                "the voucher signature is not from the named application key",
+            )
+        })?;
         attested_until = Some(resolved.attestation_expires_at);
     }
     let mut conn = app.conn()?;
