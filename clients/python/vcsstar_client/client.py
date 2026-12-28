@@ -217,7 +217,8 @@ class OrgsClient:
         return Org.from_cbor(resolve_rpc_reply("Orgs", "get", variant, payload))
 
     def list(self, req: ListOrgsRequest) -> OrgPage:
-        """list"""
+        """Shared organizations and the caller's own personal organization.
+        Another person's personal organization is read with `get`."""
         variant, payload = self._transport.call_reply("Orgs", "list", req.to_cbor())
         return OrgPage.from_cbor(resolve_rpc_reply("Orgs", "list", variant, payload))
 
@@ -261,6 +262,12 @@ class OrgsClient:
         variant, payload = self._transport.call_reply("Orgs", "list-teams", req.to_cbor())
         return ListTeamsResponse.from_cbor(resolve_rpc_reply("Orgs", "list-teams", variant, payload))
 
+    def create_personal(self, req: CreatePersonalOrgRequest) -> Org:
+        """Make the caller's personal organization. Every signed-in identity
+        can have one; no instance role is necessary."""
+        variant, payload = self._transport.call_reply("Orgs", "create-personal", req.to_cbor())
+        return Org.from_cbor(resolve_rpc_reply("Orgs", "create-personal", variant, payload))
+
 ORGS_WIRE_IDS: dict[str, object] = {
     "service": 2,
     "ops": {
@@ -275,6 +282,7 @@ ORGS_WIRE_IDS: dict[str, object] = {
         "delete-team": 8,
         "set-team-member": 9,
         "list-teams": 10,
+        "create-personal": 11,
     },
 }
 

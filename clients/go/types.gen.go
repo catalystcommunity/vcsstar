@@ -162,6 +162,7 @@ type WhoAmI struct {
 	ActingVia      *string    `json:"acting_via,omitempty" yaml:"acting_via,omitempty"`
 	ExpiresAt      *Timestamp `json:"expires_at,omitempty" yaml:"expires_at,omitempty"`
 	InstanceRole   *string    `json:"instance_role,omitempty" yaml:"instance_role,omitempty"`
+	PersonalOrg    *string    `json:"personal_org,omitempty" yaml:"personal_org,omitempty"`
 }
 
 // BeginDeviceRequest represents a structured data type
@@ -348,6 +349,13 @@ type Org struct {
 	ViewerRole               *string   `json:"viewer_role,omitempty" yaml:"viewer_role,omitempty"`
 	DefaultMergeKinds        []string  `json:"default_merge_kinds,omitempty" yaml:"default_merge_kinds,omitempty"`
 	DefaultRequiredApprovals *uint64   `json:"default_required_approvals,omitempty" yaml:"default_required_approvals,omitempty"`
+	Personal                 *bool     `json:"personal,omitempty" yaml:"personal,omitempty"`
+}
+
+// CreatePersonalOrgRequest represents a structured data type
+type CreatePersonalOrgRequest struct {
+	Ctx  Ctx     `json:"ctx" yaml:"ctx"`
+	Name *string `json:"name,omitempty" yaml:"name,omitempty"`
 }
 
 // CreateOrgRequest represents a structured data type

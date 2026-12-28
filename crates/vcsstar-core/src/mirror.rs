@@ -623,7 +623,8 @@ pub mod cred {
     /// The token for reading an owner's repositories or importing one of
     /// them, in order: the instance App's installation on the owner, the
     /// organization's credential set, then the caller's own linked token.
-    /// Returns the installation id when the App was used.
+    /// Returns the installation id when the App was used. A personal
+    /// organization uses only its own credentials and its owner's link.
     pub fn token_for_owner(
         app: &App,
         conn: &mut PgConnection,
@@ -631,8 +632,13 @@ pub mod cred {
         owner: &str,
         caller: Option<Uuid>,
     ) -> Result<(Token, Option<i64>), Failure> {
-        if let Some((installation, token)) = owner_app_token(app, owner)? {
-            return Ok((token, Some(installation)));
+        let personal =
+            crate::personal::owner_of(conn, org_id).map_err(|e| Failure::Transient(e.message))?;
+        let caller = crate::personal::linked_actor(personal, caller);
+        if personal.is_none() {
+            if let Some((installation, token)) = owner_app_token(app, owner)? {
+                return Ok((token, Some(installation)));
+            }
         }
         for p in purpose_order("import_fetch") {
             if let Some(row) =
@@ -660,7 +666,8 @@ pub mod cred {
     /// The token to act with, in order: the actor's own token when the
     /// actor is linked to GitHub (so GitHub shows the change under their
     /// login), the instance's GitHub App when it is installed on the
-    /// owner, then the credential set for the purpose.
+    /// owner, then the credential set for the purpose. A personal
+    /// organization uses only its owner's link and its own credentials.
     pub fn token_for_actor(
         app: &App,
         conn: &mut PgConnection,
@@ -684,7 +691,9 @@ pub mod cred {
                 "no GitLab credential with purpose {purpose} for this host"
             )));
         }
-        if let Some(identity_id) = actor {
+        let personal =
+            crate::personal::owner_of(conn, org_id).map_err(|e| Failure::Transient(e.message))?;
+        if let Some(identity_id) = crate::personal::linked_actor(personal, actor) {
             if let Some((login, value)) = crate::github_link::user_token(app, conn, identity_id)? {
                 return Ok(Token {
                     value,
@@ -692,7 +701,7 @@ pub mod cred {
                 });
             }
         }
-        if purpose != "webhook_inbound" {
+        if purpose != "webhook_inbound" && personal.is_none() {
             if let Some(token) = instance_app_token(app, conn, repo_id)? {
                 return Ok(token);
             }

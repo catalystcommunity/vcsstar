@@ -357,7 +357,9 @@ pub fn client_for(
         #[diesel(sql_type=Binary)]
         token: Vec<u8>,
     }
-    if let Some(actor) = actor {
+    let (org, repo) = local::load_repo(conn, c.repo_id)?;
+    let personal = org.personal_identity_id;
+    if let Some(actor) = crate::personal::linked_actor(personal, actor) {
         let link:Option<Link>=diesel::sql_query("SELECT token FROM sync_links WHERE identity_id=$1 AND provider=$2 AND host=$3 AND broken_reason IS NULL")
             .bind::<SqlUuid,_>(actor).bind::<Text,_>(&c.provider).bind::<Text,_>(&c.host).get_result(conn).optional()?;
         if let Some(link) = link {
@@ -374,7 +376,7 @@ pub fn client_for(
             }
         }
     }
-    if c.provider == "github" {
+    if c.provider == "github" && personal.is_none() {
         if let Some(token) = mirror::cred::instance_app_token_for(app, &c.project)? {
             let label = token.label();
             let mut client = Client::new(app, c, token.value, false);
@@ -382,7 +384,6 @@ pub fn client_for(
             return Ok(client);
         }
     }
-    let (_, repo) = local::load_repo(conn, c.repo_id)?;
     use vcsstar_db::schema::credentials as cr;
     let purposes = match purpose {
         "mirror_git_push" => ["mirror_git_push", "mirror_api", "import_fetch"],
@@ -536,7 +537,17 @@ pub(super) fn provision_github(
         Ok(info) if text(&info, "homepage") == homepage => {}
         Ok(_) => return Err(Error::new(Code::AlreadyExists, format!("GitHub repository {} already exists; use the organization import action to connect an existing repository", c.project))),
         Err(e) if e.status == Some(404) => {
-            let created = client.call("POST", &format!("/orgs/{owner}/repos"), Some(&json!({
+            // The token of a personal account creates only in that account.
+            let own = org.personal_identity_id.is_some()
+                && client
+                    .call("GET", "/user", None)
+                    .is_ok_and(|u| text(&u, "login").eq_ignore_ascii_case(owner));
+            let target = if own {
+                "/user/repos".to_string()
+            } else {
+                format!("/orgs/{owner}/repos")
+            };
+            let created = client.call("POST", &target, Some(&json!({
                 "name":name, "description":repo.description.as_deref().unwrap_or(""),
                 "private":repo.visibility != "public", "auto_init":false, "homepage":homepage,
             })));

@@ -82,6 +82,13 @@ pub fn installation_for_owner(base: &str, jwt: &str, owner: &str) -> Result<Opti
     Ok(None)
 }
 
+/// The installation of the App on a GitHub organization (not on a user).
+pub fn installation_for_org(base: &str, jwt: &str, owner: &str) -> Result<Option<i64>, Failure> {
+    let client = Client::new(base, jwt).with_label("app-jwt");
+    let (_, j) = client.call("GET", &format!("/orgs/{owner}/installation"), None)?;
+    Ok(j.get("id").and_then(Json::as_i64))
+}
+
 /// One page of the App's installations (`GET /app/installations` with the
 /// App JWT), with `more` when the page was full.
 pub fn list_app_installations(
@@ -440,6 +447,23 @@ impl Client {
             &format!("/users/{owner}/repos?per_page={per_page}&page={page}"),
             per_page,
         )
+    }
+
+    /// Repositories that the user of this token owns, private ones too, one
+    /// page.
+    pub fn list_own_repos(&self, page: u32, per_page: usize) -> Result<(Vec<Json>, bool), Failure> {
+        self.page(
+            &format!(
+                "/user/repos?affiliation=owner&sort=full_name&per_page={per_page}&page={page}"
+            ),
+            per_page,
+        )
+    }
+
+    /// True when the user of this token can push to the repository.
+    pub fn can_push(&self, full_name: &str) -> Result<bool, Failure> {
+        let (_, j) = self.call("GET", &format!("/repos/{full_name}"), None)?;
+        Ok(j.pointer("/permissions/push").and_then(Json::as_bool) == Some(true))
     }
 
     /// Pull requests sorted by `updated_at`, newest first, one page.

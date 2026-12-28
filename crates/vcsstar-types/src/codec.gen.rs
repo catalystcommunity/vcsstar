@@ -1623,7 +1623,7 @@ pub fn decode_set_preferences_request(
 
 /// Build the canonical CBOR value tree for a WhoAmI.
 fn csil_enc_who_am_i(csil_v: &WhoAmI) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(6);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
     csil_entries.push((
         cbor_text("scopes"),
         cbor_enc_array(&csil_v.scopes, |csil_elem| Ok(cbor_text(csil_elem)))?,
@@ -1634,6 +1634,9 @@ fn csil_enc_who_am_i(csil_v: &WhoAmI) -> Result<CsilCborValue, CsilCborError> {
     }
     if let Some(csil_inner) = &csil_v.expires_at {
         csil_entries.push((cbor_text("expires_at"), cbor_int(*csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.personal_org {
+        csil_entries.push((cbor_text("personal_org"), cbor_text(csil_inner)));
     }
     if let Some(csil_inner) = &csil_v.instance_role {
         csil_entries.push((cbor_text("instance_role"), cbor_text(csil_inner)));
@@ -1684,6 +1687,13 @@ fn csil_dec_who_am_i(csil_root: &CsilCborValue) -> Result<WhoAmI, CsilCborError>
         }
         None => None,
     };
+    let personal_org = match cbor_map_get(csil_root, "personal_org") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(WhoAmI {
         identity,
         scopes,
@@ -1691,6 +1701,7 @@ fn csil_dec_who_am_i(csil_root: &CsilCborValue) -> Result<WhoAmI, CsilCborError>
         acting_via,
         expires_at,
         instance_role,
+        personal_org,
     })
 }
 
@@ -3058,8 +3069,11 @@ pub fn decode_local_account(csil_data: &[u8]) -> Result<LocalAccount, CsilCborEr
 
 /// Build the canonical CBOR value tree for a Org.
 fn csil_enc_org(csil_v: &Org) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(7);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(8);
     csil_entries.push((cbor_text("name"), cbor_text(&csil_v.name)));
+    if let Some(csil_inner) = &csil_v.personal {
+        csil_entries.push((cbor_text("personal"), cbor_bool(*csil_inner)));
+    }
     csil_entries.push((cbor_text("created_at"), cbor_int(csil_v.created_at)));
     if let Some(csil_inner) = &csil_v.viewer_role {
         csil_entries.push((cbor_text("viewer_role"), cbor_text(csil_inner)));
@@ -3133,6 +3147,13 @@ fn csil_dec_org(csil_root: &CsilCborValue) -> Result<Org, CsilCborError> {
         }
         None => None,
     };
+    let personal = match cbor_map_get(csil_root, "personal") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_bool;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(Org {
         name,
         display_name,
@@ -3141,6 +3162,7 @@ fn csil_dec_org(csil_root: &CsilCborValue) -> Result<Org, CsilCborError> {
         viewer_role,
         default_merge_kinds,
         default_required_approvals,
+        personal,
     })
 }
 
@@ -3154,6 +3176,54 @@ pub fn encode_org(csil_v: &Org) -> Result<Vec<u8>, CsilCborError> {
 pub fn decode_org(csil_data: &[u8]) -> Result<Org, CsilCborError> {
     let csil_root = cbor_decode(csil_data)?;
     csil_dec_org(&csil_root)
+}
+
+/// Build the canonical CBOR value tree for a CreatePersonalOrgRequest.
+fn csil_enc_create_personal_org_request(
+    csil_v: &CreatePersonalOrgRequest,
+) -> Result<CsilCborValue, CsilCborError> {
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(2);
+    csil_entries.push((cbor_text("ctx"), csil_enc_ctx(&csil_v.ctx)?));
+    if let Some(csil_inner) = &csil_v.name {
+        csil_entries.push((cbor_text("name"), cbor_text(csil_inner)));
+    }
+    Ok(CsilCborValue::Map(csil_entries))
+}
+
+/// Reconstruct a CreatePersonalOrgRequest from a decoded CBOR value tree.
+fn csil_dec_create_personal_org_request(
+    csil_root: &CsilCborValue,
+) -> Result<CreatePersonalOrgRequest, CsilCborError> {
+    cbor_check_record(csil_root)?;
+    let ctx = {
+        let csil_field = cbor_require(csil_root, "ctx")?;
+        let csil_decode = csil_dec_ctx;
+        csil_decode(csil_field)?
+    };
+    let name = match cbor_map_get(csil_root, "name") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
+    Ok(CreatePersonalOrgRequest { ctx, name })
+}
+
+/// Encode a CreatePersonalOrgRequest to canonical CSIL CBOR bytes.
+pub fn encode_create_personal_org_request(
+    csil_v: &CreatePersonalOrgRequest,
+) -> Result<Vec<u8>, CsilCborError> {
+    let csil_tree = csil_enc_create_personal_org_request(csil_v)?;
+    Ok(cbor_encode(&csil_tree))
+}
+
+/// Decode canonical CSIL CBOR bytes into a CreatePersonalOrgRequest.
+pub fn decode_create_personal_org_request(
+    csil_data: &[u8],
+) -> Result<CreatePersonalOrgRequest, CsilCborError> {
+    let csil_root = cbor_decode(csil_data)?;
+    csil_dec_create_personal_org_request(&csil_root)
 }
 
 /// Build the canonical CBOR value tree for a CreateOrgRequest.
@@ -15433,6 +15503,15 @@ pub fn encode_orgs_list_teams_reply(
 ) -> Result<(&'static str, Vec<u8>), CsilCborError> {
     Ok(match reply {
         Ok(value) => ("ListTeamsResponse", encode_list_teams_response(&value)?),
+        Err(value) => ("ServiceError", encode_service_error(&value)?),
+    })
+}
+
+pub fn encode_orgs_create_personal_reply(
+    reply: Result<Org, ServiceError>,
+) -> Result<(&'static str, Vec<u8>), CsilCborError> {
+    Ok(match reply {
+        Ok(value) => ("Org", encode_org(&value)?),
         Err(value) => ("ServiceError", encode_service_error(&value)?),
     })
 }

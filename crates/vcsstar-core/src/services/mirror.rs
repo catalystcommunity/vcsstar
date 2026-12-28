@@ -126,6 +126,10 @@ pub fn configure(
 ) -> Result<MirrorStatus, Error> {
     let (mut conn, org, repo) =
         open_admin(app, ctx, &req.repo.org, &req.repo.name, RepoRole::Admin)?;
+    crate::personal::refuse(
+        &org,
+        "a repository in a personal organization uses connection sync; use Mirror/connect",
+    )?;
     if crate::star::store::managed(&mut conn, repo.id)? {
         return Err(Error::new(
             Code::PreconditionFailed,
@@ -413,6 +417,14 @@ pub fn set_credential(
     let mut conn = app.conn()?;
     let (org_id, repo_id) =
         authorize_cred_target(app, &mut conn, ctx, &req.org, req.repo.as_deref())?;
+    let org_row = authz::load_org(&mut conn, &req.org)?;
+    crate::personal::check_credential(
+        app,
+        ctx.require()?,
+        &org_row,
+        &req.provider,
+        &req.secret_ref,
+    )?;
     let (_, host) = mirror::target(Some(&req.provider), Some(&req.host))?;
     if req.provider == "gitlab" && (req.auth_method != "pat" || req.purpose == "webhook_inbound") {
         return Err(Error::invalid(
@@ -630,6 +642,7 @@ pub fn list_github_installations(
     let admin = authz::is_instance_admin(app, p);
     let owned: Vec<OrgRow> = vcsstar_db::schema::orgs::table
         .filter(vcsstar_db::schema::orgs::github_owner.is_not_null())
+        .filter(vcsstar_db::schema::orgs::personal_identity_id.is_null())
         .select(OrgRow::as_select())
         .load(&mut conn)?;
     let mut installations = Vec::new();
@@ -777,10 +790,7 @@ pub fn list_github_repos(
         )
         .with_detail(format!("retry_after_s={}", wait.as_secs())));
     }
-    let (items, more) = match &token.source {
-        cred::TokenSource::InstanceApp { .. } => gh.list_installation_repos(page, per_page)?,
-        _ => gh.list_owner_repos(&owner, page, per_page)?,
-    };
+    let (items, more) = owner_repos(&gh, &token, &org, &owner, page, per_page)?;
     // Which GitHub repositories this organization already mirrors.
     let mirrored: Vec<(RepoRow, StateRow)> = repos::table
         .inner_join(mirror_state::table)
@@ -841,6 +851,28 @@ pub fn list_github_repos(
         source: token.label(),
         installation_id: installation.map(|i| i.max(0) as u64),
     })
+}
+
+/// One page of the repositories under the owner that this token sees. An
+/// installation lists every repository it covers, private ones included.
+fn owner_repos(
+    gh: &crate::github::Client,
+    token: &cred::Token,
+    org: &OrgRow,
+    owner: &str,
+    page: u32,
+    per_page: usize,
+) -> Result<(Vec<serde_json::Value>, bool), crate::github::Failure> {
+    match &token.source {
+        cred::TokenSource::InstanceApp { .. }
+        | cred::TokenSource::Credential { app: Some(_), .. } => {
+            gh.list_installation_repos(page, per_page)
+        }
+        _ if org.personal_identity_id.is_some() => {
+            crate::personal::list_owned(gh, owner, page, per_page)
+        }
+        _ => gh.list_owner_repos(owner, page, per_page),
+    }
 }
 
 /// Onboard an existing GitHub repository: make the vcsstar repository
@@ -930,10 +962,7 @@ pub fn import_all(
         .with_label(&token.label());
     let mut items = Vec::new();
     for page in 1..=50u32 {
-        let (batch, more) = match &token.source {
-            cred::TokenSource::InstanceApp { .. } => gh.list_installation_repos(page, 100)?,
-            _ => gh.list_owner_repos(&owner, page, 100)?,
-        };
+        let (batch, more) = owner_repos(&gh, &token, &org, &owner, page, 100)?;
         items.extend(batch);
         if !more {
             break;
@@ -1064,6 +1093,7 @@ fn queue_import(
     row: &ImportRow<'_>,
 ) -> Result<RepoRow, Error> {
     let now = OffsetDateTime::now_utc();
+    crate::personal::check_remote(app, conn, row.org, None, row.provider, row.github_repo)?;
     // An import that did not finish (stopped, failed, or still queued)
     // keeps its row: queue it again for this requester.
     let stub: Option<RepoRow> = repos::table
@@ -1103,7 +1133,7 @@ fn queue_import(
             tracing::info!(repo = %row.github_repo, "import queued again");
             r
         }
-        None => create_import_row(conn, p, row, now)?,
+        None => create_import_row(app, conn, p, row, now)?,
     };
     if let Err(e) = mirror_import::submit(app, repo.id, now) {
         // The worker's sweep submits it again (`mirror_import::resubmit_lost`).
@@ -1114,6 +1144,7 @@ fn queue_import(
 
 /// The repository row and its paused mirror state, before any fetch.
 fn create_import_row(
+    app: &App,
     conn: &mut vcsstar_db::DbConn,
     p: &crate::principal::Principal,
     row: &ImportRow<'_>,
@@ -1126,11 +1157,12 @@ fn create_import_row(
     // and description.
     outbox::with_origin(row.provider, || {
         conn.transaction::<RepoRow, Error, _>(|conn| {
+            crate::personal::admit_repo(app, conn, row.org)?;
             let new_row = NewRepo {
                 id: repo_id,
                 org_id: row.org.id,
                 name: row.name,
-                visibility: row.visibility,
+                visibility: crate::personal::visibility(row.org, row.visibility),
                 vcs_type: "git",
                 default_branch: "main",
                 description: None,

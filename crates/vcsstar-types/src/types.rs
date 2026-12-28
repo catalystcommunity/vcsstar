@@ -160,6 +160,7 @@ pub struct WhoAmI {
     pub acting_via: Option<String>,
     pub expires_at: Option<Timestamp>,
     pub instance_role: Option<String>,
+    pub personal_org: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -346,6 +347,13 @@ pub struct Org {
     pub viewer_role: Option<String>,
     pub default_merge_kinds: Option<Vec<String>>,
     pub default_required_approvals: Option<u64>,
+    pub personal: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreatePersonalOrgRequest {
+    pub ctx: Ctx,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

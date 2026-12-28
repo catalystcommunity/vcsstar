@@ -136,6 +136,7 @@ pub fn create(app: &App, ctx: &ReqCtx, req: CreateRepoRequest) -> Result<Repo, E
     let mut conn = app.conn()?;
     let org = authz::load_org(&mut conn, &req.org)?;
     let role = authz::require_org_role(app, &mut conn, &org, p, OrgRole::Member)?;
+    let visibility = crate::personal::visibility(&org, visibility);
     let github_owner = if req.sync_to_github.unwrap_or(false) {
         p.require_scope("mirror:manage")?;
         Some(org.github_owner.as_deref().filter(|o| !o.is_empty()).ok_or_else(||
@@ -143,7 +144,11 @@ pub fn create(app: &App, ctx: &ReqCtx, req: CreateRepoRequest) -> Result<Repo, E
     } else {
         None
     };
+    if let Some(owner) = github_owner {
+        crate::personal::check_new_remote(app, &mut conn, &org, owner)?;
+    }
     let repo = conn.transaction::<RepoRow, Error, _>(|conn| {
+        crate::personal::admit_repo(app, conn, &org)?;
         let row = NewRepo {
             id: vcsstar_db::new_id(),
             org_id: org.id,
@@ -351,6 +356,10 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
         .as_deref()
         .map(|k| merge_kinds("allowed_merge_kinds", k))
         .transpose()?;
+    let visibility = req
+        .visibility
+        .as_deref()
+        .map(|v| crate::personal::visibility(&org, v));
     let mut changed = Vec::new();
     for (f, present) in [
         ("description", req.description.is_some()),
@@ -379,7 +388,7 @@ pub fn update(app: &App, ctx: &ReqCtx, req: UpdateRepoRequest) -> Result<Repo, E
                 req.default_branch
                     .as_ref()
                     .map(|v| repos::default_branch.eq(v)),
-                req.visibility.as_ref().map(|v| repos::visibility.eq(v)),
+                visibility.map(|v| repos::visibility.eq(v)),
                 req.archived.map(|v| repos::archived.eq(v)),
                 req.new_name.as_ref().map(|v| repos::name.eq(v)),
                 req.pr_base_follows_branch

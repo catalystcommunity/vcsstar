@@ -216,6 +216,12 @@ pub fn create_endpoint(
             }
         }
         "corndogs" => {
+            // The queues also hold the work of this instance.
+            if crate::personal::owner_of(&mut conn, org_id)?.is_some() {
+                return Err(Error::forbidden(
+                    "a personal organization can use https endpoints only",
+                ));
+            }
             let q = req.corndogs_queue.as_deref().unwrap_or("");
             if q.is_empty() || q.contains(char::is_whitespace) {
                 return Err(Error::invalid("corndogs endpoints need a corndogs_queue"));

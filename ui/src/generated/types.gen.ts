@@ -216,6 +216,10 @@ export interface WhoAmI {
    * "admin" | "viewer" when the identity has an instance role.
    */
   instanceRole?: string;
+  /**
+   * Name of the caller's personal organization, when they have one.
+   */
+  personalOrg?: string;
 }
 
 /**
@@ -486,9 +490,25 @@ export interface Org {
   defaultMergeKinds?: string[];
   /**
    * Required approvals of the default branch rules that a new
-   * repository gets. Absent means the built-in default, 1.
+   * repository gets. Absent means the built-in default: 1, or 0 in a
+   * personal organization, whose default rules then also permit direct
+   * pushes.
    */
   defaultRequiredApprovals?: number;
+  /**
+   * True for the personal organization of one identity. It has one
+   * owner and no other members, and it syncs to GitHub only with the
+   * owner's own credentials, never with the instance's GitHub Apps.
+   */
+  personal?: boolean;
+}
+
+export interface CreatePersonalOrgRequest {
+  ctx: Ctx;
+  /**
+   * Absent means the caller's handle.
+   */
+  name?: string;
 }
 
 export interface CreateOrgRequest {

@@ -159,7 +159,9 @@ WhoAmI = {
     ? acting_via: text,
     ? expires_at: Timestamp,
     ;;; "admin" | "viewer" when the identity has an instance role.
-    ? instance_role: text
+    ? instance_role: text,
+    ;;; Name of the caller's personal organization, when they have one.
+    ? personal_org: text
 }
 
 ;;; CLI device flow.
@@ -363,8 +365,19 @@ Org = {
     ;;; Empty accepts all.
     ? default_merge_kinds: [* text],
     ;;; Required approvals of the default branch rules that a new
-    ;;; repository gets. Absent means the built-in default, 1.
-    ? default_required_approvals: uint
+    ;;; repository gets. Absent means the built-in default: 1, or 0 in a
+    ;;; personal organization, whose default rules then also permit direct
+    ;;; pushes.
+    ? default_required_approvals: uint,
+    ;;; True for the personal organization of one identity. It has one
+    ;;; owner and no other members, and it syncs to GitHub only with the
+    ;;; owner's own credentials, never with the instance's GitHub Apps.
+    ? personal: bool
+}
+CreatePersonalOrgRequest = {
+    ctx: Ctx,
+    ;;; Absent means the caller's handle.
+    ? name: text
 }
 CreateOrgRequest = { ctx: Ctx, name: text, ? display_name: text, ? github_owner: text }
 GetOrgRequest = { ctx: Ctx, org: text }
@@ -406,6 +419,8 @@ service Orgs {
     create: CreateOrgRequest -> Org / ServiceError,
     @wire-id(1)
     get: GetOrgRequest -> Org / ServiceError,
+    ;;; Shared organizations and the caller's own personal organization.
+    ;;; Another person's personal organization is read with `get`.
     @wire-id(2)
     list: ListOrgsRequest -> OrgPage / ServiceError,
     @wire-id(3)
@@ -423,7 +438,11 @@ service Orgs {
     @wire-id(9)
     set-team-member: SetTeamMemberRequest -> Team / ServiceError,
     @wire-id(10)
-    list-teams: GetOrgRequest -> ListTeamsResponse / ServiceError
+    list-teams: GetOrgRequest -> ListTeamsResponse / ServiceError,
+    ;;; Make the caller's personal organization. Every signed-in identity
+    ;;; can have one; no instance role is necessary.
+    @wire-id(11)
+    create-personal: CreatePersonalOrgRequest -> Org / ServiceError
 }
 
 ;; ---------------------------------------------------------------------

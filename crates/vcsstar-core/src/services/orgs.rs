@@ -13,9 +13,12 @@ use vcsstar_types::{
 
 use crate::authz::{self, OrgRole};
 use crate::outbox::{self, Emit};
-use crate::principal::{identity_to_wire, ReqCtx};
+use crate::principal::{identity_to_wire, Principal, ReqCtx};
 use crate::services::{check_name, parse_identity_key};
 use crate::{to_ms, App, Error};
+
+const NO_MEMBERS: &str =
+    "a personal organization has one owner; give people access to a repository instead";
 
 fn to_wire(o: &OrgRow) -> Org {
     Org {
@@ -26,6 +29,7 @@ fn to_wire(o: &OrgRow) -> Org {
         viewer_role: None,
         default_merge_kinds: Some(o.default_merge_kinds.clone()),
         default_required_approvals: o.default_required_approvals.map(|n| n.max(0) as u64),
+        personal: Some(o.personal_identity_id.is_some()),
     }
 }
 
@@ -72,12 +76,32 @@ pub fn create(app: &App, ctx: &ReqCtx, req: CreateOrgRequest) -> Result<Org, Err
     }
     check_name("organization", &req.name)?;
     let mut conn = app.conn()?;
+    insert(
+        &mut conn,
+        p,
+        &req.name,
+        req.display_name.as_deref(),
+        req.github_owner.as_deref(),
+        false,
+    )
+}
+
+/// Make the organization with the caller as its owner.
+pub(crate) fn insert(
+    conn: &mut DbConn,
+    p: &Principal,
+    name: &str,
+    display_name: Option<&str>,
+    github_owner: Option<&str>,
+    personal: bool,
+) -> Result<Org, Error> {
     let org = conn.transaction::<OrgRow, Error, _>(|conn| {
         let row = NewOrg {
             id: vcsstar_db::new_id(),
-            name: &req.name,
-            display_name: req.display_name.as_deref(),
-            github_owner: req.github_owner.as_deref(),
+            name,
+            display_name,
+            github_owner,
+            personal_identity_id: personal.then_some(p.identity.id),
         };
         let org: OrgRow = diesel::insert_into(orgs::table)
             .values(&row)
@@ -109,7 +133,9 @@ pub fn create(app: &App, ctx: &ReqCtx, req: CreateOrgRequest) -> Result<Org, Err
         )?;
         Ok(org)
     })?;
-    Ok(to_wire(&org))
+    let mut wire = to_wire(&org);
+    wire.viewer_role = Some(OrgRole::Owner.as_str().into());
+    Ok(wire)
 }
 
 pub fn get(app: &App, ctx: &ReqCtx, req: GetOrgRequest) -> Result<Org, Error> {
@@ -128,6 +154,11 @@ pub fn list(app: &App, ctx: &ReqCtx, req: ListOrgsRequest) -> Result<OrgPage, Er
         .clamp(1, 200) as i64;
     let mut q = orgs::table
         .into_boxed()
+        .filter(
+            orgs::personal_identity_id
+                .is_null()
+                .or(orgs::personal_identity_id.is_not_distinct_from(ctx.actor_id())),
+        )
         .order(orgs::name.asc())
         .limit(limit + 1);
     if let Some(cursor) = req.page.as_ref().and_then(|p| p.cursor.clone()) {
@@ -217,6 +248,7 @@ pub fn set_member(app: &App, ctx: &ReqCtx, req: SetOrgMemberRequest) -> Result<O
     let mut conn = app.conn()?;
     let org = authz::load_org(&mut conn, &req.org)?;
     let caller_role = authz::require_org_role(app, &mut conn, &org, p, OrgRole::Admin)?;
+    crate::personal::refuse(&org, NO_MEMBERS)?;
     if role == OrgRole::Owner && caller_role < OrgRole::Owner {
         return Err(Error::forbidden("only owners may add owners"));
     }
@@ -351,6 +383,7 @@ pub fn create_team(app: &App, ctx: &ReqCtx, req: CreateTeamRequest) -> Result<Te
     let mut conn = app.conn()?;
     let org = authz::load_org(&mut conn, &req.org)?;
     authz::require_org_role(app, &mut conn, &org, p, OrgRole::Admin)?;
+    crate::personal::refuse(&org, NO_MEMBERS)?;
     let id = vcsstar_db::new_id();
     diesel::insert_into(teams::table)
         .values((

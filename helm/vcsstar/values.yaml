@@ -21,6 +21,9 @@ server:
   # Comma-separated `user_id@domain` identities with instance admin rights.
   instanceAdmins: ""
   openOrgCreation: "false"
+  # Repositories in each personal organization. Every signed-in person can
+  # make one. 0 stops new personal organizations and their repositories.
+  personalRepoLimit: 100
   # RUST_LOG. A set value replaces the whole default filter, so keep
   # `rocket=warn,rocket::server::_=off` in it or Rocket logs every request.
   logFilter: "info,rocket=warn,rocket::server::_=off"

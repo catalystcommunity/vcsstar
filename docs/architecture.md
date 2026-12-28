@@ -348,6 +348,22 @@ instance admin manages everything, an instance viewer reads every
 repository. Admins set instance roles; a policy from LinkKeys claims is
 planned.
 
+Each identity can make one personal organization. Any person who can sign
+in can own one, and LinkKeys lets a person from any domain sign in. Thus a
+personal organization does not get the trust that an administrator gives to
+a shared organization:
+
+- It uses only its own GitHub credentials. It does not use the GitHub Apps
+  of the instance, and the receiver drops their webhook deliveries for it.
+- A linked GitHub account acts there only when it is the account of the
+  owner. The owner selects the remote, so the token of a visitor must not
+  go to it.
+- A repository connects to a GitHub repository only after the credential
+  proves write access. GitHub repository names map to one repository here,
+  and a false claim would block or receive the work of another person.
+- A credential cannot name an environment variable of the server. A webhook
+  endpoint cannot be a queue or a private address.
+
 ## Branch authority
 
 Each protected branch has one update authority: this instance or one

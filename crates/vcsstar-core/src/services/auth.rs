@@ -57,7 +57,9 @@ fn token_to_wire(t: &ApiTokenRow, secret: Option<String>) -> ApiToken {
 
 pub fn whoami(app: &App, ctx: &ReqCtx, _req: Empty) -> Result<WhoAmI, Error> {
     let p = ctx.require()?;
+    let personal_org = crate::personal::of(&mut *app.conn()?, p.identity.id)?.map(|o| o.name);
     Ok(WhoAmI {
+        personal_org,
         instance_role: crate::authz::instance_role(app, p).map(|r| r.as_str().to_string()),
         identity: p.to_wire(),
         scopes: p.scopes.clone(),

@@ -403,9 +403,10 @@ pub fn fork(app: &App, ctx: &ReqCtx, req: ForkRequest) -> Result<Repo, Error> {
     let visibility = if src.visibility == "public" {
         "public"
     } else {
-        "org"
+        crate::personal::visibility(&dst_org, "org")
     };
     let repo = conn.transaction::<RepoRow, Error, _>(|conn| {
+        crate::personal::admit_repo(app, conn, &dst_org)?;
         let row = NewRepo {
             id: dst_id,
             org_id: dst_org.id,

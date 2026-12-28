@@ -8,17 +8,23 @@ export function createRepoPanel(orgs: Org[], navigate: (path: string) => void) {
   if (!choices.length) return null;
   const orgBox = comboBox("Organization", choices.map((o) => o.name), { required: true, value: choices[0]!.name });
   const name = textField("Repository name", { required: true, autocapitalize: "none", spellcheck: false });
-  const visibility = comboBox("Visibility", [
+  const options = [
     { value: "org", label: "Organization", description: "Members of the organization" },
     { value: "private", label: "Private", description: "Only people with a grant" },
     { value: "public", label: "Public", description: "Anyone, read only" },
-  ], { value: "org" });
+  ];
+  const visibility = comboBox("Visibility", options, { value: "org" });
   const selectedOrg = () => choices.length === 1 ? choices[0]! : choices.find((o) => o.name === orgBox.value);
   const syncBox = h("div");
   const sync = checkBox("");
   function selectOrg() {
-    const owner = selectedOrg()?.githubOwner;
-    sync.checked = Boolean(owner);
+    const org = selectedOrg();
+    const owner = org?.githubOwner;
+    // A personal organization has one member, so "Organization" is not a
+    // choice there. GitHub sync needs the owner's own credential: opt in.
+    visibility.options = org?.personal ? options.slice(1) : options;
+    visibility.value = org?.personal ? "private" : "org";
+    sync.checked = Boolean(owner) && !org?.personal;
     sync.textContent = owner ? `Create and sync an empty repository on GitHub under ${owner}` : "";
     fill(syncBox, owner && sync);
   }

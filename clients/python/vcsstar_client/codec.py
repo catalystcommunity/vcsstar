@@ -1173,6 +1173,9 @@ def _encode_who_am_i_value(v: "WhoAmI") -> Dict[Any, Any]:
     csil_x = v.expires_at
     if csil_x is not None:
         csil_m["expires_at"] = csil_x
+    csil_x = v.personal_org
+    if csil_x is not None:
+        csil_m["personal_org"] = csil_x
     csil_x = v.instance_role
     if csil_x is not None:
         csil_m["instance_role"] = csil_x
@@ -1188,6 +1191,7 @@ def _decode_who_am_i_value(tree: Any) -> "WhoAmI":
         acting_via=(None if tree.get("acting_via") is None else _csil_expect_text(tree["acting_via"])),
         expires_at=(None if tree.get("expires_at") is None else _csil_expect_int(tree["expires_at"])),
         instance_role=(None if tree.get("instance_role") is None else _csil_expect_text(tree["instance_role"])),
+        personal_org=(None if tree.get("personal_org") is None else _csil_expect_text(tree["personal_org"])),
     )
 
 
@@ -1881,6 +1885,9 @@ LocalAccount.from_cbor = staticmethod(_local_account_from_cbor)
 def _encode_org_value(v: "Org") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
     csil_m["name"] = v.name
+    csil_x = v.personal
+    if csil_x is not None:
+        csil_m["personal"] = csil_x
     csil_m["created_at"] = v.created_at
     csil_x = v.viewer_role
     if csil_x is not None:
@@ -1909,6 +1916,7 @@ def _decode_org_value(tree: Any) -> "Org":
         viewer_role=(None if tree.get("viewer_role") is None else _csil_expect_text(tree["viewer_role"])),
         default_merge_kinds=(None if tree.get("default_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["default_merge_kinds"])]),
         default_required_approvals=(None if tree.get("default_required_approvals") is None else _csil_expect_uint(tree["default_required_approvals"])),
+        personal=(None if tree.get("personal") is None else _csil_expect_bool(tree["personal"])),
     )
 
 
@@ -1922,6 +1930,33 @@ def _org_from_cbor(data: bytes) -> "Org":
 
 Org.to_cbor = _org_to_cbor
 Org.from_cbor = staticmethod(_org_from_cbor)
+
+def _encode_create_personal_org_request_value(v: "CreatePersonalOrgRequest") -> Dict[Any, Any]:
+    csil_m: Dict[Any, Any] = {}
+    csil_m["ctx"] = _encode_ctx_value(v.ctx)
+    csil_x = v.name
+    if csil_x is not None:
+        csil_m["name"] = csil_x
+    return csil_m
+
+def _decode_create_personal_org_request_value(tree: Any) -> "CreatePersonalOrgRequest":
+    tree = _CsilMap(_csil_expect_map(tree))
+    return CreatePersonalOrgRequest(
+        ctx=_decode_ctx_value(tree["ctx"]),
+        name=(None if tree.get("name") is None else _csil_expect_text(tree["name"])),
+    )
+
+
+def _create_personal_org_request_to_cbor(self) -> bytes:
+    return _csil_encode_tree(lambda: _encode_create_personal_org_request_value(self))
+
+
+def _create_personal_org_request_from_cbor(data: bytes) -> "CreatePersonalOrgRequest":
+    return _decode_create_personal_org_request_value(cbor_decode(data))
+
+
+CreatePersonalOrgRequest.to_cbor = _create_personal_org_request_to_cbor
+CreatePersonalOrgRequest.from_cbor = staticmethod(_create_personal_org_request_from_cbor)
 
 def _encode_create_org_request_value(v: "CreateOrgRequest") -> Dict[Any, Any]:
     csil_m: Dict[Any, Any] = {}
@@ -8141,6 +8176,14 @@ def encode_orgs_list_teams_reply(handler, *args, **kwargs):
     return "ListTeamsResponse", cbor_encode(_encode_list_teams_response_value(value))
 
 
+def encode_orgs_create_personal_reply(handler, *args, **kwargs):
+    try:
+        value = handler(*args, **kwargs)
+    except ServiceErrorRefusal as refusal:
+        return "ServiceError", cbor_encode(_encode_service_error_value(refusal.value))
+    return "Org", cbor_encode(_encode_org_value(value))
+
+
 def encode_repos_create_reply(handler, *args, **kwargs):
     try:
         value = handler(*args, **kwargs)
@@ -9262,6 +9305,13 @@ def resolve_rpc_reply(service, op, variant, payload):
         raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
     if (service, op) == ("Orgs", "list-teams"):
         if variant == "ListTeamsResponse":
+            return payload
+        if variant == "ServiceError":
+            tree = cbor_decode(payload)
+            raise ServiceErrorRefusal(_decode_service_error_value(tree))
+        raise CsilDecodeError(f'invalid RPC reply variant {variant!r}')
+    if (service, op) == ("Orgs", "create-personal"):
+        if variant == "Org":
             return payload
         if variant == "ServiceError":
             tree = cbor_decode(payload)

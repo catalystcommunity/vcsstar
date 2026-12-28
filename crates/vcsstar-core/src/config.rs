@@ -46,6 +46,10 @@ pub struct Config {
     pub instance_admins: Vec<String>,
     /// When true, any authenticated identity may create an organization.
     pub open_org_creation: bool,
+    /// Repositories one personal organization may have
+    /// (`VCSSTAR__PERSONAL_REPO_LIMIT`, default 100). 0 stops the creation
+    /// of personal organizations and of new repositories in them.
+    pub personal_repo_limit: i64,
     /// Per-node limits on the unauthenticated login entry points.
     pub rate_limits: RateLimits,
     /// Node-local cache of repository directories (`VCSSTAR__REPO_CACHE_DIR`).
@@ -279,6 +283,9 @@ impl Config {
             open_org_creation: var("OPEN_ORG_CREATION")
                 .map(|v| v == "true")
                 .unwrap_or(false),
+            personal_repo_limit: var("PERSONAL_REPO_LIMIT")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(100),
             rate_limits: RateLimits {
                 login_per_minute: var("RATE_LOGIN_PER_MINUTE")
                     .and_then(|v| v.parse().ok())

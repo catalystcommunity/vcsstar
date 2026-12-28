@@ -4,7 +4,7 @@ import { api, ctx, when } from "../api";
 import { button, checkBox, comboBox, fill, form, h, show, textButton, textField, clear } from "../dom";
 import { act, badge, confirmDanger, csv, empty, Feedback, loading, mono, panel, section, table, td, tr } from "../ui";
 
-export function hooksSection(org: string, repo?: string): HTMLElement {
+export function hooksSection(org: string, repo?: string, queues = true): HTMLElement {
   const target = { org, repo };
   const feedback = new Feedback();
   const endpoints = table(["Endpoint", "Kind", "Events", "State", ""]);
@@ -61,7 +61,7 @@ export function hooksSection(org: string, repo?: string): HTMLElement {
     }
   }
 
-  const kind = comboBox("Kind", [{ value: "https", label: "HTTPS" }, { value: "corndogs", label: "corndogs queue" }], { value: "https" });
+  const kind = comboBox("Kind", [{ value: "https", label: "HTTPS" }, ...(queues ? [{ value: "corndogs", label: "corndogs queue" }] : [])], { value: "https" });
   const url = textField("URL", { type: "url", placeholder: "https://…", class: "w-lg" });
   const secret = textField("HMAC secret", { type: "password", autocomplete: "off", helper: "16 characters or more", class: "w-md" });
   const queue = textField("Queue", { class: "w-md" });
