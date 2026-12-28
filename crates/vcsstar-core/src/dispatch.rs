@@ -126,6 +126,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ("Orgs", "delete-team"),
     ("Orgs", "set-team-member"),
     ("Orgs", "list-teams"),
+    ("Orgs", "create-personal"),
     ("Repos", "create"),
     ("Repos", "get"),
     ("Repos", "list"),
@@ -398,6 +399,15 @@ impl Dispatcher for AppDispatcher {
                 encode_org,
                 "Org",
                 orgs::create
+            ),
+            ("Orgs", "create-personal") => op!(
+                app,
+                peer,
+                payload,
+                decode_create_personal_org_request,
+                encode_org,
+                "Org",
+                crate::personal::create
             ),
             ("Orgs", "get") => op!(
                 app,

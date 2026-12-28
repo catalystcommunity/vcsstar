@@ -792,6 +792,27 @@ func (c *OrgsClient) ListTeams(ctx context.Context, req GetOrgRequest) (ListTeam
 	return value, nil
 }
 
+func (c *OrgsClient) CreatePersonal(ctx context.Context, req CreatePersonalOrgRequest) (Org, error) {
+	var csilZero Org
+	csilReq, csilErr := EncodeCreatePersonalOrgRequest(req)
+	if csilErr != nil {
+		return csilZero, &RPCEncodeError{csilErr}
+	}
+	csilReply, csilErr := c.transport.CallReply(ctx, "Orgs", "create-personal", csilReq)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	csilResp, csilErr := ResolveRPCReply("Orgs", "create-personal", csilReply.Variant, csilReply.Payload)
+	if csilErr != nil {
+		return csilZero, csilErr
+	}
+	value, err := DecodeOrg(csilResp)
+	if err != nil {
+		return csilZero, &RPCDecodeError{err}
+	}
+	return value, nil
+}
+
 // ReposClient is a typed client for the Repos service. The client owns
 // (de)serialization via the generated codec; the transport only moves bytes.
 type ReposClient struct {

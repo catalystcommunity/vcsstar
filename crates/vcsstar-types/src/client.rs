@@ -485,6 +485,18 @@ pub fn resolve_rpc_reply(
                 "invalid reply variant {variant:?}"
             ))),
         },
+        ("Orgs", "create-personal") => match variant {
+            Some("Org") => Ok(payload),
+            Some("ServiceError") => {
+                let value = decode_service_error(&payload)?;
+                let value = Box::new(value);
+                let error = ClientError::ApplicationServiceError(value);
+                Err(error)
+            }
+            _ => Err(ClientError::Decode(format!(
+                "invalid reply variant {variant:?}"
+            ))),
+        },
         ("Repos", "create") => match variant {
             Some("Repo") => Ok(payload),
             Some("ServiceError") => {
@@ -2307,7 +2319,8 @@ impl<T: Transport> OrgsClient<T> {
         decode_org(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 
-    /// list (request/response).
+    /// Shared organizations and the caller's own personal organization.
+    /// Another person's personal organization is read with `get`.
     pub fn list(&self, req: ListOrgsRequest) -> Result<OrgPage, ClientError> {
         let csil_req = match encode_list_orgs_request(&req) {
             Ok(csil_bytes) => csil_bytes,
@@ -2459,6 +2472,25 @@ impl<T: Transport> OrgsClient<T> {
             csil_reply.payload,
         )?;
         decode_list_teams_response(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// Make the caller's personal organization. Every signed-in identity
+    /// can have one; no instance role is necessary.
+    pub fn create_personal(&self, req: CreatePersonalOrgRequest) -> Result<Org, ClientError> {
+        let csil_req = match encode_create_personal_org_request(&req) {
+            Ok(csil_bytes) => csil_bytes,
+            Err(e) => return Err(ClientError::Encode(e.to_string())),
+        };
+        let csil_reply = self
+            .transport
+            .call_reply("Orgs", "create-personal", &csil_req)?;
+        let csil_resp = resolve_rpc_reply(
+            "Orgs",
+            "create-personal",
+            csil_reply.variant.as_deref(),
+            csil_reply.payload,
+        )?;
+        decode_org(&csil_resp).map_err(|e| ClientError::Decode(e.to_string()))
     }
 }
 

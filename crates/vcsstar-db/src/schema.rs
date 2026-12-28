@@ -397,6 +397,7 @@ diesel::table! {
         created_at -> Timestamptz,
         default_merge_kinds -> Array<Text>,
         default_required_approvals -> Nullable<Int4>,
+        personal_identity_id -> Nullable<Uuid>,
     }
 }
 

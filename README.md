@@ -283,6 +283,27 @@ vcsstar repo create my-org/my-project --sync-to-github
 
 Give each GitHub App installation for the linked organization the **Repository creation** permission with write access. Approve the permission change in the GitHub organization. An organization credential can also create the repository if it has the required permission. Vcsstar creates a private GitHub repository for local `org` and `private` visibility. For an existing GitHub repository, use the import action on the organization page. The **Sync** tab shows the connection status and any error. [GitHub repository creation permissions](https://docs.github.com/en/rest/repos/repos#create-an-organization-repository)
 
+## Create your own repositories
+
+Each person who signs in can make one personal organization. No instance role is necessary. Select **Create personal organization** on the home page, or use the CLI:
+
+```sh
+vcsstar api Orgs create-personal --set name=my-name
+vcsstar repo create my-name/my-project --visibility private
+vcsstar repo create my-name/my-page --visibility public
+```
+
+You are the only member. To give another person access, add a grant on the repository. An operator sets the maximum number of repositories with `VCSSTAR__PERSONAL_REPO_LIMIT` (chart: `server.personalRepoLimit`, default 100). The value `0` stops new personal organizations and new repositories in them.
+
+To sync with GitHub in both directions, use your own GitHub App or a personal access token:
+
+1. On GitHub, make a GitHub App. Give it write access to contents, pull requests, issues, and commit statuses, and read access to metadata. Install it on your repositories.
+2. On the page of your organization, add the App or the token under **Mirror credentials**, with the purpose `mirror_api`.
+3. Set the **GitHub owner** to your GitHub user name.
+4. Select **Enable** on each GitHub repository that you want to sync.
+
+GitHub does not let an App create a repository in a personal account. Create an empty repository on GitHub first, or use a personal access token. For fast updates, set the App webhook URL to `<instance URL>/hooks/github` and add the webhook secret on the page of your organization.
+
 ## Go and Python clients
 
 Install the Go module with `go get github.com/catalystcommunity/vcsstar/clients/go@vX.Y.Z`. Replace `vX.Y.Z` with the Vcsstar release version. For Python, run `pip install ./clients/python` and import `vcsstar_client.client` or `vcsstar_client.client_async`. Supply a transport that sends CSIL-RPC requests and returns the response variant and payload. Run `tools/csilgen.sh generate` to update all four languages after a contract change.

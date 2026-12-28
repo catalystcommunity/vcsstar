@@ -78,6 +78,14 @@ pub fn connect(
     req: t::ConnectRemoteRequest,
 ) -> Result<t::SyncConnection, Error> {
     let (mut conn, org, repo) = open(app, ctx, &req.repo, RepoRole::Admin)?;
+    crate::personal::check_remote(
+        app,
+        &mut conn,
+        &org,
+        Some(repo.id),
+        &req.provider,
+        &req.project,
+    )?;
     // Preserve the legacy mirror before adding another connection.
     engine::adopt_legacy(app, &mut conn, Some(repo.id))?;
     let c = conn.transaction(|conn| insert_connection(app, conn, ctx, &org, &repo, &req, false))?;

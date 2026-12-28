@@ -69,13 +69,15 @@ export class OrgPage extends Page {
     if (member && this.info) fill(this.repoForm, createRepoPanel([this.info], (path) => this.context.navigate(path)));
     const admin = this.isAdmin();
     const loads: Promise<void>[] = [this.loadRepos()];
-    if (member) loads.push(this.loadMembers(), this.loadTeams());
+    // A personal organization has one owner: no members and no teams.
+    if (member && !this.info?.personal) loads.push(this.loadMembers(), this.loadTeams());
     if (admin) loads.push(this.loadGithub(), this.loadCreds(), this.loadAccounts(), this.loadWebhookSecret());
     await Promise.all(loads);
     if (admin && this.isActive()) {
       this.showDefaults();
-      fill(this.hooksBox, hooksSection(this.org));
-      this.showGitlabImport();
+      fill(this.hooksBox, hooksSection(this.org, undefined, !this.info?.personal));
+      if (this.info?.personal) this.showPersonalGithub();
+      else this.showGitlabImport();
     }
   }
 
@@ -90,7 +92,7 @@ export class OrgPage extends Page {
       this.info = await api.orgs.get({ ctx: ctx(), org: this.org });
       if (!this.isActive()) return;
       this.titleText.data = this.info.displayName ?? this.org;
-      fill(this.facts, this.info.displayName && h("span", null, mono(this.org)), this.info.githubOwner && h("span", null, "GitHub owner ", external(`https://github.com/${this.info.githubOwner}`, this.info.githubOwner)), h("span", { class: "muted" }, `created ${when(this.info.createdAt)}`));
+      fill(this.facts, this.info.personal && badge("personal"), this.info.displayName && h("span", null, mono(this.org)), this.info.githubOwner && h("span", null, "GitHub owner ", external(`https://github.com/${this.info.githubOwner}`, this.info.githubOwner)), h("span", { class: "muted" }, `created ${when(this.info.createdAt)}`));
     } catch (error) {
       if (this.isActive()) this.feedback.error(error);
     }
@@ -118,15 +120,35 @@ export class OrgPage extends Page {
     const info = this.info;
     if (!info) return;
     const methods = mergeKindBoxes(info.defaultMergeKinds);
-    const approvals = spinBox("Required approvals", { value: info.defaultRequiredApprovals ?? 1, min: 0, max: 100 });
+    const approvals = spinBox("Required approvals", { value: info.defaultRequiredApprovals ?? (info.personal ? 0 : 1), min: 0, max: 100 });
     const feedback = new Feedback();
     fill(this.defaultsBox, section("Defaults for new repositories",
-      "A new repository copies these merge methods, and its default branch rules require this number of approvals. Existing repositories do not change: set them on each repository's Settings tab.",
+      "A new repository copies these merge methods, and its default branch rules require this number of approvals. In a personal organization, 0 also permits direct pushes. Existing repositories do not change: set them on each repository's Settings tab.",
       feedback.element,
       form({ class: "form-row", onSubmit: () => void act(async () => {
         this.info = await api.orgs.update({ ctx: ctx(), org: this.org, defaultMergeKinds: methods.value(), defaultRequiredApprovals: approvals.value ?? 1 });
       }, { feedback, done: "Defaults saved." }) },
       ...methods.boxes, approvals, button("Save", { type: "submit", variant: "default" })),
+    ));
+  }
+
+  /** GitHub sync of a personal organization: the owner's own credential. */
+  private showPersonalGithub() {
+    const owner = textField("GitHub owner", { value: this.info?.githubOwner ?? "", required: true, class: "w-md", autocapitalize: "none", spellcheck: false, helper: "Your GitHub user name, or a GitHub organization where your App is installed." });
+    const feedback = new Feedback();
+    fill(this.gitlabSection, section("Sync with GitHub",
+      "Your repositories sync in both directions with your own GitHub App or token. This instance's GitHub App is not used here.",
+      feedback.element,
+      h("ol", { class: "hint" },
+        h("li", null, "On GitHub, make a GitHub App with write access to contents, pull requests, issues, and commit statuses, and read access to metadata. Install it on your repositories. A personal access token also works."),
+        h("li", null, "Add it under Mirror credentials below, with the purpose ", mono("mirror_api"), "."),
+        h("li", null, "Set the GitHub owner here. Your GitHub repositories then show on this page: select Enable to sync one."),
+        h("li", null, "For fast updates, set the App webhook to ", mono(`${location.origin}/hooks/github`), " and add its secret on this page. Without it, changes on GitHub arrive in some minutes."),
+      ),
+      form({ class: "form-row", onSubmit: () => void act(async () => {
+        this.info = await api.orgs.update({ ctx: ctx(), org: this.org, githubOwner: owner.value });
+      }, { feedback, done: "GitHub owner saved.", after: () => { void this.loadGithub(); void this.loadWebhookSecret(); } }) },
+      owner, button("Save", { type: "submit", variant: "default" })),
     ));
   }
 
@@ -371,9 +393,10 @@ export class OrgPage extends Page {
         }
       }, { danger: true })),
     )));
-    const provider = comboBox("Provider", ["github", "gitlab"], { value: "github" });
+    const personal = Boolean(this.info?.personal);
+    const provider = comboBox("Provider", personal ? ["github"] : ["github", "gitlab"], { value: "github" });
     const host = textField("Host", { value: "github.com", required: true, class: "w-md" });
-    const purpose = comboBox("Purpose", ["mirror_git_push", "mirror_api", "import_fetch", "webhook_inbound"], { value: "mirror_git_push" });
+    const purpose = comboBox("Purpose", ["mirror_git_push", "mirror_api", "import_fetch", "webhook_inbound"], { value: personal ? "mirror_api" : "mirror_git_push" });
     const method = comboBox("Method", [{ value: "pat", label: "Personal access token" }, { value: "github_app", label: "GitHub App" }], { value: "pat" });
     const secretRef = textField("Secret reference", { value: "stored", helper: "stored, or env:VAR for a secret the server has in its environment", class: "w-md" });
     const token = textField("Token", { type: "password", autocomplete: "off", class: "w-lg" });
@@ -391,13 +414,13 @@ export class OrgPage extends Page {
     });
     appJson.hidden = true;
     fill(this.credsBox, section("Mirror credentials", "Credentials with the same purpose form a set; each action picks one. A stored secret is sealed with the instance key and never shown again.",
-      t.wrap, page.credentials.length === 0 && empty("No credentials yet. The instance GitHub App and linked accounts still work without one."),
+      t.wrap, page.credentials.length === 0 && empty(personal ? "No credentials yet. GitHub sync needs one." : "No credentials yet. The instance GitHub App and linked accounts still work without one."),
       panel(h("h3", null, "Set a credential"), form({ class: "form-stack", onSubmit: () => void act(async () => {
         const stored = secretRef.value === "stored";
         await api.mirror.setCredential({ ctx: ctx(), org: this.org, provider: provider.value, purpose: purpose.value, authMethod: method.value, host: host.value, secretRef: secretRef.value, secret: stored ? (method.value === "pat" ? token.value : appJson.value) : undefined });
         clear(token); clear(appJson);
       }, { done: "Credential set.", after: () => void this.loadCreds() }) },
-        h("div", { class: "form-row" }, provider, host, purpose, method, secretRef),
+        h("div", { class: "form-row" }, !personal && provider, !personal && host, purpose, method, !personal && secretRef),
         h("div", { class: "form-row" }, token, appJson),
         button("Set credential", { type: "submit", variant: "default" }),
       )),

@@ -675,6 +675,26 @@ mapping and echo rules apply only before connection adoption.
   repo admins get Settings, Webhooks, and the mirror schedule; merge
   needs write (the author may also close and reopen).
 
+## Personal organizations
+
+- `vcsstar_core::personal`, migration 36 (`orgs.personal_identity_id`,
+  unique). `Orgs/create-personal` makes one for each identity, with no
+  instance role. `WhoAmI.personal_org` names it. `Orgs/list` omits the
+  ones of other people.
+- Any LinkKeys domain can sign in, so treat the owner as untrusted. Code
+  that gives an organization admin something of the instance must check
+  `personal_identity_id`. Existing checks: instance App tokens and linked
+  tokens (`cred::token_for_owner`, `cred::token_for_actor`,
+  `remote::client_for`), App webhook deliveries, `env:` secrets, GitLab
+  hosts, corndogs endpoints, and private addresses of HTTPS endpoints.
+- `personal::check_remote` proves write access before a connection or an
+  import. Call it in each new path that maps a GitHub repository.
+- `personal::admit_repo` applies `VCSSTAR__PERSONAL_REPO_LIMIT`. Call it in
+  each path that makes a repository. Visibility `org` becomes `private`.
+- `seed_branch_protections` (redefined in migration 36) gives a personal
+  repository rules without a required pull request or approval, unless
+  `orgs.default_required_approvals` is more than 0.
+
 ## Forks and pull requests across organizations
 
 - `Repos/fork` copies refs and the segment manifest into an organization

@@ -169,10 +169,14 @@ fn attempt(conn: &mut PgConnection, ep: &EndpointRow, d: &DeliveryRow) -> anyhow
         }
     };
     let signature = sign(ep.secret.as_deref().unwrap_or(&[]), &body);
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(30))
-        .build();
+    let mut agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30));
+    // Any person can own a personal organization, so its deliveries do not
+    // reach the network of the server.
+    if vcsstar_core::personal::owner_of(conn, ep.org_id)?.is_some() {
+        agent = agent.resolver(resolve_public);
+    }
     let result = agent
+        .build()
         .post(&url)
         .set("Content-Type", content_type)
         .set("User-Agent", "vcsstar-hooks/0.1")
@@ -231,6 +235,47 @@ fn attempt(conn: &mut PgConnection, ep: &EndpointRow, d: &DeliveryRow) -> anyhow
     }
 }
 
+/// Resolve a host and keep only public addresses. It also gets each host
+/// that a redirect names, and the connection uses the addresses it returns.
+fn resolve_public(netloc: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    let found: Vec<_> = netloc
+        .to_socket_addrs()?
+        .filter(|a| is_public(a.ip()))
+        .collect();
+    if found.is_empty() {
+        return Err(std::io::Error::other(
+            "the endpoint has no public address; a personal organization can use public endpoints only",
+        ));
+    }
+    Ok(found)
+}
+
+fn is_public(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
+            !(a == 0
+                || a >= 224
+                || v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_documentation()
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 192 && b == 0 && c == 0)
+                || (a == 198 && (18..20).contains(&b)))
+        }
+        // Global unicast, without documentation and 6to4 (which holds an
+        // IPv4 address). Mapped and NAT64 addresses are outside this range.
+        std::net::IpAddr::V6(v6) => {
+            let s = v6.segments();
+            (0x2000..0x4000).contains(&s[0])
+                && s[0] != 0x2002
+                && !(s[0] == 0x2001 && (s[1] == 0xdb8 || s[1] < 0x200))
+        }
+    }
+}
+
 /// 30 s doubling to a 1 h cap: about 3 days over 20 attempts.
 pub fn backoff(attempts: i32) -> time::Duration {
     let secs = 30i64.saturating_mul(1i64 << (attempts.clamp(1, 12) - 1));
@@ -246,6 +291,35 @@ pub fn sign(secret: &[u8], body: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_addresses_are_not_public() {
+        for ip in [
+            "10.16.0.30",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+            "::",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+            "64:ff9b::a00:1",
+            "2002:a00:1::",
+        ] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["1.1.1.1", "140.82.112.3", "2606:4700:4700::1111"] {
+            assert!(is_public(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(resolve_public("127.0.0.1:80").is_err());
+        assert!(resolve_public("1.1.1.1:443").is_ok());
+    }
 
     #[test]
     fn backoff_schedule() {

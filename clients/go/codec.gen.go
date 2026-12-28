@@ -2079,7 +2079,7 @@ func csilEncWhoAmI(csilV WhoAmI, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 6)
+	csilEntries := make(cborMap, 0, 7)
 	csilEntries = append(csilEntries, cborEntry{cborText("scopes"), csilE.val(cborEncArray(csilV.Scopes, func(csilElem string) (cborValue, error) { return cborText(csilElem), nil }))})
 	csilEntries = append(csilEntries, cborEntry{cborText("identity"), csilE.val(csilEncIdentity(csilV.Identity, csilDepth+1))})
 	if csilV.ActingVia != nil {
@@ -2087,6 +2087,9 @@ func csilEncWhoAmI(csilV WhoAmI, csilDepth int) (cborValue, error) {
 	}
 	if csilV.ExpiresAt != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("expires_at"), cborInt((*csilV.ExpiresAt))})
+	}
+	if csilV.PersonalOrg != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("personal_org"), cborText((*csilV.PersonalOrg))})
 	}
 	if csilV.InstanceRole != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("instance_role"), cborText((*csilV.InstanceRole))})
@@ -2154,6 +2157,13 @@ func csilDecWhoAmI(csilRoot cborValue) (WhoAmI, error) {
 			return csilOut, csilErr
 		}
 		csilOut.InstanceRole = &csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "personal_org"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.PersonalOrg = &csilVal
 	}
 	return csilOut, nil
 }
@@ -3884,8 +3894,11 @@ func csilEncOrg(csilV Org, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 7)
+	csilEntries := make(cborMap, 0, 8)
 	csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText(csilV.Name)})
+	if csilV.Personal != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("personal"), cborBool((*csilV.Personal))})
+	}
 	csilEntries = append(csilEntries, cborEntry{cborText("created_at"), cborInt(csilV.CreatedAt)})
 	if csilV.ViewerRole != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("viewer_role"), cborText((*csilV.ViewerRole))})
@@ -3968,6 +3981,13 @@ func csilDecOrg(csilRoot cborValue) (Org, error) {
 		}
 		csilOut.DefaultRequiredApprovals = &csilVal
 	}
+	if csilField, csilOk := cborMapGet(csilRoot, "personal"); csilOk {
+		csilVal, csilErr := (cborAsBool)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Personal = &csilVal
+	}
 	return csilOut, nil
 }
 
@@ -3984,6 +4004,59 @@ func DecodeOrg(csilData []byte) (Org, error) {
 		return csilZero, csilErr
 	}
 	return csilDecOrg(csilRoot)
+}
+
+// csilEncCreatePersonalOrgRequest builds the canonical CBOR value tree for a CreatePersonalOrgRequest.
+func csilEncCreatePersonalOrgRequest(csilV CreatePersonalOrgRequest, csilDepth int) (cborValue, error) {
+	if csilDepth > csilRtEncDepthLimit {
+		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
+	}
+	var csilE csilRtEncErr
+	csilEntries := make(cborMap, 0, 2)
+	csilEntries = append(csilEntries, cborEntry{cborText("ctx"), csilE.val(csilEncCtx(csilV.Ctx, csilDepth+1))})
+	if csilV.Name != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("name"), cborText((*csilV.Name))})
+	}
+	return csilE.result(csilEntries)
+}
+
+// csilDecCreatePersonalOrgRequest reconstructs a CreatePersonalOrgRequest from a decoded CBOR value tree.
+func csilDecCreatePersonalOrgRequest(csilRoot cborValue) (CreatePersonalOrgRequest, error) {
+	var csilOut CreatePersonalOrgRequest
+	{
+		csilField, csilErr := cborRequire(csilRoot, "ctx")
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilVal, csilErr := (csilDecCtx)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Ctx = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "name"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.Name = &csilVal
+	}
+	return csilOut, nil
+}
+
+// EncodeCreatePersonalOrgRequest encodes a CreatePersonalOrgRequest to canonical CSIL CBOR bytes.
+func EncodeCreatePersonalOrgRequest(csilV CreatePersonalOrgRequest) ([]byte, error) {
+	return cborEncodeE(csilEncCreatePersonalOrgRequest(csilV, 0))
+}
+
+// DecodeCreatePersonalOrgRequest decodes canonical CSIL CBOR bytes into a CreatePersonalOrgRequest.
+func DecodeCreatePersonalOrgRequest(csilData []byte) (CreatePersonalOrgRequest, error) {
+	csilRoot, csilErr := cborDecode(csilData)
+	if csilErr != nil {
+		var csilZero CreatePersonalOrgRequest
+		return csilZero, csilErr
+	}
+	return csilDecCreatePersonalOrgRequest(csilRoot)
 }
 
 // csilEncCreateOrgRequest builds the canonical CBOR value tree for a CreateOrgRequest.
@@ -19810,6 +19883,25 @@ func EncodeOrgsListTeamsReply(value ListTeamsResponse, err error) (string, []byt
 	return "", nil, err
 }
 
+func EncodeOrgsCreatePersonalReply(value Org, err error) (string, []byte, error) {
+	if err == nil {
+		payload, encErr := EncodeOrg(value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "Org", payload, nil
+	}
+	var refusal1 *RPCApplicationError[ServiceError]
+	if errors.As(err, &refusal1) && refusal1 != nil {
+		payload, encErr := EncodeServiceError(refusal1.Value)
+		if encErr != nil {
+			return "", nil, &RPCEncodeError{encErr}
+		}
+		return "ServiceError", payload, nil
+	}
+	return "", nil, err
+}
+
 func EncodeReposCreateReply(value Repo, err error) (string, []byte, error) {
 	if err == nil {
 		payload, encErr := EncodeRepo(value)
@@ -22454,6 +22546,22 @@ func ResolveRPCReply(service, op string, variant *string, payload []byte) ([]byt
 		}
 		switch *variant {
 		case "ListTeamsResponse":
+			return payload, nil
+		case "ServiceError":
+			value, err := DecodeServiceError(payload)
+			if err != nil {
+				return nil, &RPCDecodeError{err}
+			}
+			return nil, &RPCApplicationError[ServiceError]{Value: value}
+		default:
+			return nil, &RPCDecodeError{fmt.Errorf("unknown RPC reply variant %q", *variant)}
+		}
+	case service == "Orgs" && op == "create-personal":
+		if variant == nil {
+			return nil, &RPCDecodeError{fmt.Errorf("missing RPC reply variant")}
+		}
+		switch *variant {
+		case "Org":
 			return payload, nil
 		case "ServiceError":
 			value, err := DecodeServiceError(payload)

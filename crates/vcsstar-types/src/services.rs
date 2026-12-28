@@ -232,7 +232,8 @@ pub trait Orgs {
     /// get (request/response).
     fn get(&self, ctx: &Self::Context, input: GetOrgRequest) -> Result<Org, ServiceError>;
     #[allow(clippy::result_large_err)]
-    /// list (request/response).
+    /// Shared organizations and the caller's own personal organization.
+    /// Another person's personal organization is read with `get`.
     fn list(&self, ctx: &Self::Context, input: ListOrgsRequest) -> Result<OrgPage, ServiceError>;
     #[allow(clippy::result_large_err)]
     /// update (request/response).
@@ -282,6 +283,14 @@ pub trait Orgs {
         ctx: &Self::Context,
         input: GetOrgRequest,
     ) -> Result<ListTeamsResponse, ServiceError>;
+    #[allow(clippy::result_large_err)]
+    /// Make the caller's personal organization. Every signed-in identity
+    /// can have one; no instance role is necessary.
+    fn create_personal(
+        &self,
+        ctx: &Self::Context,
+        input: CreatePersonalOrgRequest,
+    ) -> Result<Org, ServiceError>;
 }
 
 /// Wire-id ordinals for the Orgs service (transport compact profiles).
@@ -298,6 +307,7 @@ pub mod orgs_wire_ids {
     pub const OP_DELETE_TEAM: u64 = 8;
     pub const OP_SET_TEAM_MEMBER: u64 = 9;
     pub const OP_LIST_TEAMS: u64 = 10;
+    pub const OP_CREATE_PERSONAL: u64 = 11;
 }
 
 /// Repos service trait

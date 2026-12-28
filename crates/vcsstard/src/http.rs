@@ -181,7 +181,8 @@ fn github_hook(shared: &State<Shared>, req: GithubHeaders, body: Vec<u8>) -> (Ht
         };
         let capture = (|| -> Result<_, vcsstar_core::Error> {
             let mut conn = app.conn()?;
-            let Some(target) = hooks::target(&mut conn, name)? else {
+            let found = hooks::target(&mut conn, name)?.filter(|t| !(by_app && t.personal));
+            let Some(target) = found else {
                 return Ok(if by_app {
                     vcsstar_core::metrics::github_webhook(&req.event, "not_mirrored");
                     (HttpStatus::Accepted, "ignored\n".into())

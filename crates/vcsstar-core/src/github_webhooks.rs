@@ -72,12 +72,16 @@ pub struct Target {
     pub repo_id: Uuid,
     #[diesel(sql_type=SqlUuid)]
     pub org_id: Uuid,
+    /// In a personal organization: a delivery of an instance App does not
+    /// go there.
+    #[diesel(sql_type=diesel::sql_types::Bool)]
+    pub personal: bool,
     #[diesel(sql_type=Text)]
     name: String,
 }
 
-const TARGETS: &str = "SELECT r.id AS repo_id,r.org_id,lower(m.github_repo) AS name FROM mirror_state m JOIN repos r ON r.id=m.repo_id WHERE m.provider='github'
- UNION SELECT r.id,r.org_id,lower(c.project) FROM sync_connections c JOIN repos r ON r.id=c.repo_id WHERE c.provider='github'";
+const TARGETS: &str = "SELECT r.id AS repo_id,r.org_id,o.personal_identity_id IS NOT NULL AS personal,lower(m.github_repo) AS name FROM mirror_state m JOIN repos r ON r.id=m.repo_id JOIN orgs o ON o.id=r.org_id WHERE m.provider='github'
+ UNION SELECT r.id,r.org_id,o.personal_identity_id IS NOT NULL,lower(c.project) FROM sync_connections c JOIN repos r ON r.id=c.repo_id JOIN orgs o ON o.id=r.org_id WHERE c.provider='github'";
 
 pub fn target(conn: &mut PgConnection, name: &str) -> Result<Option<Target>, Error> {
     let mut rows = diesel::sql_query(format!(

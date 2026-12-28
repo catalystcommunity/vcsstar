@@ -16,6 +16,7 @@ export class HomePage extends Page {
   private readonly installBox = h("div");
   private readonly feedback = new Feedback();
   private readonly repoForm = h("div");
+  private readonly personalBox = h("div");
 
   protected build() {
     const signedIn = Boolean(this.context.session);
@@ -26,12 +27,13 @@ export class HomePage extends Page {
       this.repoStatus,
       section("Organizations", null, this.orgList),
       this.installBox,
-      signedIn && h("div", { class: "panel-grid" }, this.repoForm, this.newOrgPanel()),
+      signedIn && h("div", { class: "panel-grid" }, this.repoForm, this.personalBox, this.newOrgPanel()),
     ];
   }
 
   protected async start() {
     fill(this.repoStatus, loading());
+    this.showPersonal();
     await Promise.all([this.loadRepos(), this.loadOrgs()]);
     if (this.context.session) await this.loadInstallations();
   }
@@ -103,10 +105,34 @@ export class HomePage extends Page {
       if (!this.isActive()) return;
       fill(this.orgList, ...page.orgs.map((o) => link(`/${o.name}`, o.displayName ?? o.name)));
       if (page.orgs.length === 0) fill(this.orgList, h("p", { class: "hint" }, "No organizations yet."));
-      if (this.context.session) fill(this.repoForm, createRepoPanel(page.orgs, (path) => this.context.navigate(path)));
+      const session = this.context.session;
+      if (!session) return;
+      // The caller's own organization comes first, also when the page of
+      // organizations is too short to have it.
+      const own = session.personalOrg ? [await api.orgs.get({ ctx: ctx(), org: session.personalOrg })] : [];
+      if (!this.isActive()) return;
+      fill(this.repoForm, createRepoPanel([...own, ...page.orgs.filter((o) => o.name !== session.personalOrg)], (path) => this.context.navigate(path)));
     } catch (error) {
       if (this.isActive()) this.feedback.error(error);
     }
+  }
+
+  /** One step for a person without a personal organization. */
+  private showPersonal() {
+    const session = this.context.session;
+    if (!session || session.personalOrg) return;
+    const name = textField("Name", { required: true, value: session.identity.handle ?? "", autocapitalize: "none", spellcheck: false, helper: "Your repositories are at /name/repository. You cannot change the name later." });
+    const feedback = new Feedback();
+    fill(this.personalBox, panel(
+      h("h3", null, "Your own repositories"),
+      h("p", { class: "hint" }, "Make your personal organization to create public and private repositories of your own."),
+      feedback.element,
+      form({ class: "form-stack", onSubmit: () => void act(async () => {
+        const org = await api.orgs.createPersonal({ ctx: ctx(), name: name.value });
+        session.personalOrg = org.name;
+        this.context.navigate(`/${org.name}`);
+      }, { feedback }) }, name, button("Create personal organization", { type: "submit" })),
+    ));
   }
 
   private newOrgPanel() {

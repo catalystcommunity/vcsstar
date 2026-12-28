@@ -181,7 +181,8 @@ class OrgsAsyncClient:
         return Org.from_cbor(resolve_rpc_reply("Orgs", "get", variant, payload))
 
     async def list(self, req: ListOrgsRequest) -> OrgPage:
-        """list"""
+        """Shared organizations and the caller's own personal organization.
+        Another person's personal organization is read with `get`."""
         variant, payload = await self._transport.call_reply("Orgs", "list", req.to_cbor())
         return OrgPage.from_cbor(resolve_rpc_reply("Orgs", "list", variant, payload))
 
@@ -224,6 +225,12 @@ class OrgsAsyncClient:
         """list-teams"""
         variant, payload = await self._transport.call_reply("Orgs", "list-teams", req.to_cbor())
         return ListTeamsResponse.from_cbor(resolve_rpc_reply("Orgs", "list-teams", variant, payload))
+
+    async def create_personal(self, req: CreatePersonalOrgRequest) -> Org:
+        """Make the caller's personal organization. Every signed-in identity
+        can have one; no instance role is necessary."""
+        variant, payload = await self._transport.call_reply("Orgs", "create-personal", req.to_cbor())
+        return Org.from_cbor(resolve_rpc_reply("Orgs", "create-personal", variant, payload))
 
 class ReposAsyncClient:
     """Typed client for the Repos service."""

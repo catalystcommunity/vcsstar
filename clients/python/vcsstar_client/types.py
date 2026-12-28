@@ -718,6 +718,7 @@ class WhoAmI:
     acting_via: Optional[str] = None
     expires_at: Optional[Timestamp] = None
     instance_role: Optional[str] = None
+    personal_org: Optional[str] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -733,12 +734,14 @@ class WhoAmI:
             result['expires_at'] = self.expires_at
         if hasattr(self, 'instance_role') and self.instance_role is not None:
             result['instance_role'] = self.instance_role
+        if hasattr(self, 'personal_org') and self.personal_org is not None:
+            result['personal_org'] = self.personal_org
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'WhoAmI':
         """Create instance from dictionary."""
-        return cls(identity=(None if data.get('identity') is None else Identity.from_dict(data['identity'])), scopes=data.get('scopes'), credential_kind=data.get('credential_kind'), acting_via=data.get('acting_via'), expires_at=data.get('expires_at'), instance_role=data.get('instance_role'))
+        return cls(identity=(None if data.get('identity') is None else Identity.from_dict(data['identity'])), scopes=data.get('scopes'), credential_kind=data.get('credential_kind'), acting_via=data.get('acting_via'), expires_at=data.get('expires_at'), instance_role=data.get('instance_role'), personal_org=data.get('personal_org'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -1504,6 +1507,7 @@ class Org:
     viewer_role: Optional[str] = None
     default_merge_kinds: Optional[List[str]] = None
     default_required_approvals: Optional[int] = None
+    personal: Optional[bool] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -1521,12 +1525,14 @@ class Org:
             result['default_merge_kinds'] = self.default_merge_kinds
         if hasattr(self, 'default_required_approvals') and self.default_required_approvals is not None:
             result['default_required_approvals'] = self.default_required_approvals
+        if hasattr(self, 'personal') and self.personal is not None:
+            result['personal'] = self.personal
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Org':
         """Create instance from dictionary."""
-        return cls(name=data.get('name'), display_name=data.get('display_name'), github_owner=data.get('github_owner'), created_at=data.get('created_at'), viewer_role=data.get('viewer_role'), default_merge_kinds=data.get('default_merge_kinds'), default_required_approvals=data.get('default_required_approvals'))
+        return cls(name=data.get('name'), display_name=data.get('display_name'), github_owner=data.get('github_owner'), created_at=data.get('created_at'), viewer_role=data.get('viewer_role'), default_merge_kinds=data.get('default_merge_kinds'), default_required_approvals=data.get('default_required_approvals'), personal=data.get('personal'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""
@@ -1534,6 +1540,34 @@ class Org:
 
     @classmethod
     def from_json(cls, json_str: str) -> 'Org':
+        """Create instance from JSON string."""
+        return cls.from_dict(json.loads(json_str))
+
+
+@dataclass
+class CreatePersonalOrgRequest:
+    ctx: Ctx
+    name: Optional[str] = None
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        result = {}
+        if hasattr(self, 'ctx') and self.ctx is not None:
+            result['ctx'] = self.ctx.to_dict()
+        if hasattr(self, 'name') and self.name is not None:
+            result['name'] = self.name
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'CreatePersonalOrgRequest':
+        """Create instance from dictionary."""
+        return cls(ctx=(None if data.get('ctx') is None else Ctx.from_dict(data['ctx'])), name=data.get('name'))
+
+    def to_json(self) -> str:
+        """Convert to JSON string."""
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_json(cls, json_str: str) -> 'CreatePersonalOrgRequest':
         """Create instance from JSON string."""
         return cls.from_dict(json.loads(json_str))
 

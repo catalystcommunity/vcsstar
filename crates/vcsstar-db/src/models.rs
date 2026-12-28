@@ -84,6 +84,8 @@ pub struct Org {
     pub default_merge_kinds: Vec<String>,
     /// Required approvals of a new repository's default rules (NULL: 1).
     pub default_required_approvals: Option<i32>,
+    /// The owner of a personal organization (NULL: a shared one).
+    pub personal_identity_id: Option<Uuid>,
 }
 
 #[derive(Debug, Insertable)]
@@ -93,6 +95,7 @@ pub struct NewOrg<'a> {
     pub name: &'a str,
     pub display_name: Option<&'a str>,
     pub github_owner: Option<&'a str>,
+    pub personal_identity_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Queryable, Selectable)]
