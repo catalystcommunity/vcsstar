@@ -9364,7 +9364,7 @@ func csilEncPullRequest(csilV PullRequest, csilDepth int) (cborValue, error) {
 		return nil, fmt.Errorf("csil cbor: nesting limit exceeded")
 	}
 	var csilE csilRtEncErr
-	csilEntries := make(cborMap, 0, 25)
+	csilEntries := make(cborMap, 0, 26)
 	if csilV.Body != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("body"), cborText((*csilV.Body))})
 	}
@@ -9399,6 +9399,9 @@ func csilEncPullRequest(csilV PullRequest, csilDepth int) (cborValue, error) {
 	}
 	if csilV.MergeKind != nil {
 		csilEntries = append(csilEntries, cborEntry{cborText("merge_kind"), cborText((*csilV.MergeKind))})
+	}
+	if csilV.SyncError != nil {
+		csilEntries = append(csilEntries, cborEntry{cborText("sync_error"), cborText((*csilV.SyncError))})
 	}
 	csilEntries = append(csilEntries, cborEntry{cborText("updated_at"), cborInt(csilV.UpdatedAt)})
 	if csilV.GithubNumber != nil {
@@ -9653,6 +9656,13 @@ func csilDecPullRequest(csilRoot cborValue) (PullRequest, error) {
 			return csilOut, csilErr
 		}
 		csilOut.AllowedMergeKinds = csilVal
+	}
+	if csilField, csilOk := cborMapGet(csilRoot, "sync_error"); csilOk {
+		csilVal, csilErr := (cborAsText)(csilField)
+		if csilErr != nil {
+			return csilOut, csilErr
+		}
+		csilOut.SyncError = &csilVal
 	}
 	return csilOut, nil
 }

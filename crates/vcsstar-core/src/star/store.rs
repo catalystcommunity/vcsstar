@@ -203,6 +203,20 @@ pub fn replica(conn: &mut PgConnection, id: Uuid, key: &str) -> Result<Option<Re
             .optional()?,
     )
 }
+/// Why the last sync of an object with a connection was refused.
+pub fn blocked(conn: &mut PgConnection, repo: Uuid, key: &str) -> Result<Option<String>, Error> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Text)]
+        last_error: String,
+    }
+    Ok(diesel::sql_query("SELECT p.last_error FROM sync_replicas p JOIN sync_connections c ON c.id=p.connection_id WHERE c.repo_id=$1 AND p.object_key=$2 AND p.outcome='blocked' AND p.last_error IS NOT NULL ORDER BY p.updated_at DESC LIMIT 1")
+        .bind::<SqlUuid, _>(repo)
+        .bind::<Text, _>(key)
+        .get_result::<Row>(conn)
+        .optional()?
+        .map(|r| r.last_error))
+}
 pub fn object_conflicts(
     conn: &mut PgConnection,
     repo: Uuid,

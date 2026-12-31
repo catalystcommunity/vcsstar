@@ -160,6 +160,7 @@ pub(crate) fn to_wire(
                 .collect(),
         ),
         allowed_merge_kinds: None,
+        sync_error: None,
     })
 }
 
@@ -536,7 +537,7 @@ fn open_pr(
 }
 
 pub fn get(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<PullRequest, Error> {
-    let (mut conn, org, repo, mut pr, _) =
+    let (mut conn, org, repo, mut pr, role) =
         open_pr(app, ctx, &req.repo, req.number, RepoRole::Read)?;
     if pr.state == "open" && pr.mergeable == "unknown" {
         // Hydrate outside the transaction, with the pooled connection given
@@ -577,6 +578,9 @@ pub fn get(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<PullRequest, Error> {
                 .map(String::from)
                 .collect(),
         );
+    }
+    if role >= RepoRole::Write {
+        out.sync_error = crate::star::store::blocked(&mut conn, repo.id, &format!("pr:{}", pr.id))?;
     }
     Ok(out)
 }
@@ -1022,7 +1026,7 @@ pub fn list_comments(app: &App, ctx: &ReqCtx, req: PrRef) -> Result<ListComments
 /// accounts.
 pub(crate) fn usable_merge_kinds(
     app: &App,
-    conn: &mut DbConn,
+    conn: &mut PgConnection,
     repo: &RepoRow,
     base_ref: &str,
     actor: Option<&crate::principal::Principal>,
@@ -1058,15 +1062,16 @@ pub(crate) fn usable_merge_kinds(
     .collect())
 }
 
-/// The merge gates of plan/04, in order.
-fn check_gates(
+/// The merge gates of plan/04, in order. Without an `actor` no account
+/// override applies (a merge that a connected system made).
+pub(crate) fn check_gates(
     app: &App,
-    conn: &mut DbConn,
+    conn: &mut PgConnection,
     repo: &RepoRow,
     dir: &std::path::Path,
     pr: &PrRow,
     kind: MergeKind,
-    actor: &crate::principal::Principal,
+    actor: Option<&crate::principal::Principal>,
 ) -> Result<(), Error> {
     if pr.draft {
         return Err(Error::new(
@@ -1111,7 +1116,7 @@ fn check_gates(
                 "this instance is not the merge authority for the branch",
             ));
         }
-        if crate::protection::override_allowed(pr_rule, Some(actor)) {
+        if crate::protection::override_allowed(pr_rule, actor) {
             continue;
         }
 
@@ -1328,7 +1333,7 @@ pub fn merge(app: &App, ctx: &ReqCtx, req: MergeRequest) -> Result<MergeResult, 
     } else {
         pr
     };
-    check_gates(app, &mut conn, &repo, &dir, &pr, kind, p)?;
+    check_gates(app, &mut conn, &repo, &dir, &pr, kind, Some(p))?;
     let author: Identity = identities::table
         .find(pr.author_identity_id)
         .select(Identity::as_select())
@@ -1458,7 +1463,7 @@ pub fn merge(app: &App, ctx: &ReqCtx, req: MergeRequest) -> Result<MergeResult, 
                 "pull request head changed; retry after the snapshot updates",
             ));
         }
-        check_gates(app, conn, &repo, &dir, &current, kind, p)?;
+        check_gates(app, conn, &repo, &dir, &current, kind, Some(p))?;
         vcs::capture(
             app,
             conn,

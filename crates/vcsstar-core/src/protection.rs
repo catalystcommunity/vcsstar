@@ -15,6 +15,10 @@ pub enum Source<'a> {
     Direct,
     Merge,
     Connection(&'a str),
+    /// A merge that this connection made and that passed the merge gates of
+    /// this instance (`star::landing`). It can also update a branch whose
+    /// authority is `local`.
+    CheckedMerge(&'a str),
 }
 pub fn matches(rule: &ProtectionRow, name: &str, default: &str) -> bool {
     if rule.ref_pattern == "@default" {
@@ -59,11 +63,13 @@ pub fn check_change(
         .iter()
         .filter(|r| matches(r, &update.name, &repo.default_branch))
     {
-        let authority = match source {
-            Source::Connection(id) => id,
-            _ => "local",
+        let authority = rule.merge_authority.as_str();
+        let permitted = match source {
+            Source::Connection(id) => authority == id,
+            Source::CheckedMerge(id) => authority == id || authority == "local",
+            Source::Direct | Source::Merge => authority == "local",
         };
-        if authority != rule.merge_authority {
+        if !permitted {
             return Err(Error::forbidden(
                 "only the configured merge authority can update this branch",
             ));

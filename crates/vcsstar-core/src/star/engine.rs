@@ -1,6 +1,6 @@
 //! Durable, connection-scoped reconciliation. Unrelated objects continue
 //! when an item needs a resolver or destination permission.
-use super::{decide, local, remote, store, text, Decision, Item};
+use super::{decide, landing, local, remote, store, text, Decision, Item};
 use crate::{mirror, vcs, App, Code, Error};
 use diesel::prelude::*;
 use diesel::sql_types::{BigInt, Bool, Text, Uuid as SqlUuid};
@@ -474,6 +474,12 @@ pub(super) fn key_unlock(
         .execute(conn)?;
     Ok(())
 }
+/// The row id in a pull request key.
+pub(super) fn pr_id(key: &str) -> Result<Uuid, Error> {
+    key.strip_prefix("pr:")
+        .and_then(|s| Uuid::parse_str(s).ok())
+        .ok_or_else(|| Error::invalid("invalid PR key"))
+}
 fn lock_native(conn: &mut PgConnection, repo: Uuid, key: &str) -> Result<(), Error> {
     // Lock the actual row to serialize with normal API mutations.
     let (kind, id) = key.split_once(':').unwrap_or((key, ""));
@@ -586,10 +592,7 @@ fn github_fork_project(
     key: &str,
 ) -> Result<Option<String>, Error> {
     use vcsstar_db::schema::pull_requests as pr;
-    let id = key
-        .strip_prefix("pr:")
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .ok_or_else(|| Error::invalid("invalid PR key"))?;
+    let id = pr_id(key)?;
     let head = pr::table
         .find(id)
         .filter(pr::repo_id.eq(c.repo_id))
@@ -903,11 +906,30 @@ pub(super) fn process_key(
                 }
             }
             Decision::Import => {
-                if let Some(r) = &r {
-                    fetch_item(app, conn, c, client, dir, &key, r)?;
+                // A merge at the destination also moves the target branch.
+                // Its key lock keeps other workers from the same branch.
+                let landing = r
+                    .as_ref()
+                    .map(|r| &r.item)
+                    .filter(|item| landing::lands(c, local.as_ref(), item));
+                let branch = landing.map(landing::base_key);
+                if let Some(branch) = &branch {
+                    if !try_key_lock(conn, c.id, branch)? {
+                        return Err(Error::new(
+                            Code::PreconditionFailed,
+                            "the target branch syncs now; retry",
+                        ));
+                    }
                 }
-                let applied = conn.transaction::<bool,Error,_>(|conn|{
-                    if github_status { crate::protection::lock(conn,repo.id)?; }
+                let imported = (|conn: &mut vcsstar_db::DbConn| -> Result<bool, Error> {
+                    if let Some(r) = &r {
+                        fetch_item(app, conn, c, client, dir, &key, r)?;
+                    }
+                    if let Some(pr) = landing {
+                        landing::fetch(app, conn, c, dir, pr)?;
+                    }
+                    conn.transaction::<bool,Error,_>(|conn|{
+                    if github_status || landing.is_some() { crate::protection::lock(conn,repo.id)?; }
                     lock_native(conn,repo.id,&key)?;
                     let (_,latest_repo)=local::load_repo(conn,repo.id)?;
                     let latest=local::current(conn,&latest_repo,&key)?;
@@ -923,12 +945,26 @@ pub(super) fn process_key(
                         _=>r.as_ref().map(|r|r.item.clone()),
                     };
                     let incoming=expanded.as_ref();
+                    // Check a known request before its import changes the
+                    // base and head that its reviews name. A new request
+                    // needs its row first.
+                    let merged = incoming.filter(|_| landing.is_some());
+                    if let Some(pr) = merged.filter(|_| local.is_some()) {
+                        landing::move_base(app,conn,&org,&latest_repo,&key,pr,c)?;
+                    }
                     local::apply(app,conn,&org,&latest_repo,&key,incoming,c)?;
+                    if let Some(pr) = merged.filter(|_| local.is_none()) {
+                        landing::move_base(app,conn,&org,&latest_repo,&key,pr,c)?;
+                    }
                     local::emit_collaboration_change(conn,&org,&latest_repo,c,&key,latest.as_ref(),incoming)?;
                     store::save_replica(conn,c.id,&key,r.as_ref().map(|r|r.id.as_str()),incoming,r.as_ref().map(|r| &r.item),"synced",None)?;
                     Ok(true)
-                })?;
-                if !applied {
+                })
+                })(conn);
+                if let Some(branch) = &branch {
+                    key_unlock(conn, c.id, branch)?;
+                }
+                if !imported? {
                     return Ok(());
                 }
             }
@@ -1205,11 +1241,19 @@ fn run_locked(
     }
     // Publish new branches first. Preserve an existing comparison long
     // enough to create its PR if the merge also advanced or deleted a ref.
-    let deferred = if c.provider == "github" && c.outbound_enabled {
+    let mut deferred = if c.provider == "github" && c.outbound_enabled {
         refs_after_github_prs(&known, &remote)
     } else {
         BTreeSet::new()
     };
+    // A request that merged at the destination moves its target branch
+    // itself, with the merge gates. Read that branch after the request.
+    deferred.extend(remote.iter().filter_map(|(key, r)| {
+        known
+            .get(key)
+            .filter(|l| landing::lands(c, Some(l), &r.item))
+            .map(|_| landing::base_key(&r.item))
+    }));
     keys.sort_by_key(|k| {
         if deferred.contains(k) {
             3

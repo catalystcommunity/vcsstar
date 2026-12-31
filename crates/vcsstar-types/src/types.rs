@@ -932,6 +932,7 @@ pub struct PullRequest {
     pub assignees: Option<Vec<Identity>>,
     pub requested_reviewers: Option<Vec<Identity>>,
     pub allowed_merge_kinds: Option<Vec<String>>,
+    pub sync_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

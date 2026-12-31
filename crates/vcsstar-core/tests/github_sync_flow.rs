@@ -4640,3 +4640,351 @@ fn issues_labels_assignees_and_drafts_sync_both_ways() {
         &hub.lock().unwrap().writes[settled..]
     );
 }
+
+/// One repository with a GitHub connection, `main` with authority `local`,
+/// a required check, and rebase merges only. Request 1 is open and synced.
+struct Landing {
+    tmp: tempfile::TempDir,
+    app: App,
+    ctx: ReqCtx,
+    repo: vcsstar_types::RepoRef,
+    repo_id: uuid::Uuid,
+    connection: uuid::Uuid,
+    pull: std::sync::Arc<std::sync::Mutex<Json>>,
+    main: String,
+    feat: String,
+}
+
+impl Landing {
+    fn new() -> Option<Self> {
+        use vcsstar_core::services::repos as repo_svc;
+        use vcsstar_core::star::{service, store};
+        use vcsstar_db::schema::branch_protections as rules;
+        use vcsstar_types as t;
+        if std::env::var("DATABASE_URL").is_err() {
+            return None;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let org = format!("land{}", &uuid::Uuid::now_v7().simple().to_string()[20..]);
+        let full = format!("{org}/thing");
+        let (_, main, feat) = fake_github(tmp.path(), &org, "thing");
+        let mut first = pull_json(1, &full, &feat, &main, "open", false);
+        first["created_at"] = json!("2026-12-01T00:00:00Z");
+        first["updated_at"] = json!("2026-12-01T00:00:00Z");
+        let pull = std::sync::Arc::new(std::sync::Mutex::new(first));
+        let shared = pull.clone();
+        let prefix = format!("/repos/{full}");
+        let base = fake_api_responder(move |method, target, _| {
+            let path = target.split('?').next().unwrap();
+            let pull = shared.lock().unwrap().clone();
+            match (method, path.strip_prefix(&prefix).unwrap_or("/none")) {
+                ("GET", "") => (
+                    200,
+                    json!({"description":"","default_branch":"main","archived":false}),
+                ),
+                ("GET", "/pulls") => (200, json!([pull])),
+                ("GET", "/pulls/1") => (200, pull),
+                ("GET", _) => (200, json!([])),
+                _ => (404, json!({"message":"Not Found"})),
+            }
+        });
+        let app = app_with_api(tmp.path(), &base).unwrap();
+        let ctx = ReqCtx {
+            request_id: "landing".into(),
+            principal: Some(principal(&app)),
+            peer: Peer::default(),
+        };
+        orgs::create(
+            &app,
+            &ctx,
+            t::CreateOrgRequest {
+                ctx: wire_ctx(),
+                name: org.clone(),
+                display_name: None,
+                github_owner: None,
+            },
+        )
+        .unwrap();
+        let repo = t::RepoRef {
+            org: org.clone(),
+            name: "thing".into(),
+            instance: None,
+        };
+        repo_svc::create(
+            &app,
+            &ctx,
+            t::CreateRepoRequest {
+                sync_to_github: None,
+                ctx: wire_ctx(),
+                org,
+                name: repo.name.clone(),
+                vcs_type: None,
+                visibility: Some("private".into()),
+                default_branch: None,
+                description: None,
+            },
+        )
+        .unwrap();
+        let connected = service::connect(
+            &app,
+            &ctx,
+            t::ConnectRemoteRequest {
+                ctx: wire_ctx(),
+                repo: repo.clone(),
+                provider: "github".into(),
+                host: "github.com".into(),
+                project: full,
+                create_remote: None,
+                automatic_webhook: None,
+                inbound_enabled: Some(true),
+                outbound_enabled: None,
+            },
+        )
+        .unwrap();
+        let connection = uuid::Uuid::parse_str(&connected.id).unwrap();
+        let mut conn = app.conn().unwrap();
+        let repo_id = store::connection(&mut conn, connection).unwrap().repo_id;
+        // The connection supplies the first refs, then `local` takes over.
+        let reporter = ctx.principal.as_ref().unwrap().key();
+        let authority = |conn: &mut PgConnection, authority: &str| {
+            diesel::update(rules::table.filter(rules::repo_id.eq(repo_id)))
+                .set((
+                    rules::merge_authority.eq(authority),
+                    rules::required_approvals.eq(0),
+                    rules::allowed_merge_kinds.eq(vec![Some("rebase".to_owned())]),
+                    rules::required_checks.eq(vec![Some("ci".to_owned())]),
+                    rules::require_base_approval.eq(true),
+                    rules::required_check_reporters.eq(vec![Some(reporter.clone())]),
+                ))
+                .execute(conn)
+                .unwrap();
+        };
+        authority(&mut conn, &connected.id);
+        drop(conn);
+        let fixture = Self {
+            tmp,
+            app,
+            ctx,
+            repo,
+            repo_id,
+            connection,
+            pull,
+            main,
+            feat,
+        };
+        assert_eq!(fixture.pass(), None);
+        authority(&mut fixture.app.conn().unwrap(), "local");
+        assert_eq!(fixture.pr().state, "open");
+        assert_eq!(fixture.tip(), fixture.main);
+        Some(fixture)
+    }
+
+    /// A commit made on GitHub: the tree of `tree` on `parents`.
+    fn commit(&self, tree: &str, parents: &[&str]) -> String {
+        let tree = format!("{tree}^{{tree}}");
+        let mut args = vec!["commit-tree", tree.as_str(), "-m", "made on GitHub"];
+        for p in parents {
+            args.extend(["-p", p]);
+        }
+        git(&self.tmp.path().join("work"), &args)
+    }
+
+    /// GitHub merges request 1 as `merged` and moves its `main`.
+    fn merge_on_github(&self, merged: &str) {
+        let bare = self
+            .tmp
+            .path()
+            .join("github")
+            .join(&self.repo.org)
+            .join("thing.git");
+        git(
+            &self.tmp.path().join("work"),
+            &[
+                "push",
+                "-q",
+                "-f",
+                &bare.display().to_string(),
+                &format!("{merged}:refs/heads/main"),
+            ],
+        );
+        let mut pull = self.pull.lock().unwrap();
+        pull["state"] = json!("closed");
+        pull["merged"] = json!(true);
+        pull["merged_at"] = json!("2026-12-31T00:00:00Z");
+        pull["updated_at"] = json!("2026-12-31T00:00:00Z");
+        pull["merge_commit_sha"] = json!(merged);
+    }
+
+    fn check_passes(&self) {
+        vcsstar_core::services::statuses::set(
+            &self.app,
+            &self.ctx,
+            vcsstar_types::SetStatusRequest {
+                ctx: wire_ctx(),
+                repo: self.repo.clone(),
+                sha: self.feat.clone(),
+                base_sha: Some(self.main.clone()),
+                context: "ci".into(),
+                state: "success".into(),
+                description: None,
+                target_url: None,
+            },
+        )
+        .unwrap();
+    }
+
+    /// Run a full pass and return the error of the connection.
+    fn pass(&self) -> Option<String> {
+        use vcsstar_core::star::{engine, store};
+        let mut conn = self.app.conn().unwrap();
+        diesel::sql_query("UPDATE sync_connections SET poll_after='1900-01-01',full_pass_after='1900-01-01' WHERE id=$1")
+            .bind::<diesel::sql_types::Uuid, _>(self.connection)
+            .execute(&mut conn)
+            .unwrap();
+        let c = store::connection(&mut conn, self.connection).unwrap();
+        assert!(engine::run_connection(&self.app, &mut conn, &c).unwrap());
+        store::connection(&mut conn, self.connection)
+            .unwrap()
+            .last_error
+    }
+
+    fn pr(&self) -> vcsstar_types::PullRequest {
+        prs::get(
+            &self.app,
+            &self.ctx,
+            vcsstar_types::PrRef {
+                ctx: wire_ctx(),
+                repo: self.repo.clone(),
+                number: 1,
+            },
+        )
+        .unwrap()
+    }
+
+    fn tip(&self) -> String {
+        refs::get(
+            &mut self.app.conn().unwrap(),
+            self.repo_id,
+            "refs/heads/main",
+        )
+        .unwrap()
+        .unwrap()
+        .0
+    }
+
+    /// The push and merge events after `seq`, in order.
+    fn merge_events(&self, seq: i64) -> Vec<String> {
+        let lane = format!("{}/thing", self.repo.org);
+        event_kinds(&mut self.app.conn().unwrap(), &lane, seq)
+            .into_iter()
+            .filter(|k| k == "push" || k == "pr_merged")
+            .collect()
+    }
+
+    fn seq(&self) -> i64 {
+        let lane = format!("{}/thing", self.repo.org);
+        last_seq(&mut self.app.conn().unwrap(), &lane)
+    }
+
+    /// The merge stays refused: no branch move, no event, a reason on the
+    /// open request.
+    fn assert_refused(&self, reason: &str) {
+        let seq = self.seq();
+        let error = self.pass().expect("a refused merge is a problem");
+        assert!(error.contains(reason), "{error}");
+        assert_eq!(self.tip(), self.main);
+        assert!(self.merge_events(seq).is_empty());
+        let pr = self.pr();
+        assert_eq!(pr.state, "open");
+        assert!(pr.sync_error.unwrap().contains(reason));
+    }
+}
+
+#[test]
+fn a_github_merge_moves_a_local_branch_only_after_the_checks_pass() {
+    let Some(f) = Landing::new() else { return };
+    let merged = f.commit(&f.feat, &[&f.main]);
+    assert_ne!(merged, f.feat);
+    f.merge_on_github(&merged);
+    f.assert_refused("required check ci has not reported");
+    f.check_passes();
+    let seq = f.seq();
+    assert_eq!(f.pass(), None);
+    assert_eq!(f.tip(), merged);
+    let pr = f.pr();
+    assert_eq!(pr.state, "merged");
+    assert_eq!(pr.merged_commit.as_deref(), Some(merged.as_str()));
+    assert_eq!(pr.sync_error, None);
+    assert_eq!(f.merge_events(seq), ["push", "pr_merged"]);
+    // The next pass changes nothing and has no conflict.
+    let seq = f.seq();
+    assert_eq!(f.pass(), None);
+    assert!(f.merge_events(seq).is_empty());
+}
+
+#[test]
+fn a_github_merge_of_other_content_or_method_stays_refused() {
+    let Some(f) = Landing::new() else { return };
+    f.check_passes();
+    // Content that no check saw.
+    f.merge_on_github(&f.commit(&f.main, &[&f.main]));
+    f.assert_refused("is not the content of head");
+    // A merge commit, where the rule permits a rebase only.
+    f.merge_on_github(&f.commit(&f.feat, &[&f.main, &f.feat]));
+    f.assert_refused("merge kind merge is not allowed");
+    // The checked content, but not on the branch tip.
+    f.merge_on_github(&f.commit(&f.feat, &[]));
+    f.assert_refused("is not a fast-forward");
+}
+
+#[test]
+fn a_branch_behind_a_recorded_merge_catches_up_after_the_checks_pass() {
+    let Some(f) = Landing::new() else { return };
+    let merged = f.commit(&f.feat, &[&f.main]);
+    f.merge_on_github(&merged);
+    // An older version recorded the merge and left the branch behind.
+    diesel::update(pull_requests::table.filter(pull_requests::repo_id.eq(f.repo_id)))
+        .set((
+            pull_requests::state.eq("merged"),
+            pull_requests::merged_commit_sha.eq(&merged),
+        ))
+        .execute(&mut f.app.conn().unwrap())
+        .unwrap();
+    let error = f.pass().unwrap();
+    assert!(
+        error.contains("required check ci has not reported"),
+        "{error}"
+    );
+    assert_eq!(f.tip(), f.main);
+    f.check_passes();
+    let seq = f.seq();
+    assert_eq!(f.pass(), None);
+    assert_eq!(f.tip(), merged);
+    // The merge event went out before; it is not sent again.
+    assert_eq!(f.merge_events(seq), ["push"]);
+}
+
+#[test]
+fn webhook_tasks_of_a_github_merge_can_run_in_any_order() {
+    use vcsstar_core::star::{item, store};
+    let Some(f) = Landing::new() else { return };
+    f.check_passes();
+    let merged = f.commit(&f.feat, &[&f.main]);
+    f.merge_on_github(&merged);
+    let pr_key = store::key_for_remote(&mut f.app.conn().unwrap(), f.connection, "pr:1")
+        .unwrap()
+        .unwrap();
+    let run = |key: &str| item::sync_key(&f.app, f.connection, key, None, 0).unwrap();
+    // The push arrives first: the request is not known as merged yet.
+    let seq = f.seq();
+    assert!(matches!(
+        run("ref:refs/heads/main"),
+        item::Outcome::Retry(_)
+    ));
+    assert_eq!(f.tip(), f.main);
+    assert_eq!(run(&pr_key), item::Outcome::Synced);
+    assert_eq!(f.tip(), merged);
+    assert_eq!(f.merge_events(seq), ["push", "pr_merged"]);
+    assert_eq!(run("ref:refs/heads/main"), item::Outcome::Unchanged);
+    assert_eq!(f.pass(), None);
+}

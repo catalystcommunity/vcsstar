@@ -4130,6 +4130,9 @@ def _encode_pull_request_value(v: "PullRequest") -> Dict[Any, Any]:
     csil_x = v.merge_kind
     if csil_x is not None:
         csil_m["merge_kind"] = csil_x
+    csil_x = v.sync_error
+    if csil_x is not None:
+        csil_m["sync_error"] = csil_x
     csil_m["updated_at"] = v.updated_at
     csil_x = v.github_number
     if csil_x is not None:
@@ -4176,6 +4179,7 @@ def _decode_pull_request_value(tree: Any) -> "PullRequest":
         assignees=(None if tree.get("assignees") is None else [_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["assignees"])]),
         requested_reviewers=(None if tree.get("requested_reviewers") is None else [_decode_identity_value(csil_e) for csil_e in _csil_expect_array(tree["requested_reviewers"])]),
         allowed_merge_kinds=(None if tree.get("allowed_merge_kinds") is None else [_csil_expect_text(csil_e) for csil_e in _csil_expect_array(tree["allowed_merge_kinds"])]),
+        sync_error=(None if tree.get("sync_error") is None else _csil_expect_text(tree["sync_error"])),
     )
 
 
