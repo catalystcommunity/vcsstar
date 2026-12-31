@@ -1163,6 +1163,12 @@ export interface PullRequest {
    * Set by `get` for an open pull request.
    */
   allowedMergeKinds?: string[];
+  /**
+   * Why the last sync with a connected system was refused, for example a
+   * merge there that does not meet the branch rules here. Set by `get`
+   * for a caller with write access.
+   */
+  syncError?: string;
 }
 
 export interface PrRef {

@@ -85,7 +85,11 @@ pub fn instance_role(app: &App, p: &Principal) -> Option<InstanceRole> {
     }
 }
 
-pub fn org_role(conn: &mut DbConn, org: &Org, p: &Principal) -> Result<Option<OrgRole>, Error> {
+pub fn org_role(
+    conn: &mut PgConnection,
+    org: &Org,
+    p: &Principal,
+) -> Result<Option<OrgRole>, Error> {
     let role: Option<String> = org_members::table
         .filter(org_members::org_id.eq(org.id))
         .filter(org_members::identity_id.eq(p.identity.id))
@@ -98,7 +102,7 @@ pub fn org_role(conn: &mut DbConn, org: &Org, p: &Principal) -> Result<Option<Or
 /// Effective repo role, or `None` when the caller may not see the repo.
 pub fn repo_role(
     app: &App,
-    conn: &mut DbConn,
+    conn: &mut PgConnection,
     org: &Org,
     repo: &Repo,
     p: Option<&Principal>,

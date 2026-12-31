@@ -107,6 +107,7 @@ export class PullPage extends Page {
     const author = Boolean(me && me.userId === p.author.userId && me.domain === p.author.domain);
     fill(this.conversation,
       triagePanel({ repo: this.ref, number: this.number, labels: p.labels, assignees: p.assignees, reviewers: p.requestedReviewers, pr: true, canEdit: writer || author, onChange: () => void this.load() }),
+      p.syncError && panel(h("h3", null, "Sync refused"), h("p", null, p.syncError)),
       p.body && this.entry([h("strong", null, who(p.author)), h("span", { class: "muted" }, `opened ${when(p.createdAt)}`)], p.body),
       ...items,
       statuses && statuses.statuses.length > 0 && panel(h("h3", null, "Checks on ", mono(short(p.headSha))), h("div", { class: "stack" }, ...statuses.statuses.map((s) => h("div", { class: "row small" }, badge(s.state, s.state === "success" ? "ok" : s.state === "pending" ? "warn" : "bad"), h("span", null, s.context), s.targetUrl && external(s.targetUrl, "details"), h("span", { class: "muted" }, s.description))))),

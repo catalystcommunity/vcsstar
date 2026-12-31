@@ -3916,6 +3916,7 @@ class PullRequest:
     assignees: Optional[List[Identity]] = None
     requested_reviewers: Optional[List[Identity]] = None
     allowed_merge_kinds: Optional[List[str]] = None
+    sync_error: Optional[str] = None
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         result = {}
@@ -3969,12 +3970,14 @@ class PullRequest:
             result['requested_reviewers'] = [item0.to_dict() for item0 in self.requested_reviewers]
         if hasattr(self, 'allowed_merge_kinds') and self.allowed_merge_kinds is not None:
             result['allowed_merge_kinds'] = self.allowed_merge_kinds
+        if hasattr(self, 'sync_error') and self.sync_error is not None:
+            result['sync_error'] = self.sync_error
         return result
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PullRequest':
         """Create instance from dictionary."""
-        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), base_sha=data.get('base_sha'), head_sha=data.get('head_sha'), merge_base_sha=data.get('merge_base_sha'), mergeable=data.get('mergeable'), merge_kind=data.get('merge_kind'), merged_commit=data.get('merged_commit'), merged_by=(None if data.get('merged_by') is None else Identity.from_dict(data['merged_by'])), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), github_number=data.get('github_number'), github_url=data.get('github_url'), draft=data.get('draft'), labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]), assignees=(None if data.get('assignees') is None else [Identity.from_dict(item0) for item0 in data['assignees']]), requested_reviewers=(None if data.get('requested_reviewers') is None else [Identity.from_dict(item0) for item0 in data['requested_reviewers']]), allowed_merge_kinds=data.get('allowed_merge_kinds'))
+        return cls(repo=(None if data.get('repo') is None else RepoRef.from_dict(data['repo'])), number=data.get('number'), title=data.get('title'), body=data.get('body'), author=(None if data.get('author') is None else Identity.from_dict(data['author'])), state=data.get('state'), base_ref=data.get('base_ref'), head=(None if data.get('head') is None else PrHead.from_dict(data['head'])), base_sha=data.get('base_sha'), head_sha=data.get('head_sha'), merge_base_sha=data.get('merge_base_sha'), mergeable=data.get('mergeable'), merge_kind=data.get('merge_kind'), merged_commit=data.get('merged_commit'), merged_by=(None if data.get('merged_by') is None else Identity.from_dict(data['merged_by'])), created_at=data.get('created_at'), updated_at=data.get('updated_at'), closed_at=data.get('closed_at'), github_number=data.get('github_number'), github_url=data.get('github_url'), draft=data.get('draft'), labels=(None if data.get('labels') is None else [Label.from_dict(item0) for item0 in data['labels']]), assignees=(None if data.get('assignees') is None else [Identity.from_dict(item0) for item0 in data['assignees']]), requested_reviewers=(None if data.get('requested_reviewers') is None else [Identity.from_dict(item0) for item0 in data['requested_reviewers']]), allowed_merge_kinds=data.get('allowed_merge_kinds'), sync_error=data.get('sync_error'))
 
     def to_json(self) -> str:
         """Convert to JSON string."""

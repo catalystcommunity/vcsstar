@@ -370,7 +370,9 @@ Each protected branch has one update authority: this instance or one
 configured provider connection. The conflict resolver cannot bypass that
 choice. The common ref gate checks authority, account overrides, and
 branch policy before the database ref changes. PR merge checks run again
-inside the final transaction. Git signatures are optional and are not
+inside the final transaction. A merge made at a connected system can move a
+branch with local authority only after the same merge checks pass. The branch
+and the pull request then change in one transaction. Git signatures are optional and are not
 required by the default protections. See `gitlab.md` for the policy fields.
 
 ## Identity

@@ -826,7 +826,11 @@ PullRequest = {
     ;;; backend's methods, `Repo.allowed_merge_kinds`, and the branch rules
     ;;; of the base (unless the caller is an override account of a rule).
     ;;; Set by `get` for an open pull request.
-    ? allowed_merge_kinds: [* text]
+    ? allowed_merge_kinds: [* text],
+    ;;; Why the last sync with a connected system was refused, for example a
+    ;;; merge there that does not meet the branch rules here. Set by `get`
+    ;;; for a caller with write access.
+    ? sync_error: text
 }
 PrRef = { ctx: Ctx, repo: RepoRef, number: uint }
 SetDraftRequest = { ctx: Ctx, repo: RepoRef, number: uint, draft: bool }

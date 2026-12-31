@@ -356,7 +356,7 @@ fn key_id(key: &str) -> Result<Uuid, Error> {
 
 /// A poll does not identify the pusher. When the matching GitHub push
 /// delivery arrived, use its sender to attribute the PR head event.
-fn push_sender(
+pub(super) fn push_sender(
     conn: &mut PgConnection,
     c: &store::Connection,
     update: &RefUpdate,
@@ -418,7 +418,8 @@ pub fn apply(
             if !name.starts_with("refs/heads/") && !name.starts_with("refs/tags/") { return Err(Error::invalid("only branches and tags can sync")); }
             let update=RefUpdate{name:name.into(),old:refs::get(conn,repo.id,name)?,new:item.map(|i|RevId(text(&i.data,"sha").into()))};
             let forced = push::check_sync_ref(app,conn,repo,&update)?;
-            push::apply_ref_change(conn,org,repo,None,&update,forced,vec![],crate::protection::Source::Connection(source))?;
+            let from = super::landing::ref_source(app,conn,repo,&update,connection,source)?;
+            push::apply_ref_change(conn,org,repo,None,&update,forced,vec![],from)?;
             let sender = push_sender(conn,connection,&update)?;
             crate::services::prs::on_push(app,conn,org,repo,sender.as_ref(),std::slice::from_ref(&update))?;
         } else if let Some(item)=item {

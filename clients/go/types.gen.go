@@ -934,6 +934,7 @@ type PullRequest struct {
 	Assignees          []Identity `json:"assignees,omitempty" yaml:"assignees,omitempty"`
 	RequestedReviewers []Identity `json:"requested_reviewers,omitempty" yaml:"requested_reviewers,omitempty"`
 	AllowedMergeKinds  []string   `json:"allowed_merge_kinds,omitempty" yaml:"allowed_merge_kinds,omitempty"`
+	SyncError          *string    `json:"sync_error,omitempty" yaml:"sync_error,omitempty"`
 }
 
 // PrRef represents a structured data type

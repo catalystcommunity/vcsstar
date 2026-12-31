@@ -52,7 +52,8 @@ Use **Repository settings → Branch protections** or `Repos/set-protection`.
 Set `merge_authority` to `local` or to a GitHub/GitLab connection ID. All
 matching rules apply. Set the same authority in each matching rule,
 including `@default` when applicable. An update from another connection
-is refused even if the conflict policy selects it.
+is refused even if the conflict policy selects it. The one exception is a
+checked merge (see "Merges made at a connected system").
 
 The configured GitHub or GitLab authority supplies ref state through its
 authenticated provider connection. Configure its branch rules there.
@@ -74,6 +75,35 @@ a branch returns to an earlier SHA.
 matching protection rule. It does not grant repository access or change
 the authority. An admin role alone is not an override. Configure release
 accounts through this list if they need direct updates.
+
+### Merges made at a connected system
+
+A person can merge a pull request on GitHub or GitLab when the authority of
+the target branch is `local`. VcsStar then moves its branch to the merge
+commit only if all of these conditions are true:
+
+- VcsStar has the pull request, and the branch is its target.
+- The merge commit is a fast-forward of the branch in VcsStar.
+- The merge commit has the same content as the pull request head. For a
+  rebase, each commit must have the same content.
+- The merge gates of VcsStar pass for that head: required checks, required
+  approvals, change requests, merge methods, and signatures. With base
+  approval enabled, the results must name the current branch tip.
+- No override account applies.
+
+The branch and the pull request change in one transaction. The `push` event
+comes before the `pr_merged` event.
+
+If a condition is not true, the branch does not move, the pull request stays
+open in VcsStar, and no `pr_merged` event occurs. `PullRequests/get` gives
+the reason in `sync_error` to a caller with write access, and the pull
+request page shows it. The sync tries again on each pass. Thus the merge
+completes when a late check passes. If the checks used an older base, run
+them again for the current branch tip.
+
+If VcsStar already recorded the pull request as merged but its branch is
+behind, the next pass applies the same conditions to the branch. It does not
+send `pr_merged` again.
 
 ### Repository merge methods
 

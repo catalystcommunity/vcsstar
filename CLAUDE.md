@@ -301,6 +301,16 @@ helm/                    chart for the catalyst cluster
   baselines for deferred work. Setup writes require outbound enabled.
   An item already in progress can finish. No deployment bootstrap file
   is required for branch authority or override accounts.
+- `star::landing`: a request that merged at a connection moves its target
+  branch here, in the transaction of the PR import (`push`, then
+  `pr_merged`). A branch with authority `local` needs `prs::check_gates`
+  without an actor, a fast-forward, and the content of the checked head
+  (`Source::CheckedMerge`). A refusal keeps the PR open and `blocked`;
+  `PullRequest.sync_error` shows it. Refuse with `PreconditionFailed`,
+  never `Conflict`: a conflict waits for a resolver. The PR import holds
+  the key lock of the branch and writes the branch replica, so a later
+  remote commit is an import and not a conflict. `landing::ref_source`
+  applies the same gates to a branch behind a PR already recorded as merged.
 - A conflict stops one object. Use the preferred source or the assigned
   identity/team. Resolutions are queued and checked again by the worker.
 - Keep native records and raw provider data. Use an attributed summary

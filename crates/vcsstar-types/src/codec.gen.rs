@@ -7375,7 +7375,7 @@ pub fn decode_pr_head(csil_data: &[u8]) -> Result<PrHead, CsilCborError> {
 
 /// Build the canonical CBOR value tree for a PullRequest.
 fn csil_enc_pull_request(csil_v: &PullRequest) -> Result<CsilCborValue, CsilCborError> {
-    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(25);
+    let mut csil_entries: Vec<(CsilCborValue, CsilCborValue)> = Vec::with_capacity(26);
     if let Some(csil_inner) = &csil_v.body {
         csil_entries.push((cbor_text("body"), cbor_text(csil_inner)));
     }
@@ -7416,6 +7416,9 @@ fn csil_enc_pull_request(csil_v: &PullRequest) -> Result<CsilCborValue, CsilCbor
     }
     if let Some(csil_inner) = &csil_v.merge_kind {
         csil_entries.push((cbor_text("merge_kind"), cbor_text(csil_inner)));
+    }
+    if let Some(csil_inner) = &csil_v.sync_error {
+        csil_entries.push((cbor_text("sync_error"), cbor_text(csil_inner)));
     }
     csil_entries.push((cbor_text("updated_at"), cbor_int(csil_v.updated_at)));
     if let Some(csil_inner) = &csil_v.github_number {
@@ -7596,6 +7599,13 @@ fn csil_dec_pull_request(csil_root: &CsilCborValue) -> Result<PullRequest, CsilC
         }
         None => None,
     };
+    let sync_error = match cbor_map_get(csil_root, "sync_error") {
+        Some(csil_field) => {
+            let csil_decode = cbor_as_text;
+            Some(csil_decode(csil_field)?)
+        }
+        None => None,
+    };
     Ok(PullRequest {
         repo,
         number,
@@ -7622,6 +7632,7 @@ fn csil_dec_pull_request(csil_root: &CsilCborValue) -> Result<PullRequest, CsilC
         assignees,
         requested_reviewers,
         allowed_merge_kinds,
+        sync_error,
     })
 }
 
